@@ -15,26 +15,91 @@ export async function telegramRpc(action: string, args: any) {
   if(error) throw new Error('Telegram operation unavailable');
   return data;
 }
-export async function telegramSend(chatId: string, text: string) {
+export function telegramUrl(path: unknown) {
+  if (typeof path !== 'string' || !/^\/(?:my-profile|notifications|approvals|operations|feedback|employees|evaluation|helpdesk|payroll)(?:[/?#]|$)/.test(path) || /[\\\r\n]/.test(path)) return 'https://hris.thenextperience.com/notifications';
+  const url = new URL(path, 'https://hris.thenextperience.com');
+  return url.origin === 'https://hris.thenextperience.com' ? url.href : 'https://hris.thenextperience.com/notifications';
+}
+const count = (value: unknown) => Number.isSafeInteger(value) && Number(value) > 0 ? Number(value) : 0;
+const deadline = (value: unknown) => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(value) || !Number.isFinite(Date.parse(value))) return '';
+  return new Intl.DateTimeFormat('en-PH', {timeZone:'Asia/Manila',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(value)) + ' Philippine time';
+};
+export function telegramMessage(job: any): string {
+  if (job.kind === 'test') return 'TNG HRIS: Your Telegram connection is working.';
+  const p = job.payload || {}, due = deadline(p.deadline);
+  const templates: Record<string,string> = {
+    approval:'A request is awaiting your approval. Review your pending actions in HRIS.',
+    request_update:'Your request has an update. Open HRIS to view its status and decision.',
+    task_assigned:'A task or checklist has been assigned to you.',
+    task_due:'Your assigned task or checklist is due soon.',
+    task_overdue:'Your assigned task or checklist is overdue. Please update its status in HRIS.',
+    task_escalation:'An assigned team task or checklist is overdue and needs your follow-up.',
+    schedule:'Your published work schedule has changed. Review your schedule in HRIS.',
+    attendance_missing:'Your attendance record may be missing a time-in or time-out. Review it in HRIS.',
+    attendance_update:'An attendance request has an update. Open HRIS to review its status.',
+    payslip:'Your latest payslip is ready in HRIS.',
+    document:'You have an HR document to review. Open HRIS to see any required acknowledgment or action.',
+    onboarding:`You have ${count(p.count) || 'pending'} onboarding requirement${count(p.count) === 1 ? '' : 's'} to complete.`,
+    clearance:`You have ${count(p.count) || 'pending'} clearance or equipment-return requirement${count(p.count) === 1 ? '' : 's'}.`,
+    evaluation_assigned:'You have been assigned an employee evaluation. Open HRIS to complete it.',
+    evaluation_due:'An employee evaluation assigned to you is due soon.',
+    ticket:'Your helpdesk ticket or an issue assigned to you has an update.',
+    asset:'An equipment assignment or request has an update. Review any required action in HRIS.',
+    announcement:'You have a company announcement to read in HRIS. Check whether acknowledgment is required.',
+    nte_approval:'An HR document requires your approval. Review it in HRIS.',
+    nte_revision:'Your HR document draft requires revisions. Review the feedback in HRIS.',
+    nte_issued:'You have a confidential HR notice to review in HRIS.',
+    nte_due:'A response to your confidential HR notice is due soon.',
+    nte_response:'A response has been submitted for a case you handle. Review it in HRIS.',
+    nte_overdue:'A case response deadline has passed. Please review its status in HRIS.',
+    nte_decision_approval:'An HR decision requires your review. Open HRIS.',
+    nte_decision:'A confidential HR document is available for your review in HRIS.',
+  };
+  if (job.category === 'digest') {
+    const labels: Record<string,string> = {approvals:'pending approvals',tasks:'tasks due today',overdue_tasks:'overdue tasks',escalations:'overdue team items for follow-up',evaluations:'pending evaluations',overdue_evaluations:'overdue evaluations',requirements:'onboarding or clearance requirements'};
+    const lines = Object.entries(labels).filter(([key]) => count(p[key]) > 0).map(([key,label]) => `• ${count(p[key])} ${label}`);
+    return `TNG HRIS — Your daily action summary\n\n${lines.join('\n')}\n\nOpen HRIS to review your pending actions.`;
+  }
+  let message = templates[job.category] || 'You have a new notification. Sign in to HRIS to review it.';
+  if (due && ['task_assigned','task_due','task_overdue','nte_due'].includes(job.category)) message += `\nDue: ${due}.`;
+  if (['attendance_missing','evaluation_due'].includes(job.category) && /^\d{4}-\d{2}-\d{2}$/.test(p.date || '')) message += `\n${job.category === 'evaluation_due' ? 'Due date' : 'Work date'}: ${p.date}.`;
+  return `TNG HRIS: ${message}`;
+}
+export type TelegramDelivery = {status:'sent'|'blocked'|'retry'; retry_after?:number};
+export async function telegramSend(chatId: string, text: string, path: string = '/notifications'): Promise<TelegramDelivery> {
   try {
     const response=await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`,{
       method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(7000),
-      body:JSON.stringify({chat_id:chatId,text,protect_content:true,reply_markup:{inline_keyboard:[[{text:'Open in HRIS',url:'https://hris.thenextperience.com/notifications'}]]}})
+      body:JSON.stringify({chat_id:chatId,text,protect_content:true,allow_paid_broadcast:false,link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[[{text:'Open in HRIS',url:telegramUrl(path)}]]}})
     });
     const data=await response.json();
-    return data.ok ? 'sent' : [403].includes(data.error_code) ? 'blocked' : 'retry';
-  } catch { return 'retry'; }
+    if (data.ok) return {status:'sent'};
+    if (data.error_code === 403) return {status:'blocked'};
+    if (data.error_code === 429) return {status:'retry',retry_after:Math.min(86400,Math.max(1,Number(data.parameters?.retry_after) || 60))};
+    return {status:'retry'};
+  } catch { return {status:'retry'}; }
 }
-export async function drainTelegram(jobId?: string, rpc=telegramRpc, send=telegramSend) {
-  const jobs=await rpc('claim',{job_id:jobId || null});
+const pause = (ms:number) => new Promise(resolve=>setTimeout(resolve,ms));
+export async function drainTelegram(jobId?: string, rpc=telegramRpc, send=telegramSend, wait=pause) {
   const results:any[]=[];
-  // Sequential delivery stays within Telegram's broadcast limit. One alert per chat per second.
-  const sentChats=new Set<string>();
-  for(const job of jobs) {
-    if(sentChats.has(job.chat_id)) await new Promise(resolve=>setTimeout(resolve,1100));
-    const status=await send(job.chat_id,job.kind==='test'?'TNG HRIS: Your Telegram connection is working.':'TNG HRIS: You have a new notification. Sign in to HRIS to review it.');
-    const result={id:job.id,lease:job.lease,status};
-    await rpc('finish',{results:[result]}); results.push(result);sentChats.add(job.chat_id);
+  const started=Date.now();
+  // The database reserves one send across every worker and webhook. At most one
+  // message per 1.1 seconds globally; no paid broadcasts, even during large queues.
+  while (results.length < 25 && Date.now()-started < 42000) {
+    const jobs=await rpc('claim',{job_id:jobId || null});
+    if (!jobs?.length) break;
+    const job=jobs[0], delivery=await send(job.chat_id,telegramMessage(job),job.path);
+    const result={id:job.id,lease:job.lease,...delivery};
+    await rpc('finish',{results:[result]}); results.push(result);
+    if (jobId || delivery.status==='retry') break;
+    await wait(1150);
   }
   return {accepted:results.filter(r=>r.status==='sent').length,total:results.length};
+}
+export async function telegramControl(chatId:string,text:string) {
+  const slot=await telegramRpc('control',{});
+  if (!slot.lease) return; // Interactive help can be retried; workflow jobs remain queued.
+  const delivery=await telegramSend(chatId,text,'/my-profile');
+  await telegramRpc('control_finish',{lease:slot.lease,retry_after:delivery.retry_after});
 }

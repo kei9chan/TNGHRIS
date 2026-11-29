@@ -9,6 +9,12 @@ export type TelegramConnection = {
 export const TELEGRAM_CONNECTION_CHANGED = 'tng:telegram-connection-changed';
 export type TelegramAction = 'status' | 'link' | 'disconnect' | 'test';
 
+export async function telegramPreferences(dailySummary?: boolean) {
+  const {data,error}=await supabase.rpc('telegram_preferences',{p_daily_summary:dailySummary ?? null});
+  if(error) throw new Error(error.message || 'Could not save Telegram preferences.');
+  return data as {daily_summary:boolean; summary_time:string; timezone:string};
+}
+
 // Account operations are authorized by the signed-in HRIS identity in Postgres.
 // They must not depend on bot secrets in whichever host serves the frontend.
 export async function telegramAccount(action: TelegramAction) {

@@ -2,13 +2,14 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Link} from 'react-router-dom';
 import Card from '../ui/Card';
 import TelegramIcon from './TelegramIcon';
-import {telegramAccount, TELEGRAM_CONNECTION_CHANGED, type TelegramConnection, type TelegramAction} from '../../services/telegramConnectionService';
+import {telegramAccount, telegramPreferences, TELEGRAM_CONNECTION_CHANGED, type TelegramConnection, type TelegramAction} from '../../services/telegramConnectionService';
 
 export default function TelegramSetup({compact = false, onNavigate}: {compact?: boolean; onNavigate?: () => void}) {
  const [status,setStatus]=useState<TelegramConnection|null>(null);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [message,setMessage]=useState(''),[error,setError]=useState(''),[link,setLink]=useState('');
  const [testId,setTestId]=useState('');
+ const [dailySummary,setDailySummary]=useState<boolean|null>(null);
  const mounted=useRef(true);
  const refresh=useCallback(async()=>{
   try {const next=await telegramAccount('status');if(!mounted.current)return;setStatus(next);setError('');if(next.connected)setLink('');}
@@ -22,6 +23,17 @@ export default function TelegramSetup({compact = false, onNavigate}: {compact?: 
   window.addEventListener('focus',onFocus);window.addEventListener(TELEGRAM_CONNECTION_CHANGED,onChange);
   return()=>{mounted.current=false;window.removeEventListener('focus',onFocus);window.removeEventListener(TELEGRAM_CONNECTION_CHANGED,onChange);};
  },[refresh]);
+ useEffect(()=>{
+  if(compact || !status?.connected)return;
+  let active=true;
+  telegramPreferences().then(p=>{if(active)setDailySummary(p.daily_summary);}).catch(()=>{if(active)setDailySummary(null);});
+  return()=>{active=false;};
+ },[compact,status?.connected]);
+ const saveSummary=async(enabled:boolean)=>{
+  setBusy(true);setError('');
+  try {const p=await telegramPreferences(enabled);setDailySummary(p.daily_summary);setMessage(enabled?'Daily action summary enabled.':'Daily action summary turned off. Personal alerts remain enabled.');}
+  catch(e:any){setError(e.message);}finally{setBusy(false);}
+ };
  useEffect(()=>{
   if(!link&&!testId)return;
   const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},4000);
@@ -63,13 +75,17 @@ export default function TelegramSetup({compact = false, onNavigate}: {compact?: 
  }
  return <Card id="telegram-notifications" className="scroll-mt-20">
   <h3 className="mb-3 flex items-center gap-2 text-lg font-semibold"><TelegramIcon/>Telegram notifications</h3>
-  <p className="text-sm text-gray-600 dark:text-gray-300 mb-3">Receive private alerts from @TNGHRIS_BOT for new HRIS notifications. Details and acknowledgments stay in HRIS. Connecting enables these alerts.</p>
+  <p className="text-sm text-gray-600 dark:text-gray-300 mb-3">Receive private alerts from @TNGHRIS_BOT for approvals, tasks, schedules, attendance, payslips, documents, evaluations, onboarding, clearance and helpdesk updates. Published announcements and confidential HR notices link back to HRIS. Details, replies and acknowledgments stay in HRIS.</p>
   <p className="font-medium mb-3">{status?.connected?`Connected${status.username?` · @${status.username}`:''}`:loading?'Checking connection…':error?'Connection status unavailable':'Not connected'}</p>
   <div className="flex flex-wrap gap-2">
    {status?.connected?<><button type="button" className={button} disabled={busy||Boolean(testId)} onClick={()=>void act('test')}>{testId?'Sending test…':'Send test notification'}</button><button type="button" className={button} disabled={busy} onClick={()=>void act('disconnect')}>Disconnect Telegram</button></>:<button type="button" className={`${button} flex items-center gap-2`} disabled={busy} onClick={()=>void act('link')}><TelegramIcon className="h-5 w-5"/>{busy?'Preparing Telegram…':link?'Generate new link':'Connect Telegram'}</button>}
    {link&&<a className="flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium bg-sky-600 text-white" href={link} target="_blank" rel="noopener noreferrer"><TelegramIcon className="h-5 w-5"/>Open Telegram</a>}
    <button type="button" className={button} disabled={busy} onClick={()=>void refresh()}>Refresh status</button>
   </div>
+  {status?.connected&&<div className="mt-4 rounded-xl border border-gray-200 p-3 dark:border-gray-600">
+   <label className="flex items-start gap-3 text-sm"><input type="checkbox" className="mt-1" checked={dailySummary===true} disabled={busy||dailySummary===null} onChange={e=>void saveSummary(e.target.checked)}/><span><span className="font-semibold">Daily action summary</span><span className="mt-1 block text-gray-600 dark:text-gray-300">8 AM Philippine time, only when you have pending work. Includes your pending approvals, tasks, evaluations and requirements. Alerts may take a few minutes during busy periods.</span></span></label>
+   {dailySummary===null&&<p className="mt-2 text-xs">Summary preference is loading. Refresh the page if it does not appear.</p>}
+  </div>}
   {message&&<p role="status" className="mt-3 text-sm">{message}</p>}
   {error&&<p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-300">{error}</p>}
  </Card>;

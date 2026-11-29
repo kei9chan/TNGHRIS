@@ -1,4 +1,4 @@
-import { validWebhook, telegramRpc, telegramSend } from './telegram.js';
+import { validWebhook, telegramRpc, telegramControl } from './telegram.js';
 export const config={maxDuration:30};
 export default async function handler(req:any,res:any) {
  res.setHeader('Cache-Control','no-store');
@@ -10,9 +10,9 @@ export default async function handler(req:any,res:any) {
  try {
   if(token) {
    const result=await telegramRpc('connect',{token,chat_id:String(m.chat.id),username:m.from.username || null});
-   if(result.connected) await telegramSend(String(m.chat.id),'Connected to TNG HRIS. New HRIS notifications will appear here. Manage or disconnect Telegram from your own HRIS profile.');
+   if(result.connected) await telegramControl(String(m.chat.id),'Connected to TNG HRIS. You can receive personal alerts, deadline reminders and an 8 AM Philippine-time action summary when you have pending work. Review details and manage Telegram in your HRIS profile.');
   } else if(m.text==='/start' || m.text==='/help') {
-   await telegramSend(String(m.chat.id),'To connect your account, sign in to TNG HRIS, open your own profile and select Connect Telegram. Then open the personal link and press Start.');
+   await telegramControl(String(m.chat.id),'To connect your account, sign in to TNG HRIS, open your own profile and select Connect Telegram. Then open the personal link and press Start.');
   }
   return res.status(200).json({ok:true});
  } catch {return res.status(503).json({error:'Please retry'});}
