@@ -438,6 +438,7 @@ const NTEDetail: React.FC = () => {
                         <p className="text-sm font-semibold uppercase tracking-wide text-violet-700 dark:text-violet-300">NTE approval review</p>
                         <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{formatNTEDisplayId(nte.nteNumber) || nte.id}</h1>
                         <p className="mt-1 text-gray-600 dark:text-gray-400">Review the notice, approval route, and supporting case information below.</p>
+                        {resolution && <a href="#notice-of-decision" className="mt-2 inline-block font-semibold text-violet-700 underline">Go to Notice of Decision</a>}
                     </div>
                     <span className={`inline-flex items-center rounded-full px-3 py-1.5 text-sm font-bold ${approvalStatusClass}`}>{approvalStatusLabel}</span>
                 </div>
@@ -580,7 +581,7 @@ const NTEDetail: React.FC = () => {
                     </Card>
                 )}
 
-                <NTEWorkflowPanel key={`workflow-${nte.id}`} nte={nte} onChanged={() => setReload(x => x + 1)} />
+                <NTEWorkflowPanel key={`workflow-${nte.id}`} nte={nte} people={users.filter(person => person.status === 'Active').map(person => ({id:person.id,name:person.name,title:person.position}))} onChanged={() => setReload(x => x + 1)} />
 
                 {canScheduleHearing && <div><Button variant="secondary" onClick={() => setIsHearingModalOpen(true)}><CalendarIcon /> Schedule administrative hearing</Button></div>}
 
