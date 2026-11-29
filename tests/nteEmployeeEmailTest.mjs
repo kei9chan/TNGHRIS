@@ -36,4 +36,64 @@ assert.equal((await q("select has_function_privilege('authenticated','public.cla
 const email=buildEmail({kind:'reminder',nteId:id,number:'NTE-TEST',deadline:'2026-11-23T15:59:59Z'});
 assert.match(email.text,/11:59/);assert.match(email.text,/Philippine time/);assert.match(email.text,/feedback\/nte/);
 console.log('Passed: approval transition, deduplication, single claim, sent retry exclusion, 24h window, response cancellation, expired deadline, RPC permissions, Manila email time.');
+
+await db.exec(`
+  delete from private.nte_receipts;
+  delete from private.nte_email_deliveries;
+  alter table public.ntes add receipt_recorded_at timestamptz, add workflow_history jsonb,
+    add incident_report_id uuid, add created_at timestamptz default now();
+  create table public.resolutions(id uuid,nte_id uuid,incident_report_id uuid,employee_id uuid,status text,created_at timestamptz);
+  create table private.nte_implementation(resolution_id uuid,status text);
+  update public.ntes set workflow_history='[{"newStatus":"Issued","timestamp":"2026-11-29T10:38:00Z"}]',
+    nte_number='NTE-EXAMPLE',recipient_name_snapshot='Test Employee';
+`);
+// Freeze the Manila schedule only. Lease and idempotency timing still use the database clock.
+const followups=fs.readFileSync('supabase/migrations/20261130061500_nte_acknowledgment_followups.sql','utf8');
+await db.exec(followups.replaceAll("now() at time zone 'Asia/Manila'","current_setting('test.local_time')::timestamp"));
+await db.exec("insert into private.nte_followup_recipients(hr_email,copy_email) values('hr@example.com','owner@example.com')");
+async function tick(date,time='09:00'){
+  await db.exec(`set test.local_time='${date} ${time}';select private.queue_nte_ack_followups();select private.queue_nte_ack_followups();select private.dispatch_nte_emails();`);
+}
+async function claim(kind){
+  const rows=await q(`select token from private.nte_email_deliveries where kind='${kind}' and status='queued' and token is not null`);
+  assert.equal(rows.length,1,kind);
+  return {token:rows[0].token,data:(await q(`select public.claim_nte_employee_email('${rows[0].token}') c`))[0].c};
+}
+async function finish(token){await db.exec(`select finish_nte_employee_email('${token}','synthetic-provider-id',null)`);}
+await tick('2026-11-29');
+await tick('2026-11-30','08:59');
+assert.equal((await q("select * from private.nte_email_deliveries where kind='ack_reminder'")).length,0);
+for(const date of ['2026-11-30','2026-12-01','2026-12-02']){
+  await tick(date);
+  const reminder=await claim('ack_reminder');
+  assert.equal(reminder.data.payload.email,'test@example.com');
+  const msg=buildEmail(reminder.data.payload);
+  assert.equal(msg.cc,undefined);
+  assert.match(msg.text,/Acknowledge receipt/);
+  await finish(reminder.token);
+  if(date==='2026-11-30'){
+    const weekly=await claim('weekly_report');
+    assert.equal(weekly.data.payload.email,'hr@example.com');
+    assert.deepEqual(buildEmail(weekly.data.payload).cc,['owner@example.com']);
+    assert.equal(weekly.data.payload.cases[0].serve,false);
+    await finish(weekly.token);
+  }
+}
+await tick('2026-12-03');
+assert.equal((await q("select count(*)::int n from private.nte_email_deliveries where kind='ack_reminder'"))[0].n,3);
+const escalation=await claim('service_report');
+const item=escalation.data.payload.cases[0];
+assert.equal(item.serve,true);assert.equal(item.ageDays,4);assert.equal(item.serviceDays,0);assert.equal(item.reminders,3);
+assert.match(buildEmail(escalation.data.payload).text,/Serve personally/);await finish(escalation.token);
+await tick('2026-12-04');
+await db.exec(`insert into private.nte_receipts values('${id}',null,now()+interval '5 days')`);
+assert.equal((await claim('service_report')).data,null);
+await tick('2026-12-07');
+const weekly=await claim('weekly_report');
+assert.equal(weekly.data.payload.cases[0].serve,false);
+assert.match(weekly.data.payload.cases[0].action,/explanation deadline/);
+await db.exec(`update public.ntes set status='Closed'`);
+assert.deepEqual((await q("select private.nte_service_report('2026-12-07',true) list"))[0].list,[]);
+assert.equal((await q("select has_function_privilege('authenticated','private.nte_service_report(date,boolean)','execute') ok"))[0].ok,false);
+console.log('Passed: 3 daily employee reminders, Monday digest, HR-only routing with Kay copied, fourth-day escalation, age, service cancellation, and closed-case filtering.');
 await db.close();
