@@ -121,6 +121,10 @@ const NTEDetail: React.FC = () => {
                 setResolution(resForEmployee);
                 setUsers(usersData);
                 setDisciplineEntries(disciplineData.entries);
+                // Viewing is an audit event, never an acknowledgment or response.
+                void supabase.rpc('record_nte_opened', {p_nte_id:nteData.id}).then(({error}) => {
+                    if (error) console.warn('Notice view could not be recorded.');
+                });
             } catch (err) {
                 if (!active) return;
                 setLoadError(err instanceof Error?err.message:'Unable to load this NTE. Please retry.');

@@ -4,6 +4,7 @@ import { useAuth } from '../hooks/useAuth';
 import { fetchNotifications, markNotificationRead, markAllNotificationsRead, resolveNotificationDestination } from '../services/notificationService';
 import { Notification } from '../types';
 import PhoneNotificationSetup from '../components/notifications/PhoneNotificationSetup';
+import ActionSummary from '../components/notifications/ActionSummary';
 
 const Notifications: React.FC = () => {
     const { user } = useAuth();
@@ -81,6 +82,7 @@ const Notifications: React.FC = () => {
                 )}
             </div>
 
+            <ActionSummary key={user?.id}/>
             <PhoneNotificationSetup />
             <div className="bg-white shadow overflow-hidden sm:rounded-md">
                 {notifications.length === 0 ? (

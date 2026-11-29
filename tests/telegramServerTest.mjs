@@ -6,13 +6,13 @@ import {randomUUID} from 'node:crypto';
 const dir=new URL('../node_modules/.telegram-tests/',import.meta.url);fs.mkdirSync(dir,{recursive:true});
 for(const file of ['phonePush','telegram','telegramRoute','telegram-webhookRoute','telegram-dispatchRoute']) fs.writeFileSync(new URL(`${file}.js`,dir),ts.transpileModule(fs.readFileSync(new URL(`../server/${file}.ts`,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
 process.env.TELEGRAM_BOT_TOKEN='test-token';process.env.PHONE_PUSH_SIGNING_SECRET='test-signing';
-const {validWebhook,webhookSecret,validDispatch,drainTelegram,telegramSend}=await import(new URL('telegram.js',dir));
+const {validWebhook,webhookSecret,validDispatch,drainTelegram,telegramSend,telegramMessage,telegramUrl}=await import(new URL('telegram.js',dir));
 const {signPush}=await import(new URL('phonePush.js',dir));
 assert.ok(validWebhook(webhookSecret()));for(const value of [null,'bad','é'.repeat(64),'a'.repeat(64)])assert.equal(validWebhook(value),false);
 const timestamp=Math.floor(Date.now()/1000),nonce=randomUUID();const signature=signPush(timestamp,nonce,'telegram:dispatch','{}');
 assert.ok(validDispatch({timestamp,nonce,signature}));assert.equal(validDispatch({timestamp:1,nonce,signature}),false);assert.equal(validDispatch({timestamp,nonce,signature:signPush(timestamp,nonce,'dispatch','{}')}),false);
 const jobs=[{id:'1',lease:'l1',chat_id:'123',kind:'test'},{id:'2',lease:'l2',chat_id:'456',kind:'notification'}],calls=[],sent=[];
-const result=await drainTelegram(undefined,async(action,args)=>{calls.push({action,args});return action==='claim'?jobs:{ok:true};},async(chat,text)=>{sent.push({chat,text});return chat==='123'?'sent':'blocked';});
+const result=await drainTelegram(undefined,async(action,args)=>{calls.push({action,args});return action==='claim'?(jobs.length?[jobs.shift()]:[]):{ok:true};},async(chat,text)=>{sent.push({chat,text});return {status:chat==='123'?'sent':'blocked'};},async()=>{});
 assert.deepEqual(result,{accepted:1,total:2});assert.equal(calls.filter(x=>x.action==='finish').length,2);assert.match(sent[0].text,/connection is working/);assert.match(sent[1].text,/new notification/);
 for(const name of ['telegramRoute','telegram-webhookRoute','telegram-dispatchRoute']) {
  const handler=(await import(new URL(name+'.js',dir))).default;
@@ -22,9 +22,22 @@ for(const name of ['telegramRoute','telegram-webhookRoute','telegram-dispatchRou
 }
 const originalFetch=globalThis.fetch;
 try {
- globalThis.fetch=async(url,options)=>{const body=JSON.parse(options.body);assert.equal(body.chat_id,'123');assert.equal(body.protect_content,true);assert.equal(body.reply_markup.inline_keyboard[0][0].url,'https://hris.thenextperience.com/notifications');return {json:async()=>({ok:true})};};assert.equal(await telegramSend('123','Test'),'sent');
- globalThis.fetch=async()=>({json:async()=>({ok:false,error_code:403})});assert.equal(await telegramSend('123','Test'),'blocked');
- globalThis.fetch=async()=>({json:async()=>({ok:false,error_code:429})});assert.equal(await telegramSend('123','Test'),'retry');
- globalThis.fetch=async()=>{throw new Error('network');};assert.equal(await telegramSend('123','Test'),'retry');
+ globalThis.fetch=async(url,options)=>{const body=JSON.parse(options.body);assert.equal(body.chat_id,'123');assert.equal(body.protect_content,true);assert.equal(body.allow_paid_broadcast,false);assert.equal(body.reply_markup.inline_keyboard[0][0].url,'https://hris.thenextperience.com/notifications');return {json:async()=>({ok:true})};};assert.deepEqual(await telegramSend('123','Test'),{status:'sent'});
+ globalThis.fetch=async()=>({json:async()=>({ok:false,error_code:403})});assert.deepEqual(await telegramSend('123','Test'),{status:'blocked'});
+ globalThis.fetch=async()=>({json:async()=>({ok:false,error_code:429,parameters:{retry_after:90}})});assert.deepEqual(await telegramSend('123','Test'),{status:'retry',retry_after:90});
+ globalThis.fetch=async()=>{throw new Error('network');};assert.deepEqual(await telegramSend('123','Test'),{status:'retry'});
 } finally {globalThis.fetch=originalFetch;fs.rmSync(dir,{recursive:true,force:true});}
+for(const path of ['https://evil.example','//evil.example','/\\evil.example','/unknown','/approvals\nspoof']) assert.equal(telegramUrl(path),'https://hris.thenextperience.com/notifications');
+assert.equal(telegramUrl('/operations?view=Tasks&assignment=abc'),'https://hris.thenextperience.com/operations?view=Tasks&assignment=abc');
+for(const category of ['nte_approval','nte_revision','nte_issued','nte_due','nte_response','nte_overdue','nte_decision_approval','nte_decision']) {
+ const text=telegramMessage({category,payload:{title:'Secret allegation',message:'Salary 10000',deadline:'2026-12-02T15:59:59+00:00'}});
+ assert.ok(!/Secret|Salary|10000/.test(text));
+}
+assert.match(telegramMessage({category:'nte_due',payload:{deadline:'2026-12-02T15:59:59+00:00'}}),/Philippine time/);
+const digest=telegramMessage({category:'digest',payload:{approvals:5,overdue_evaluations:2,escalations:3,requirements:0,secret:'private'}});
+assert.match(digest,/5 pending approvals/);assert.match(digest,/2 overdue evaluations/);assert.ok(!digest.includes('private'));assert.ok(!digest.includes('0 onboarding'));
+let retryClaims=0;
+const retryResults=[];
+await drainTelegram(undefined,async(a,p)=>{if(a==='claim'){retryClaims++;return [{id:'j',lease:'l',chat_id:'123'}];}retryResults.push(p);return {};},async()=>({status:'retry',retry_after:25}),async()=>{});
+assert.equal(retryClaims,1);assert.equal(retryResults[0].results[0].retry_after,25);
 console.log('Telegram server tests passed: webhook forgery, dispatch signatures/expiry, delivery content, provider failures and lease completion.');
