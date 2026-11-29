@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {createHmac,randomUUID} from 'node:crypto';
+import {PGlite} from '@electric-sql/pglite';
+const db=new PGlite();
+const alice=randomUUID(),bob=randomUUID();
+await db.exec(`create role anon;create role authenticated;create schema auth;create schema extensions;create schema vault;create schema cron;
+create function cron.schedule(text,text,text) returns bigint language sql as $$select 1::bigint$$;
+create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('test.actor',true),'')::uuid$$;
+create function public.current_hris_user_id() returns uuid language sql stable as $$select auth.uid()$$;
+create table hris_users(id uuid primary key,status text);
+create table notifications(id uuid primary key default gen_random_uuid(),user_id text,title text);
+insert into hris_users values('${alice}','Active'),('${bob}','Active');
+create table vault.decrypted_secrets(name text,decrypted_secret text);insert into vault.decrypted_secrets values('tng_phone_push_signing','test-secret');
+create table public.test_hmac(input bytea primary key,result bytea);
+create function extensions.hmac(bytea,bytea,text) returns bytea language sql as $$select coalesce((select result from public.test_hmac where input=$1),decode('00','hex'))$$;
+-- PGlite lacks pgcrypto; hash/random stubs test protocol and transaction behavior only.
+create function extensions.digest(text,text) returns bytea language sql as $$select decode(md5($1)||md5($1),'hex')$$;
+create function extensions.gen_random_bytes(integer) returns bytea language sql as $$select substring(decode(md5(random()::text)||md5(random()::text),'hex') from 1 for $1)$$;`);
+await db.exec(fs.readFileSync('supabase/migrations/20261129224052_telegram_notifications.sql','utf8'));
+await db.exec(fs.readFileSync('supabase/migrations/20261129224856_telegram_shared_endpoint.sql','utf8'));
+const actor=async id=>db.exec(`reset role;set test.actor='${id}';set role authenticated;`);
+const rpc=async(name,args)=>(await db.query(`select ${name}(${args.map((_,i)=>'$'+(i+1)).join(',')}) r`,args)).rows[0].r;
+const signed=async(action,args={},override={})=>{
+ await db.exec('reset role');const t=override.t??Math.floor(Date.now()/1000),n=override.n??randomUUID(),p=JSON.stringify(args),input=`${t}\n${n}\ntelegram:${action}\n${p}`;
+ const signature=createHmac('sha256','test-secret').update(input).digest('hex');
+ await db.query('insert into test_hmac values($1,$2) on conflict do nothing',[Buffer.from(input),Buffer.from(signature,'hex')]);await db.exec('set role anon');
+ return rpc('telegram_worker',[t,n,action,p,override.signature??signature]);
+};
+const link=async id=>{await actor(id);return new URL((await rpc('telegram_account',['link'])).url).searchParams.get('start');};
+try {
+ await actor(alice);assert.deepEqual(await rpc('telegram_account',['status']),{connected:false});
+ await assert.rejects(()=>db.query('select * from telegram_private.accounts'),/permission/);
+ await db.exec("reset role;set role anon");await assert.rejects(()=>rpc('telegram_account',['link']),/permission/);
+ let token=await link(alice);
+ assert.equal((await signed('connect',{token,chat_id:'123',username:'alice'})).connected,true);
+ assert.equal((await signed('connect',{token,chat_id:'456'})).connected,false,'one-use token');
+ await actor(bob);assert.equal((await rpc('telegram_account',['status'])).connected,false);
+ token=await link(bob);assert.equal((await signed('connect',{token,chat_id:'123'})).connected,false,'no chat stealing');
+ token=await link(bob);await db.exec('reset role');await db.exec("update telegram_private.links set expires_at=now()-interval '1 second'");assert.equal((await signed('connect',{token,chat_id:'456'})).connected,false);
+ await actor(alice);let job=await rpc('telegram_account',['test']);await assert.rejects(()=>rpc('telegram_account',['test']),/30 seconds/);
+ let claims=await signed('claim',{job_id:job.job_id});assert.equal(claims.length,1);assert.equal(claims[0].chat_id,'123');assert.equal((await signed('claim')).length,0,'lease prevents double delivery');
+ await signed('finish',{results:[{id:job.job_id,lease:randomUUID(),status:'sent'}]});
+ await db.exec('reset role');assert.equal((await db.query('select state from telegram_private.jobs')).rows[0].state,'sending');
+ await signed('finish',{results:[{id:job.job_id,lease:claims[0].lease,status:'retry'}]});
+ await db.exec('reset role');await db.exec("update telegram_private.jobs set next_at=now()");claims=await signed('claim');assert.equal(claims.length,1);
+ await signed('finish',{results:[{id:job.job_id,lease:claims[0].lease,status:'sent'}]});
+ await db.exec('reset role');await db.query("insert into notifications(user_id,title) values($1,'Private salary details')",[alice]);claims=await signed('claim');assert.equal(claims.length,1);assert.ok(!JSON.stringify(claims).includes('salary'));
+ await signed('finish',{results:[{id:claims[0].id,lease:claims[0].lease,status:'blocked'}]});await actor(alice);assert.equal((await rpc('telegram_account',['status'])).connected,false);
+ token=await link(alice);await signed('connect',{token,chat_id:'123'});await db.exec('reset role');await db.query('insert into notifications(user_id) values($1)',[alice]);await db.query("update hris_users set status='Inactive' where id=$1",[alice]);assert.equal((await signed('claim')).length,0);
+ await actor(alice);await assert.rejects(()=>rpc('telegram_account',['link']),/Active HRIS/);
+ await db.exec('reset role');await db.query("update hris_users set status='Active' where id=$1",[alice]);await actor(alice);await rpc('telegram_account',['disconnect']);assert.equal((await signed('claim')).length,0);
+ await assert.rejects(()=>signed('claim',{}, {signature:'bad'}),/Unauthorized/);
+ await assert.rejects(()=>signed('claim',{}, {t:1}),/Unauthorized/);
+ const nonce=randomUUID();await signed('dispatch',{}, {n:nonce});await assert.rejects(()=>signed('dispatch',{}, {n:nonce}),/Already processed/);
+ console.log('Telegram database tests passed: ownership, one-use/expired links, chat uniqueness, inactive users, private data, queue leases/retry, blocked/disconnect, signature/replay guards.');
+} finally {await db.close();}
