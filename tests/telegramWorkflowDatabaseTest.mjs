@@ -24,6 +24,7 @@ await db.exec(fs.readFileSync('supabase/migrations/20261129230836_telegram_conne
 await db.exec("create or replace function telegram_private.dispatch_tick() returns void language plpgsql as $$begin return;end$$");
 await db.exec(fs.readFileSync('tests/fixtures/telegramWorkflows.sql','utf8'));
 await db.exec(fs.readFileSync('supabase/migrations/20261129232718_telegram_workflow_alerts.sql','utf8'));
+await db.exec(fs.readFileSync('supabase/migrations/20261129234743_telegram_preserve_operations_reviews.sql','utf8'));
 await db.exec("create or replace function telegram_private.dispatch_tick() returns void language plpgsql as $$begin return;end$$");
 const actor=async id=>db.exec(`reset role;set test.actor='${id}';set role authenticated;`);
 const rpc=async(name,args)=>(await db.query(`select ${name}(${args.map((_,i)=>'$'+(i+1)).join(',')}) r`,args)).rows[0].r;
@@ -87,6 +88,10 @@ try {
  await admin('delete from operations_private.ops_snoozes');await admin("update ops_assignments set status='Completed' where id=$1",[task]);
  assert.deepEqual(await claim(taskDue.id),[],'completed task is cancelled before send');
  await admin('insert into test_managers values($1,$2)',[bob,unit]);
+ await admin("insert into notifications(user_id,type,title,message,link,dedupe_key) values($1,'info','Operations review','PRIVATE ISSUE','/operations?view=Review','ops-review:issue:test')",[bob]);
+ assert.equal((await rows('operations_review')).length,1,'preserve existing scoped review alerts');
+ await admin("insert into notifications(user_id,type,title,link,dedupe_key) values($1,'info','New task assigned','/operations?view=Tasks','ops-phone-assignment:test')",[alice]);
+ assert.equal((await rows('operations_review')).length,1,'assignment bridge does not duplicate transactional trigger');
  await admin("update ops_assignments set status='Assigned',due_at=now()-interval '2 hours' where id=$1",[task]);
  await admin('select telegram_private.schedule_alerts()');
  assert.equal((await rows('task_escalation'))[0].user_id,bob);

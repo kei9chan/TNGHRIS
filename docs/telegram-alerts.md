@@ -18,6 +18,8 @@ without configuring that host's bot and signing secrets.
 - Tasks: one reminder within 30 minutes, one overdue alert within 24 hours, and
   one BU manager escalation after one hour. Shared checklist completion and
   personal snoozes are respected. Existing snooze-wake events are bridged.
+  Existing scoped operations-review and coverage notices are preserved. The daily
+  escalation count also includes work in the viewer's authorized GM/Admin/BOD scope.
 - Evaluations: current assignments due today/tomorrow, excluding submitted
   evaluator/subject pairs. Requirements: a daily morning reminder to each actual
   task owner, excluding completed and submitted-for-approval requirements.
