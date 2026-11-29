@@ -3,40 +3,32 @@ import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import SignaturePad,{SignaturePadRef} from '../../components/ui/SignaturePad';
 import {workflowRpc,phTime} from './workflow';
+import MemoEditor from './memo/MemoEditor';
+import MemoPreview from './memo/MemoPreview';
+import {storedFile} from './memo/files';
+import type {Person} from './memo/model';
 import NTEDeductionPanel from './NTEDeductionPanel';
 const cls='w-full rounded-lg border border-slate-300 bg-white p-3 text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-white';
 const fields:Record<string,string>={facts:'Established facts',evidence:'Evidence considered',explanation:'Employee explanation or recorded non-submission',findings:'Findings for each allegation',policy:'Applicable company policy',circumstances:'Aggravating and mitigating circumstances',reasons:'Management’s reasons supporting the decision'};
-const NoticeDecision:React.FC<{nteId:string;refresh:number}>=({nteId,refresh})=>{
- const[w,setW]=useState<any>(null),[form,setForm]=useState<Record<string,any>>({}),[error,setError]=useState(''),[busy,setBusy]=useState(false),[version,setVersion]=useState(0),[reason,setReason]=useState(''),[dates,setDates]=useState(''),[rtw,setRtw]=useState('');
+const NoticeDecision:React.FC<{nteId:string;refresh:number;people:Person[];evidence:string[]}>=({nteId,refresh,people,evidence})=>{
+ const[w,setW]=useState<any>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[version,setVersion]=useState(0),[reason,setReason]=useState(''),[dates,setDates]=useState(''),[rtw,setRtw]=useState('');
  const sig=useRef<SignaturePadRef>(null),lock=useRef(false);
+ const [copy,setCopy]=useState<Blob>();
  const[serviceTime,setServiceTime]=useState('');
- useEffect(()=>{let live=true;workflowRpc('get_nod_workflow',{p_nte_id:nteId}).then(v=>{if(live){setW(v);setForm(v.decision?.review_fields||{});}}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[nteId,refresh,version]);
- const change=(key:string,value:any)=>setForm(f=>({...f,[key]:value}));
+ useEffect(()=>{let live=true;workflowRpc('get_nod_workflow',{p_nte_id:nteId}).then(v=>{if(live){setW(v);}}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[nteId,refresh,version]);
  async function act(action:string,data:any={}){if(lock.current)return;lock.current=true;setBusy(true);setError('');try{await workflowRpc('act_on_nod',{p_nte_id:nteId,p_action:action,p_data:data});setVersion(x=>x+1);}catch(e){setError((e as Error).message);}finally{lock.current=false;setBusy(false);}}
  const d=w?.decision,i=w?.implementation,editing=w?.canReview&&['Draft','Rejected'].includes(d?.status);
- const textInput=(key:string,label:string,type='text')=><label className="block" key={key}>{label}<input type={type} className={cls} value={form[key]||''} onChange={e=>change(key,e.target.value)}/></label>;
- return <Card title="Notice of Decision">
+ return <Card id="notice-of-decision" title="Notice of Decision">
   {error&&<p role="alert" className="mb-3 text-red-600 dark:text-red-300">{error}</p>}
   {!d?<p>No issued decision. Management drafting opens after the response window closes.</p>:<div className="space-y-4">
    <p className="font-semibold">{i?.status||d.status}</p>{d.document_reference&&<p>{d.document_reference} · {phTime(d.sent_to_employee_at)}</p>}
-   {editing?<>
-    <p>This draft contains no automatic finding or penalty. Complete the review before requesting approval.</p>
-    {Object.entries(fields).map(([key,label])=><label className="block" key={key}>{label}<textarea rows={3} className={cls} value={form[key]||''} onChange={e=>change(key,e.target.value)}/></label>)}
-    <label className="block">Recommended decision<select className={cls} value={form.decision||''} onChange={e=>change('decision',e.target.value)}><option value="">Select after reviewing evidence</option>{['CaseDismissed','Verbal Warning','Written Warning','Suspension','Salary Deduction','Termination'].map(x=><option key={x} value={x}>{x==='CaseDismissed'?'Close without violation':x}</option>)}</select></label>
-    {textInput('effectiveDate','Authorized effective date','date')}
-    {form.decision==='Suspension'&&<>
-     {textInput('days','Number of suspension days','number')}
-     <label className="block">Suspension schedule<select className={cls} value={form.scheduleStatus||'TBA'} onChange={e=>change('scheduleStatus',e.target.value)}><option>TBA</option><option>Scheduled</option></select></label>
-     {form.scheduleStatus==='Scheduled'&&<label className="block">Suspension dates (YYYY-MM-DD, separated by commas)<input className={cls} value={(form.dates||[]).join(',')} onChange={e=>change('dates',e.target.value.split(',').map(x=>x.trim()))}/></label>}
-    </>}
-    {form.decision==='Salary Deduction'&&<>{textInput('legalBasis','Legal or contractual basis — must permit this deduction')}{textInput('total','Total amount (PHP)','number')}{textInput('perCutoff','Deduction per payroll cutoff (PHP)','number')}{textInput('installments','Number of installments','number')}{textInput('firstDate','First deduction date','date')}{textInput('finalDate','Final deduction date','date')}</>}
-    <p className="text-sm">Required approvers: {(d.approver_steps||[]).map((s:any)=>s.userName).join(' → ')}. All must approve.</p>
-    <div className="flex flex-wrap gap-3"><Button variant="secondary" disabled={busy} onClick={()=>act('save',{...form,scheduleStatus:form.scheduleStatus||'TBA'})}>Save draft</Button><Button disabled={busy} onClick={()=>act('submit',{...form,scheduleStatus:form.scheduleStatus||'TBA'})}>Send for approval</Button></div>
-   </>:<>
+   {editing?<MemoEditor caseId={nteId} decision={d} people={people} evidence={evidence} onSaved={()=>setVersion(v=>v+1)}/>:<>
+    {d.review_fields.employeePdf?<Button variant="secondary" onClick={async()=>{try{setCopy(await storedFile(d.review_fields.employeePdf));}catch(e){setError((e as Error).message);}}}>Open employee copy</Button>:<>
     <p className="font-bold">{d.resolution_type==='CaseDismissed'?'Closed — no violation found':d.resolution_type}</p>
     {Object.entries(fields).map(([key,label])=><section key={key}><h3 className="font-semibold">{label}</h3><p className="whitespace-pre-wrap">{d.review_fields[key]||'Not recorded'}</p></section>)}
     <p>Effective date: {d.review_fields.effectiveDate||'Not recorded'}</p>
     {d.resolution_type==='Suspension'&&<div><p>{d.suspension_days} suspension days · {i?.suspensionProgress||d.review_fields.scheduleStatus} · {(i?.scheduled_dates||d.review_fields.dates||[]).join(', ')}</p>{i?.actual_dates?.length>0&&<p>Actual dates served: {i.actual_dates.join(', ')} · Return to work: {i.return_to_work}</p>}</div>}
+    </>}
     {!w.isEmployee&&<ul>{d.approver_steps.map((s:any)=><li key={s.userId}>{s.userName}: {s.status}</li>)}</ul>}
    </>}
    {w.canApprove&&<><label className="block">Review comments / rejection reason<textarea className={cls} value={reason} onChange={e=>setReason(e.target.value)}/></label><div className="flex gap-3"><Button disabled={busy} onClick={()=>act('approve',{reason})}>Approve decision</Button><Button disabled={busy||!reason.trim()} variant="secondary" onClick={()=>act('reject',{reason})}>Return for review</Button></div></>}
@@ -48,6 +40,7 @@ const NoticeDecision:React.FC<{nteId:string;refresh:number}>=({nteId,refresh})=>
    </div></details>}
    {w.canReview&&i&&d.status==='Acknowledged'&&!['Suspension','Salary Deduction'].includes(d.resolution_type)&&i.status!=='Completed'&&<><label className="block">Implementation / closure evidence<textarea className={cls} value={reason} onChange={e=>setReason(e.target.value)}/></label><Button disabled={busy||!reason.trim()} onClick={()=>act('complete',{reason})}>Confirm implementation and close</Button></>}
   </div>}
+  {copy&&<MemoPreview file={copy} name={d?.document_reference||'Notice-of-Decision'} onClose={()=>setCopy(undefined)}/>}
  </Card>;
 }
 export default NoticeDecision;

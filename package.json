@@ -68,12 +68,18 @@
     "test:schedule-historical-reconciliation": "node tests/scheduleHistoricalReconciliationSmokeTest.mjs"
   },
   "dependencies": {
+    "@fontsource/crimson-text": "^5.3.0",
     "@supabase/supabase-js": "^2.84.0",
+    "@tiptap/core": "^3.35.1",
+    "@tiptap/starter-kit": "^3.35.1",
     "exceljs": "4.4.0",
     "html2canvas": "^1.4.1",
     "jspdf": "^2.5.1",
     "jszip": "3.10.1",
+    "mammoth": "^1.13.0",
     "nodemailer": "^6.9.14",
+    "pdf-lib": "^1.17.1",
+    "pdfmake": "^0.2.20",
     "qrcode": "1.5.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

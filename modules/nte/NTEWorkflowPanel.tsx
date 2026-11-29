@@ -6,7 +6,7 @@ import {NTE} from '../../types';
 import {deadlineLabel,phTime,workflowRpc,uploadResponse,validateAttachment,validateLink,openResponseAttachment} from './workflow';
 import NoticeDecision from './NoticeDecision';
 const inputClass='w-full rounded-lg border border-slate-300 bg-white p-3 text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-white';
-const NTEWorkflowPanel:React.FC<{nte:NTE;onChanged:()=>void}>=({nte,onChanged})=>{
+const NTEWorkflowPanel:React.FC<{nte:NTE;people:{id:string;name:string;title:string}[];onChanged:()=>void}>=({nte,onChanged,people})=>{
  const[w,setW]=useState<any>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0);
  const[text,setText]=useState(''),[link,setLink]=useState(''),[file,setFile]=useState<File|null>(null),[proof,setProof]=useState(''),[receiptTime,setReceiptTime]=useState('');
  const [serviceMethod,setServiceMethod]=useState<'personal'|'other'|null>(null);
@@ -59,7 +59,7 @@ const NTEWorkflowPanel:React.FC<{nte:NTE;onChanged:()=>void}>=({nte,onChanged})=
     <details><summary className="cursor-pointer font-semibold">Receipt, reminders and submission timeline</summary><ol className="mt-3 space-y-2">{w.events.map((e:any)=><li key={e.id}>{phTime(e.occurred_at)} — {e.event==='Employee dashboard notification delivered'?'Notification posted in HRIS (not proof of receipt)':e.event}</li>)}</ol></details>
    </div>}
   </Card>
-  {w?.published&&<NoticeDecision key={nte.id} nteId={nte.id} refresh={refresh}/>}
+  {w?.published&&<NoticeDecision key={nte.id} nteId={nte.id} people={people} evidence={[nte.evidenceUrl||'',nte.employeeResponseEvidenceUrl||'']} refresh={refresh}/>}
  </div>;
 }
 export default NTEWorkflowPanel;
