@@ -35,6 +35,7 @@ export function telegramMessage(job: any): string {
     task_due:'Your assigned task or checklist is due soon.',
     task_overdue:'Your assigned task or checklist is overdue. Please update its status in HRIS.',
     task_escalation:'An assigned team task or checklist is overdue and needs your follow-up.',
+    operations_review:'An operations item needs your review or follow-up. Open HRIS for details.',
     schedule:'Your published work schedule has changed. Review your schedule in HRIS.',
     attendance_missing:'Your attendance record may be missing a time-in or time-out. Review it in HRIS.',
     attendance_update:'An attendance request has an update. Open HRIS to review its status.',
