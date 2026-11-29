@@ -19,6 +19,9 @@ create function extensions.digest(text,text) returns bytea language sql as $$sel
 create function extensions.gen_random_bytes(integer) returns bytea language sql as $$select substring(decode(md5(random()::text)||md5(random()::text),'hex') from 1 for $1)$$;`);
 await db.exec(fs.readFileSync('supabase/migrations/20261129224052_telegram_notifications.sql','utf8'));
 await db.exec(fs.readFileSync('supabase/migrations/20261129224856_telegram_shared_endpoint.sql','utf8'));
+await db.exec(fs.readFileSync('supabase/migrations/20261129230836_telegram_connection_status.sql','utf8'));
+// No network in fixture; production dispatch is checked separately.
+await db.exec("create or replace function telegram_private.dispatch_tick() returns void language plpgsql as $$begin return;end$$");
 const actor=async id=>db.exec(`reset role;set test.actor='${id}';set role authenticated;`);
 const rpc=async(name,args)=>(await db.query(`select ${name}(${args.map((_,i)=>'$'+(i+1)).join(',')}) r`,args)).rows[0].r;
 const signed=async(action,args={},override={})=>{
@@ -29,7 +32,7 @@ const signed=async(action,args={},override={})=>{
 };
 const link=async id=>{await actor(id);return new URL((await rpc('telegram_account',['link'])).url).searchParams.get('start');};
 try {
- await actor(alice);assert.deepEqual(await rpc('telegram_account',['status']),{connected:false});
+ await actor(alice);assert.deepEqual(await rpc('telegram_account',['status']),{connected:false,last_test:null});
  await assert.rejects(()=>db.query('select * from telegram_private.accounts'),/permission/);
  await db.exec("reset role;set role anon");await assert.rejects(()=>rpc('telegram_account',['link']),/permission/);
  let token=await link(alice);
@@ -45,6 +48,8 @@ try {
  await signed('finish',{results:[{id:job.job_id,lease:claims[0].lease,status:'retry'}]});
  await db.exec('reset role');await db.exec("update telegram_private.jobs set next_at=now()");claims=await signed('claim');assert.equal(claims.length,1);
  await signed('finish',{results:[{id:job.job_id,lease:claims[0].lease,status:'sent'}]});
+ await actor(alice);assert.equal((await rpc('telegram_account',['status'])).last_test.state,'sent');
+ await actor(bob);assert.equal((await rpc('telegram_account',['status'])).last_test,null);
  await db.exec('reset role');await db.query("insert into notifications(user_id,title) values($1,'Private salary details')",[alice]);claims=await signed('claim');assert.equal(claims.length,1);assert.ok(!JSON.stringify(claims).includes('salary'));
  await signed('finish',{results:[{id:claims[0].id,lease:claims[0].lease,status:'blocked'}]});await actor(alice);assert.equal((await rpc('telegram_account',['status'])).connected,false);
  token=await link(alice);await signed('connect',{token,chat_id:'123'});await db.exec('reset role');await db.query('insert into notifications(user_id) values($1)',[alice]);await db.query("update hris_users set status='Inactive' where id=$1",[alice]);assert.equal((await signed('claim')).length,0);

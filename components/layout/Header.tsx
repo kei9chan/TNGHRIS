@@ -12,6 +12,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useGmailConnection } from '../../hooks/useGmailConnection';
 import { disconnectGmail } from '../../services/gmailConnectionService';
 import OperationsMenu from './OperationsMenu';
+import TelegramSetup from '../notifications/TelegramSetup';
 import { OpsIcon } from '../../modules/operations/ui';
 import { restoreHelpWidget } from '../../services/helpWidgetPreferences';
 import { isBod } from '../../modules/employeeSnapshot/model';
@@ -268,6 +269,7 @@ const Header: React.FC = () => {
                                             </span>
                                         </RouterNavLink>
                                     )}
+                                    <TelegramSetup compact key={user?.id} onNavigate={() => setProfileMenuOpen(false)} />
                                     <div className="border-y border-slate-100 px-4 py-3 dark:border-slate-700">
                                         <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-300">Appearance</p>
                                         <div className="grid grid-cols-2 gap-2" role="group" aria-label="Appearance">

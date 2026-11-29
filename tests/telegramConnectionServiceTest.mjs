@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import ts from 'typescript';
+const calls=[],events=[];
+let response={data:{connected:false,last_test:null},error:null};
+const supabase={rpc:async(name,args)=>{calls.push({name,args});return response;}};
+const source=ts.transpileModule(fs.readFileSync('services/telegramConnectionService.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const exports={};
+vm.runInNewContext(source,{exports,require:name=>{assert.equal(name,'./supabaseClient');return {supabase};},window:{dispatchEvent:e=>events.push(e)},CustomEvent:class{constructor(type,options){this.type=type;this.detail=options.detail;}},Error});
+assert.equal((await exports.telegramAccount('status')).connected,false);assert.equal(events.length,0);
+assert.equal(calls[0].name,'telegram_account');assert.equal(calls[0].args.p_action,'status');
+response={data:{url:'https://t.me/TNGHRIS_BOT?start=test'},error:null};assert.match((await exports.telegramAccount('link')).url,/TNGHRIS_BOT/);assert.equal(events[0].detail,'link');
+response={data:{job_id:'job'},error:null};assert.equal((await exports.telegramAccount('test')).job_id,'job');assert.equal(events[1].detail,'test');
+response={data:null,error:{message:'Active HRIS sign-in required'}};await assert.rejects(()=>exports.telegramAccount('link'),/Active HRIS sign-in required/);
+assert.equal(events.length,2);
+console.log('Telegram frontend transport passed: authenticated database RPC, no host secret dependency, scoped action arguments, change events and auth errors.');
