@@ -4,7 +4,7 @@ import {supabase} from '../../services/supabaseClient';
 async function request(action:string) {
  const {data}=await supabase.auth.getSession();
  if(!data.session) throw new Error('Please sign in again.');
- const response=await fetch('/api/telegram',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${data.session.access_token}`},body:JSON.stringify({action})});
+ const response=await fetch('/api/phone-push?telegram=account',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${data.session.access_token}`},body:JSON.stringify({action})});
  const result=await response.json();if(!response.ok) throw new Error(result.error || 'Telegram request failed');return result;
 }
 export default function TelegramSetup() {

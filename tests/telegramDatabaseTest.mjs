@@ -18,6 +18,7 @@ create function extensions.hmac(bytea,bytea,text) returns bytea language sql as 
 create function extensions.digest(text,text) returns bytea language sql as $$select decode(md5($1)||md5($1),'hex')$$;
 create function extensions.gen_random_bytes(integer) returns bytea language sql as $$select substring(decode(md5(random()::text)||md5(random()::text),'hex') from 1 for $1)$$;`);
 await db.exec(fs.readFileSync('supabase/migrations/20261129224052_telegram_notifications.sql','utf8'));
+await db.exec(fs.readFileSync('supabase/migrations/20261129224856_telegram_shared_endpoint.sql','utf8'));
 const actor=async id=>db.exec(`reset role;set test.actor='${id}';set role authenticated;`);
 const rpc=async(name,args)=>(await db.query(`select ${name}(${args.map((_,i)=>'$'+(i+1)).join(',')}) r`,args)).rows[0].r;
 const signed=async(action,args={},override={})=>{
