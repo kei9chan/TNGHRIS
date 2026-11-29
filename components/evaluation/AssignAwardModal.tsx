@@ -16,7 +16,7 @@ import {useAuth} from '../../hooks/useAuth';
 interface AssignAwardModalProps {
     isOpen: boolean;
     onClose: () => void;
-    onAssign: (employeeId: string, awardId: string, notes: string, businessUnitId: string, departmentId: string, approvers: User[], awardDate?:string) => Promise<void> | void;
+    onAssign: (employeeId: string, awardId: string, notes: string, businessUnitId: string, departmentId: string, approvers: User[], awardDate?:string) => Promise<string | void> | void;
     employees: User[];
     businessUnits: BusinessUnit[];
     awardTemplates: Award[];
@@ -275,8 +275,8 @@ const AssignAwardModal: React.FC<AssignAwardModalProps> = ({ isOpen, onClose, on
             }
             for (const employee of selectedEmployees) {
                 try {
-                    await onAssign(employee.id, awardId, notes, businessUnitId, departmentId, selectedApprovers,awardDate);
-                    messages.push(`${employee.name}: submitted for approval.`);
+                    const reference = await onAssign(employee.id, awardId, notes, businessUnitId, departmentId, selectedApprovers,awardDate);
+                    messages.push(`${employee.name}: submitted for approval.${reference ? " Reference: " + reference.slice(0,8).toUpperCase() : ""}`);
                 } catch (error) {
                     messages.push(`${employee.name}: submission not confirmed — ${(error as Error).message || 'Request failed'}. Check the Awards list before submitting again.`);
                 }
@@ -404,9 +404,6 @@ const AssignAwardModal: React.FC<AssignAwardModalProps> = ({ isOpen, onClose, on
                 {departmentId && <span className="block mt-2">Department: {departmentOptions.find(([id]) => id === departmentId)?.[1]}</span>}
                 <span className="block mt-2">Each nomination still requires the selected approvers, including BOD approval.</span>
             </p>
-            {results.length > 0 && <div role="status" className="w-full max-h-60 overflow-auto rounded border p-3 text-sm">
-                {results.map((result, index) => <p key={index} className="mb-2">{result}</p>)}
-            </div>}
             <p className="text-sm text-gray-600 dark:text-gray-300 text-center">
                 Each selected employee receives a separate letter after final approval. Signatures appear only for the actual issuer and approving signatories.
             </p>
@@ -426,7 +423,7 @@ const AssignAwardModal: React.FC<AssignAwardModalProps> = ({ isOpen, onClose, on
                 <Button variant="secondary" onClick={onClose}>Cancel</Button>
             )}
 
-            {step === 'details' ? (
+            {results.length ? null : step === 'details' ? (
                 <Button onClick={handleNext} disabled={loadingPeople || !!peopleError || !employeeId}>Review Recipients & Certificate</Button>
             ) : (
                 <Button onClick={handleGrant} isLoading={isGenerating} disabled={isGenerating || results.length > 0}>Confirm & Submit for Approval</Button>
@@ -438,11 +435,16 @@ const AssignAwardModal: React.FC<AssignAwardModalProps> = ({ isOpen, onClose, on
         <Modal
             isOpen={isOpen}
             onClose={() => { if (!inFlight.current) onClose(); }}
-            title={step === 'details' ? "Assign an Award" : "Preview Certificate"}
+            title={results.length || isGenerating ? 'Nomination submission' : step === 'details' ? "Assign an Award" : "Preview Certificate"}
             size={step === 'preview' ? '4xl' : 'lg'}
             footer={renderFooter()}
         >
-            {step === 'details' ? renderDetailsStep() : renderPreviewStep()}
+            {results.length || isGenerating ? <section aria-live="polite" className="space-y-3">
+                <h4 className="text-lg font-semibold">{isGenerating ? 'Submitting nominations…' : 'Submission results'}</h4>
+                {isGenerating && <p>{results.length} of {selectedEmployees.length} recipients checked.</p>}
+                <ul className="space-y-2">{results.map((message,i)=><li key={i} className="rounded border p-3">{message}</li>)}</ul>
+                {!isGenerating && <p>Choose Done to return to Awards.</p>}
+            </section> : step === 'details' ? renderDetailsStep() : renderPreviewStep()}
         </Modal>
     );
 };
