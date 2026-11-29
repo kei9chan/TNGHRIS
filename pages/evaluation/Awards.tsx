@@ -233,6 +233,7 @@ const Awards: React.FC = () => {
         submittedAt: created.submittedAt,
       };
       setEmployeeAwards(prev => [mapped, ...prev]);
+      return created.id;
   };
 
   const handleSaveAwardTemplate = async (award: Award) => {

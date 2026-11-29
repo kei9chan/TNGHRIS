@@ -77,4 +77,28 @@ await db.exec(`set test.roster='published';set test.actor='${id(2)}';`);const ac
 await db.exec(`set test.actor='${id(4)}'`);assert.deepEqual(await weeks([id(20)]),[],'Unauthorized viewer cannot read history');
 await db.exec("set test.actor=''");await assert.rejects(weeks([id(20)]),/Authenticated/);
 console.log('PASS optimized history: final approvals skip schedule reconstruction and duplicate confirmations; pending decisions retain live routing; versions stable; scope and authentication preserved.');
+// The history read runs under the caller's existing row policies.
+await db.exec(`create function private.current_actor_can_read_assigned_ot(uuid) returns boolean language sql as $$select false$$;
+create table leave_requests(id uuid primary key,employee_name text,start_date date,end_date date,start_time text,end_time text,status text,history_log jsonb);
+grant usage on schema auth to authenticated;
+grant select on ot_requests,leave_requests to authenticated;
+alter table ot_requests enable row level security;alter table leave_requests enable row level security;
+create policy test_ot on ot_requests for select to authenticated using(auth.uid()=employee_id or auth.uid()='${id(2)}');
+create policy test_leave on leave_requests for select to authenticated using(auth.uid()='${id(2)}');
+set test.actor='${id(2)}';delete from payroll_schedule_freezes;`);
+await db.exec(fs.readFileSync('supabase/migrations/20261129103234_explain_ot_conflicts_and_approval_history.sql','utf8'));
+const blocked=async n=>(await db.query('select private.ot_review_problem(r) reason from ot_requests r where id=$1',[id(n)])).rows[0].reason;
+assert.match(await blocked(22),/OT-.*Oct 06, 2026.*19:30–20:30.*Submitted/);
+await db.exec(`alter table ot_requests disable trigger a_manual_ot_guard;update ot_requests set status='Approved',employee_name='Example Employee' where id='${id(23)}'`);
+assert.match(await blocked(22),/19:30–20:30 · Approved/);
+await db.exec(`set test.actor='${id(4)}'`);assert.doesNotMatch(await blocked(22),/19:30|OT-00000000/);
+await db.exec(`set test.actor='${id(2)}';update ot_requests set start_time='20:00' where id='${id(23)}'`);assert.equal(await blocked(22),null);
+await db.exec(`alter table ot_requests enable trigger a_manual_ot_guard;insert into leave_requests values('${id(111)}','Example Employee','2026-10-05','2026-10-07',null,null,'Approved','[]');
+set role authenticated;`);
+const history=async(kind,who='example')=>(await db.query("select * from approved_time_request_history($1,$2,'2026-10-06','2026-10-06',0)",[who,kind])).rows;
+assert.deepEqual((await history('all')).map(r=>r.kind),['OT','Leave']);
+assert.equal((await history('leave')).length,1);assert.equal((await history('ot','missing')).length,0);
+await db.exec(`set test.actor='${id(4)}'`);assert.equal((await history('all')).length,0);
+await db.exec('reset role');assert.equal((await db.query("select has_function_privilege('anon','public.approved_time_request_history(text,text,date,date,integer)','execute') allowed")).rows[0].allowed,false);
+console.log('PASS: authorized conflict details, hidden conflict redaction, adjacent intervals, history scope, overlapping date and employee filters.');
 await db.close();console.log('PASS manual OT: exact/overnight/break minutes, no inferred baseline, distinct weekly buckets, adjusted manager amount, atomic batch, stale version, idempotent retry, optional approval note, zero minutes, self-approval denied, return reason, overlap and locked payroll guards; authenticated RPC and private ACLs.');
