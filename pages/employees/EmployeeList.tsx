@@ -18,11 +18,14 @@ import { useUsers, useBusinessUnits } from '../../hooks/useHRData';
 import { formatDateOnly as formatEmploymentDateOnly } from '../../services/employeeProfile';
 import { isBod } from '../../modules/employeeSnapshot/model';
 
+const ProfileWorkbookReview = React.lazy(() => import('../../components/employees/ProfileWorkbookReview'));
+
 const EmployeeList: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { can, getAccessibleBusinessUnits } = usePermissions();
   const { user: currentUser } = useAuth();
+  const [showWorkbook,setShowWorkbook] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [buFilter, setBuFilter] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('');
@@ -51,7 +54,7 @@ const EmployeeList: React.FC = () => {
   
   // State for pending review counts
   const [pendingReviewCount, setPendingReviewCount] = useState<number | null>(null);
-  const { users, loading: usersLoading, refetchUsers } = useUsers();
+  const { users, loading: usersLoading, error: usersError, refetchUsers } = useUsers();
 
   const departments = useMemo(() => [...new Set(users.map(u => u.department))].sort(), [users]);
   const employmentStatuses = useMemo(() => [...new Set(users.map(u => u.employmentStatus).filter(Boolean) as string[])].sort(), [users]);
@@ -353,6 +356,7 @@ const EmployeeList: React.FC = () => {
 
         {activeTab === 'list' && (
             <>
+                {canFullyEditEmployees && canEditEmploymentDetails && <><button type="button" aria-expanded={showWorkbook} className="font-semibold text-indigo-700 underline dark:text-indigo-300" onClick={()=>setShowWorkbook(!showWorkbook)}>Connect employee profiles</button>{showWorkbook && <React.Suspense fallback={<p>Loading profile review…</p>}><ProfileWorkbookReview users={users} reload={refetchUsers} loading={usersLoading} failed={!!usersError}/></React.Suspense>}</>}
                 <EditableDescription descriptionKey="employeeListDesc" className="mt-1" />
                 <Card>
                     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4 p-4">
