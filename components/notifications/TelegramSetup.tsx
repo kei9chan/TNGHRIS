@@ -1,31 +1,76 @@
-import React, {useEffect,useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {Link} from 'react-router-dom';
 import Card from '../ui/Card';
-import {supabase} from '../../services/supabaseClient';
-async function request(action:string) {
- const {data}=await supabase.auth.getSession();
- if(!data.session) throw new Error('Please sign in again.');
- const response=await fetch('/api/phone-push?telegram=account',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${data.session.access_token}`},body:JSON.stringify({action})});
- const result=await response.json();if(!response.ok) throw new Error(result.error || 'Telegram request failed');return result;
-}
-export default function TelegramSetup() {
- const [status,setStatus]=useState<any>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[link,setLink]=useState('');
- const refresh=async()=>{try{const s=await request('status');setStatus(s);if(s.connected)setLink('');}catch(e:any){setMessage(e.message);}};
- useEffect(()=>{void refresh();const onFocus=()=>void refresh();window.addEventListener('focus',onFocus);return()=>window.removeEventListener('focus',onFocus);},[]);
- useEffect(()=>{if(!link)return;const id=window.setInterval(()=>void refresh(),5000);return()=>window.clearInterval(id);},[link]);
- const act=async(action:string)=>{
-  setBusy(true);setMessage('');
-  try {const r=await request(action);if(action==='link'){setLink(r.url);setMessage('Open Telegram below and press Start. This personal link expires in 10 minutes.');}else if(action==='test'){setMessage(r.message);}else{setLink('');setStatus(r);setMessage('Telegram disconnected. Your HRIS and email notifications remain available.');}}
-  catch(e:any){setMessage(e.message);}finally{setBusy(false);}
+import TelegramIcon from './TelegramIcon';
+import {telegramAccount, TELEGRAM_CONNECTION_CHANGED, type TelegramConnection, type TelegramAction} from '../../services/telegramConnectionService';
+
+export default function TelegramSetup({compact = false, onNavigate}: {compact?: boolean; onNavigate?: () => void}) {
+ const [status,setStatus]=useState<TelegramConnection|null>(null);
+ const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
+ const [message,setMessage]=useState(''),[error,setError]=useState(''),[link,setLink]=useState('');
+ const [testId,setTestId]=useState('');
+ const mounted=useRef(true);
+ const refresh=useCallback(async()=>{
+  try {const next=await telegramAccount('status');if(!mounted.current)return;setStatus(next);setError('');if(next.connected)setLink('');}
+  catch(e:any){if(mounted.current)setError(e.message);}
+  finally{if(mounted.current)setLoading(false);}
+ },[]);
+ useEffect(()=>{
+  mounted.current=true;void refresh();
+  const onFocus=()=>void refresh();
+  const onChange=(event:Event)=>{if((event as CustomEvent).detail==='link')setLink('');void refresh();};
+  window.addEventListener('focus',onFocus);window.addEventListener(TELEGRAM_CONNECTION_CHANGED,onChange);
+  return()=>{mounted.current=false;window.removeEventListener('focus',onFocus);window.removeEventListener(TELEGRAM_CONNECTION_CHANGED,onChange);};
+ },[refresh]);
+ useEffect(()=>{
+  if(!link&&!testId)return;
+  const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},4000);
+  const deadline=window.setTimeout(()=>{
+   if(link){setLink('');setMessage('This connection link expired. Select Connect Telegram for a new link.');}
+   if(testId){setTestId('');setMessage('Delivery is still pending. Refresh status to check again.');}
+  },link?10*60*1000:2*60*1000);
+  return()=>{window.clearInterval(timer);window.clearTimeout(deadline);};
+ },[link,testId,refresh]);
+ useEffect(()=>{
+  if(!testId || status?.last_test?.id!==testId)return;
+  const state=status.last_test.state;
+  if(state==='sent'){setMessage('Test notification accepted by Telegram. Check your chat with TNG HRIS.');setTestId('');}
+  if(state==='failed'||state==='cancelled'){setError('The test could not be delivered. Open or unblock @TNGHRIS_BOT, then reconnect.');setTestId('');}
+ },[status,testId]);
+ const act=async(action:TelegramAction)=>{
+  setBusy(true);setError('');setMessage('');
+  try {
+   const result=await telegramAccount(action);if(!mounted.current)return;
+   if(action==='link'){
+    const url=new URL(result.url);
+    if(url.origin!=='https://t.me'||url.pathname!=='/TNGHRIS_BOT')throw new Error('Invalid Telegram connection link. Please try again.');
+    setLink(result.url);setMessage('Open Telegram and press Start. Your personal link is valid for 10 minutes.');
+   } else if(action==='test'){
+    setTestId(result.job_id);setMessage('Test queued. It normally arrives within a minute; this status updates automatically.');void refresh();
+   } else {setLink('');setTestId('');setStatus(result);setMessage('Telegram disconnected. HRIS and email notifications remain available.');}
+  } catch(e:any){if(mounted.current)setError(e.message);}finally{if(mounted.current)setBusy(false);}
  };
  const button='rounded-lg px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 disabled:opacity-50';
- return <Card title="Telegram notifications">
+ const connectedLabel=status?.username?`Connected as @${status.username}`:'Private HRIS alerts';
+ if(compact){
+  const row='flex min-h-14 w-full items-center gap-2 px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 disabled:opacity-60 dark:text-slate-100 dark:hover:bg-slate-700';
+  return <div>
+   {status?.connected?<Link to="/my-profile#telegram-notifications" onClick={onNavigate} className={row}><TelegramIcon/><span className="min-w-0"><span className="block font-semibold">Telegram connected</span><span className="block truncate text-xs text-slate-500 dark:text-slate-300">{connectedLabel} · Manage</span></span></Link>
+    :link?<a className={row} href={link} target="_blank" rel="noopener noreferrer"><TelegramIcon/><span><span className="block font-semibold">Open Telegram</span><span className="block text-xs text-slate-500 dark:text-slate-300">Press Start to finish connecting</span></span></a>
+    :<button type="button" onClick={()=>void act('link')} disabled={busy} className={row}><TelegramIcon/><span><span className="block font-semibold">{busy?'Preparing Telegram…':'Connect Telegram'}</span><span className="block text-xs text-slate-500 dark:text-slate-300">Receive private HRIS alerts</span></span></button>}
+   {error&&<p role="alert" className="px-4 pb-2 text-sm text-red-600 dark:text-red-300">{error}</p>}
+  </div>;
+ }
+ return <Card id="telegram-notifications" className="scroll-mt-20">
+  <h3 className="mb-3 flex items-center gap-2 text-lg font-semibold"><TelegramIcon/>Telegram notifications</h3>
   <p className="text-sm text-gray-600 dark:text-gray-300 mb-3">Receive private alerts from @TNGHRIS_BOT for new HRIS notifications. Details and acknowledgments stay in HRIS. Connecting enables these alerts.</p>
-  <p className="font-medium mb-3">{status?.connected?`Connected${status.username?` · @${status.username}`:''}`:status?'Not connected':'Checking connection…'}</p>
+  <p className="font-medium mb-3">{status?.connected?`Connected${status.username?` · @${status.username}`:''}`:loading?'Checking connection…':error?'Connection status unavailable':'Not connected'}</p>
   <div className="flex flex-wrap gap-2">
-   {status?.connected?<><button className={button} disabled={busy} onClick={()=>act('test')}>Send test notification</button><button className={button} disabled={busy} onClick={()=>act('disconnect')}>Disconnect Telegram</button></>:<button className={button} disabled={busy} onClick={()=>act('link')}>{link?'Generate new link':'Connect Telegram'}</button>}
-   {link&&<a className="rounded-lg px-4 py-2 text-sm font-medium bg-blue-600 text-white" href={link} target="_blank" rel="noopener noreferrer">Open Telegram</a>}
-   <button className={button} disabled={busy} onClick={()=>void refresh()}>Refresh status</button>
+   {status?.connected?<><button type="button" className={button} disabled={busy||Boolean(testId)} onClick={()=>void act('test')}>{testId?'Sending test…':'Send test notification'}</button><button type="button" className={button} disabled={busy} onClick={()=>void act('disconnect')}>Disconnect Telegram</button></>:<button type="button" className={`${button} flex items-center gap-2`} disabled={busy} onClick={()=>void act('link')}><TelegramIcon className="h-5 w-5"/>{busy?'Preparing Telegram…':link?'Generate new link':'Connect Telegram'}</button>}
+   {link&&<a className="flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium bg-sky-600 text-white" href={link} target="_blank" rel="noopener noreferrer"><TelegramIcon className="h-5 w-5"/>Open Telegram</a>}
+   <button type="button" className={button} disabled={busy} onClick={()=>void refresh()}>Refresh status</button>
   </div>
   {message&&<p role="status" className="mt-3 text-sm">{message}</p>}
+  {error&&<p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-300">{error}</p>}
  </Card>;
 }
