@@ -28,6 +28,10 @@ const deadline = (value: unknown) => {
 export function telegramMessage(job: any): string {
   if (job.kind === 'test') return 'TNG HRIS: Your Telegram connection is working.';
   const p = job.payload || {}, due = deadline(p.deadline);
+  if(job.category==='guest_manager_request'){
+    const clean=(value:unknown,max:number)=>typeof value==='string'?value.replace(/[\r\n\u0000-\u001f]/g,' ').slice(0,max):'';
+    return ['🚨 URGENT — Guest requests a manager',clean(p.unit,100),clean(p.form,100),p.table?`Location: ${clean(p.table,80)}`:'',p.submitted_at?`Received: ${deadline(p.submitted_at)}`:'',p.reference?`Reference: ${clean(p.reference,8)}`:'','Please acknowledge in HRIS, assist the guest, and record the concern, action taken and outcome.'].filter(Boolean).join('\n');
+  }
   if (job.category === 'oncall') {
     const clean=(value:unknown,max:number)=>typeof value==='string'?value.replace(/[\r\n\u0000-\u001f]/g,' ').slice(0,max):'';
     const start=/^\d{4}-\d{2}-\d{2}$/.test(p.start||'')?p.start:'';
@@ -102,7 +106,7 @@ export async function drainTelegram(jobId?: string, rpc=telegramRpc, send=telegr
   while (results.length < 25 && Date.now()-started < 42000) {
     const jobs=await rpc('claim',{job_id:jobId || null});
     if (!jobs?.length) break;
-    const job=jobs[0], delivery=await send(job.chat_id,telegramMessage(job),job.path,job.category==='oncall'?'Review on-call request':job.category==='approval_digest'?'Review approvals':'Open in HRIS');
+    const job=jobs[0], delivery=await send(job.chat_id,telegramMessage(job),job.path,job.category==='guest_manager_request'?'Acknowledge guest request':job.category==='oncall'?'Review on-call request':job.category==='approval_digest'?'Review approvals':'Open in HRIS');
     const result={id:job.id,lease:job.lease,...delivery};
     await rpc('finish',{results:[result]}); results.push(result);
     if (jobId || delivery.status==='retry') break;
