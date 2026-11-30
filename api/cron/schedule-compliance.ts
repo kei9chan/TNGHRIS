@@ -1,13 +1,24 @@
+import {createClient} from '@supabase/supabase-js';
 import {deliverChecklistMail} from '../../server/checklistMail.js';
 import {noticeHtml} from '../../server/noticeEmail.js';
 import {configured,cronAuthorized,env,rpc,sendResend,serviceClient,validEmail} from '../../server/approvalEmail.js';
 export const config={maxDuration:300};
 export default async function handler(req:any,res:any){
  res.setHeader('Cache-Control','no-store');
- if(!cronAuthorized(req.headers.authorization))return res.status(401).json({error:'Unauthorized'});
- if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
+ const guestPulseOnly=req.query?.report==='guest-pulse';
+ if(guestPulseOnly&&req.method==='POST'){
+  if(typeof req.headers.authorization!=='string'||!req.headers.authorization.startsWith('Bearer '))return res.status(401).json({error:'Sign in required'});
+  const actor=createClient(env('SUPABASE_URL')||env('VITE_SUPABASE_URL'),env('SUPABASE_ANON_KEY')||env('VITE_SUPABASE_ANON_KEY'),{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:req.headers.authorization}}});
+  const {data,error}=await actor.rpc('guest_pulse_email_access');
+  if(error||data!==true)return res.status(403).json({error:'Active BOD access required'});
+ }else{
+  if(!cronAuthorized(req.headers.authorization))return res.status(401).json({error:'Unauthorized'});
+  if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
+ }
  if(!configured())return res.status(503).json({error:'Existing email configuration is incomplete'});
- const db=serviceClient();const checklistDelivery=deliverChecklistMail(db);let sent=0,failed=0;const end=Date.now()+240000;
+ const db=serviceClient();
+ if(guestPulseOnly){const result=await deliverChecklistMail(db,true);return res.status(result.failed?503:200).json(result);}
+ const checklistDelivery=deliverChecklistMail(db);let sent=0,failed=0;const end=Date.now()+240000;
  try{
   await rpc(db,'queue_schedule_compliance_reminders');
   while(Date.now()<end){
