@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {PGlite} from '@electric-sql/pglite';
+const db=new PGlite();
+try {
+ await db.exec(`create role anon;create role authenticated;create role service_role;
+ create function public.current_hris_user_id() returns uuid language sql as $$select '00000000-0000-0000-0000-000000000001'::uuid$$;create schema guest_pulse;create schema operations_private;
+ create table hris_users(id uuid primary key,status text,email text,role text);
+ create table business_units(id uuid primary key,name text);
+ create table guest_pulse.forms(id uuid primary key,unit uuid,title text,active boolean,active_since timestamptz);
+ create table guest_pulse.tables(token uuid primary key,form uuid,label text);
+ create table guest_pulse.reviews(id uuid primary key,token uuid,created_at timestamptz,answers jsonb,manager boolean,contact text);
+ create table operations_private.checklist_mail(id uuid primary key default gen_random_uuid(),event_key text,recipient uuid,unit_id uuid,subject text,message text,retry_at timestamptz default now(),lease uuid,sent_at timestamptz,provider text,unique(event_key,recipient));
+ create function guest_pulse.weekly() returns void language sql as 'select';
+ create function guest_pulse.allowed(u uuid,edit boolean) returns boolean language sql as 'select true';
+ create function operations_private.role_unit(u uuid,b uuid,roles text[]) returns boolean language sql as 'select role=any(roles) from public.hris_users where id=u';
+ insert into hris_users values('00000000-0000-0000-0000-000000000001','Active','board@example.com','Board of Director'),('00000000-0000-0000-0000-000000000002','Active','manager@example.com','Business Unit Manager'),('00000000-0000-0000-0000-000000000003','Inactive','inactive@example.com','Board of Director');
+ insert into business_units values('00000000-0000-0000-0000-000000000010','Test BU');
+ insert into guest_pulse.forms values('00000000-0000-0000-0000-000000000020','00000000-0000-0000-0000-000000000010','Test form',true,now()-interval '20 days');
+ insert into guest_pulse.tables values('00000000-0000-0000-0000-000000000030','00000000-0000-0000-0000-000000000020','Table 1');
+ insert into guest_pulse.reviews values(gen_random_uuid(),'00000000-0000-0000-0000-000000000030',date_trunc('week',now() at time zone 'Asia/Manila') at time zone 'Asia/Manila'-interval '1 second','[{"type":"rating","label":"Food","value":"4"},{"type":"choice","label":"Return?","value":"Yes"},{"type":"tags","label":"Improve","tags":["Speed"],"note":"PRIVATE NOTE"}]',true,'PRIVATE CONTACT');
+ insert into guest_pulse.reviews values(gen_random_uuid(),'00000000-0000-0000-0000-000000000030',date_trunc('week',now() at time zone 'Asia/Manila') at time zone 'Asia/Manila','[]',false,null);
+ `);
+ const sql=fs.readFileSync(new URL('../supabase/migrations/20261130003225_guest_pulse_bod_weekly_email.sql',import.meta.url),'utf8');
+ await db.exec(sql);
+ // Test clock is after this week's dispatch window, independent of host weekday/time.
+ await db.exec(sql.slice(0,sql.indexOf('revoke all on function public.guest_pulse_queue')).replace('create function','create or replace function').replace("local_now timestamp:=now() at time zone 'Asia/Manila'", "local_now timestamp:=date_trunc('week',now() at time zone 'Asia/Manila')+interval '9 hours'"));
+ await db.exec('select public.guest_pulse_queue_weekly_email();select public.guest_pulse_queue_weekly_email()');
+ const mails=(await db.query('select * from operations_private.checklist_mail')).rows;
+ assert.equal(mails.length,1,'only active BOD, one report per week');
+ assert.match(mails[0].message,/1 responses · 1 manager requests/);assert.match(mails[0].message,/Food: 4.00/);assert.match(mails[0].message,/Return\? — Yes: 1/);assert.match(mails[0].message,/Improve — Speed: 1/);assert.doesNotMatch(mails[0].message,/PRIVATE/);
+ const workspace=(await db.query("select guest_pulse_workspace('Last week') data")).rows[0].data;assert.equal(workspace.reviews.length,1,'Monday boundary excluded');
+ const date=(await db.query("select (date_trunc('week',now() at time zone 'Asia/Manila')::date-7)::text d")).rows[0].d;
+ assert.equal((await db.query('select guest_pulse_workspace($1) data',['Week of '+date])).rows[0].data.reviews.length,1,'exact historic week');
+ await db.exec("update hris_users set role='Business Unit Manager' where email='board@example.com'");
+ assert.equal((await db.query('select guest_pulse_claim_weekly_email() mail')).rows[0].mail,null,'role revoked after enqueue');
+ await db.exec("update hris_users set role='Board of Director' where email='board@example.com'");
+ const claim=(await db.query('select guest_pulse_claim_weekly_email() mail')).rows[0].mail;assert.equal(claim.id,mails[0].id);assert.ok(claim.token);
+ assert.equal((await db.query('select guest_pulse_claim_weekly_email() mail')).rows[0].mail,null,'lease prevents duplicate claim');
+ assert.equal((await db.query("select has_function_privilege('anon','guest_pulse_queue_weekly_email()','execute') allowed")).rows[0].allowed,false);
+ assert.equal((await db.query("select has_function_privilege('authenticated','guest_pulse_claim_weekly_email()','execute') allowed")).rows[0].allowed,false);
+ await db.exec("delete from operations_private.checklist_mail;delete from guest_pulse.reviews;select guest_pulse_queue_weekly_email()");
+ assert.match((await db.query('select message from operations_private.checklist_mail')).rows[0].message,/No feedback received/);
+ console.log('Guest Pulse email: report content, BOD authorization, dates, zero responses, deduplication and claim leases passed.');
+} finally {await db.close();}
