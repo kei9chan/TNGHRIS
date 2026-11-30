@@ -30,6 +30,8 @@ What’s one thing we could do better? — Table cleanliness: 1
 
 Manager requests count requests made during visits; it does not indicate whether follow-up is still outstanding. Guest comments and contact details remain in HRIS.`;
 const url='https://hris.thenextperience.com/operations?view=Guest+Pulse&pulseWeek=2026-11-23';
+const withResults=report.replace('\n\nManager requests count', '\nManager request follow-up:\nAwaiting acknowledgment: 0\nIn progress: 0\nResolved: 1\nClosed without resolution: 0\n\nManager requests count');
+const outcomeHtml=guestPulseEmailHtml(withResults,url);assert.match(outcomeHtml,/Manager request follow-up/);assert.match(outcomeHtml,/Resolved/);assert.doesNotMatch(outcomeHtml,/check follow-up status/);
 const html=guestPulseEmailHtml(report,url);assert.equal(parseGuestPulseReport(report).length,1);
 assert.match(html,/76%/);assert.match(html,/16 of 21/);assert.match(html,/Value for money needs review · <span[^>]+>3.95/);
 assert.match(html,/Table cleanliness/);assert.match(html,/Good value/);assert.match(html,/check follow-up status/);assert.match(html,/pulseWeek=2026-11-23/);

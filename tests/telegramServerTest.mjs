@@ -45,3 +45,6 @@ const retryResults=[];
 await drainTelegram(undefined,async(a,p)=>{if(a==='claim'){retryClaims++;return [{id:'j',lease:'l',chat_id:'123'}];}retryResults.push(p);return {};},async()=>({status:'retry',retry_after:25}),async()=>{});
 assert.equal(retryClaims,1);assert.equal(retryResults[0].results[0].retry_after,25);
 console.log('Telegram server tests passed: webhook forgery, dispatch signatures/expiry, delivery content, provider failures and lease completion.');
+
+const guestAlert=telegramMessage({category:'guest_manager_request',payload:{unit:'Test BU',form:'Restaurant',table:'Table 8',reference:'ABC12345',submitted_at:'2026-11-30T01:00:00Z',concern:'SECRET CONCERN',contact:'SECRET CONTACT'}});
+assert.match(guestAlert,/URGENT/);assert.match(guestAlert,/Table 8/);assert.match(guestAlert,/acknowledge/);assert.doesNotMatch(guestAlert,/SECRET/);

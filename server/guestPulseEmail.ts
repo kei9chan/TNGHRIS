@@ -3,7 +3,7 @@
 type Metric={label:string;value:number;count?:number};
 type Choice={label:string;value:string;count:number};
 type Feedback={label:string;value:string;count:number};
-type Report={unit:string;title:string;responses:number;manager:number;ratings:Metric[];choices:Choice[];themes:Feedback[]};
+type Report={unit:string;title:string;responses:number;manager:number;ratings:Metric[];choices:Choice[];themes:Feedback[];followup?:Record<string,number>};
 const esc=(v:unknown)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const palette={green:{bg:'#e5f6ed',ink:'#167238',tag:'Strong',symbol:'✓'},amber:{bg:'#fff4df',ink:'#915400',tag:'Watch',symbol:'–'},red:{bg:'#fdebec',ink:'#b52c32',tag:'Needs review',symbol:'!'}};
 export const ratingBand=(score:number)=>score>=4.5?'green':score>=4?'amber':'red';
@@ -16,11 +16,13 @@ export function parseGuestPulseReport(message:string):Report[]{
   const report:Report={unit:lines[0].slice(0,split),title:lines[0].slice(split+3),responses:Number(counts[1]),manager:Number(counts[2]),ratings:[],choices:[],themes:[]};
   let section='';
   for(const line of lines.slice(2)){
+   if(line==='Manager request follow-up:'){section='followup';report.followup={};continue;}
    if(line==='Ratings (out of 5):'){section='ratings';continue;}
    if(line==='Guest choices:'){section='choices';continue;}
    if(line==='Selected feedback themes:'){section='themes';continue;}
    if(line.startsWith('No feedback received.'))continue;
-   if(section==='ratings'){
+   if(section==='followup'){const m=line.match(/^(.+): (\d+)$/);if(!m)return [];report.followup![m[1]]=Number(m[2]);}
+   else if(section==='ratings'){
     const m=line.match(/^(.+): (\d+(?:\.\d+)?) \((\d+) ratings\)$/);
     if(!m||Number(m[2])<1||Number(m[2])>5)return [];
     report.ratings.push({label:m[1],value:Number(m[2]),count:Number(m[3])});
@@ -65,7 +67,8 @@ function reportSection(r:Report,dates:string,url:string){
  if(low.length)body+=`<div style="margin:16px 0 20px;border-left:5px solid #d84148;border-radius:10px;background:#fde6e6;padding:16px;color:#a52b32;font-size:17px;line-height:1.5;font-weight:700">! ${low.map(x=>`${esc(x.label)} needs review · <span style="white-space:nowrap">${x.value.toFixed(2)} / 5</span>`).join('<br>')}</div>`;
  if(loved.length||improvements.length)body+=table(`<tr><td class="stack theme-cell" width="50%" valign="top" style="padding:5px">${themesCard('Guests loved',loved,'green')}</td><td class="stack theme-cell" width="50%" valign="top" style="padding:5px">${themesCard('Guests asked for',improvements,'amber')}</td></tr>`,'margin:12px 0;');
  if(other.length||otherChoices.length)body+=`<h2 style="font-size:19px;color:#075457">Other guest feedback</h2>${table([...otherChoices,...other].map(x=>`<tr><td style="padding:8px 0;font-size:14px;border-bottom:1px solid #e4ece9">${esc(x.label)} — ${esc(x.value)}</td><td align="right" style="font-weight:700">${x.count}</td></tr>`).join(''))}`;
- if(r.manager>0)body+=`<div style="padding:16px;margin:18px 0;background:#fff0d6;border-radius:12px;color:#855000;font-size:16px;line-height:1.5"><strong>${r.manager} manager request${r.manager===1?'':'s'}</strong> — check follow-up status<div style="font-size:12px;margin-top:5px">Requests made during visits; this does not mean follow-up is still outstanding.</div></div>`;
+ if(r.followup)body+=`<div style="padding:16px;margin:18px 0;background:#eaf5f0;border-radius:12px;color:#164e52"><strong>Manager request follow-up</strong>${table(Object.entries(r.followup).map(([label,n])=>`<tr><td style="padding:8px 0;color:${label==='Awaiting acknowledgment'&&n?'#b52c32':'#164e52'}">${esc(label)}</td><td align="right" style="font-weight:700">${n}</td></tr>`).join(''))}<p style="font-size:12px;margin-bottom:0">Status when the report was prepared. Open HRIS for the manager’s recorded concern, action and result.</p></div>`;
+ else if(r.manager>0)body+=`<div style="padding:16px;margin:18px 0;background:#fff0d6;border-radius:12px;color:#855000;font-size:16px;line-height:1.5"><strong>${r.manager} manager request${r.manager===1?'':'s'}</strong> — check follow-up status<div style="font-size:12px;margin-top:5px">Requests made during visits; this does not mean follow-up is still outstanding.</div></div>`;
  body+=table(`<tr><td align="center" bgcolor="#086468" style="border-radius:10px"><a href="${esc(url)}" style="display:block;padding:17px 12px;color:#ffffff;font-size:18px;font-weight:700;text-decoration:none">View full report in HRIS &rarr;</a></td></tr>`,'margin-top:20px;');
  return `<tr><td class="content" style="padding:28px 24px;border-bottom:1px solid #dce9e5">${body}</td></tr>`;
 }
