@@ -37,7 +37,7 @@ export default function TelegramSetup({compact = false, onNavigate}: {compact?: 
  };
  const saveMode=async(mode:'all'|'approvals')=>{
   setBusy(true);setError('');
-  try {const p=await telegramPreferences(undefined,mode);setAlertMode(p.mode);setMessage(mode==='approvals'?'Only morning approvals and urgent on-call approval alerts are enabled.':'All personal HRIS alerts are enabled.');}
+  try {const p=await telegramPreferences(undefined,mode);setAlertMode(p.mode);setMessage(mode==='approvals'?'Morning approvals and urgent on-call approval alerts are enabled. Responsible BU managers also receive urgent Guest Pulse requests.':'All personal HRIS alerts are enabled.');}
   catch(e:any){setError(e.message);}finally{setBusy(false);}
  };
  useEffect(()=>{
@@ -90,7 +90,7 @@ export default function TelegramSetup({compact = false, onNavigate}: {compact?: 
   </div>
   {status?.connected&&<div className="mt-4 rounded-xl border border-gray-200 p-3 dark:border-gray-600">
    <label className="mb-4 block text-sm font-semibold">Which Telegram alerts do you want?<select className="mt-2 block min-h-11 w-full rounded-lg border p-2 text-gray-900 dark:border-gray-600 dark:bg-slate-800 dark:text-white" disabled={busy||dailySummary===null} value={alertMode} onChange={e=>void saveMode(e.target.value as 'all'|'approvals')}><option value="all">All personal HRIS alerts</option><option value="approvals">Morning approvals + urgent on-call requests</option></select></label>
-   {alertMode==='approvals'&&<p className="mb-3 text-sm">On-call requests awaiting your approval arrive separately with the business unit, coverage dates and a direct review link. Other individual Telegram alerts are off.</p>}
+   {alertMode==='approvals'&&<p className="mb-3 text-sm">On-call requests awaiting your approval arrive separately with the business unit, coverage dates and a direct review link. Responsible business unit managers also receive urgent Guest Pulse assistance requests. Other individual Telegram alerts are off.</p>}
    <label className="flex items-start gap-3 text-sm"><input type="checkbox" className="mt-1" checked={dailySummary===true} disabled={busy||dailySummary===null} onChange={e=>void saveSummary(e.target.checked)}/><span><span className="font-semibold">{alertMode==='approvals'?'Morning approvals summary':'Daily action summary'}</span><span className="mt-1 block text-gray-600 dark:text-gray-300">{alertMode==='approvals'?'8 AM Philippine time, only when approvals are pending. One message with counts by request type.':'8 AM Philippine time, only when you have pending work. Includes your pending approvals, tasks, evaluations and requirements.'} Alerts may be delayed during busy periods.</span></span></label>
    {dailySummary===null&&<p className="mt-2 text-xs">Summary preference is loading. Refresh the page if it does not appear.</p>}
   </div>}
