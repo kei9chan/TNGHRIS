@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';import fs from 'node:fs';import ts from 'typescript';
 const dir=new URL('../node_modules/.guest-pulse-route-tests/',import.meta.url);const originalFetch=globalThis.fetch;
 try{
- for(const path of ['api/cron/schedule-compliance','server/checklistMail','server/approvalEmail','server/noticeEmail']){const out=new URL(path+'.js',dir);fs.mkdirSync(new URL('.',out),{recursive:true});fs.writeFileSync(out,ts.transpileModule(fs.readFileSync(new URL('../'+path+'.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);}
+ for(const path of ['api/cron/schedule-compliance','server/checklistMail','server/guestPulseEmail','server/approvalEmail','server/noticeEmail']){const out=new URL(path+'.js',dir);fs.mkdirSync(new URL('.',out),{recursive:true});fs.writeFileSync(out,ts.transpileModule(fs.readFileSync(new URL('../'+path+'.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);}
  Object.assign(process.env,{SUPABASE_URL:'https://test.supabase.co',SUPABASE_ANON_KEY:'anon-key',SUPABASE_SERVICE_ROLE_KEY:'service-key',CRON_SECRET:'cron-secret',APP_BASE_URL:'https://hris.example.com',APPROVAL_EMAIL_FROM:'HRIS <hris@example.com>',RESEND_API_KEY:'test-provider'});
  const handler=(await import(new URL('api/cron/schedule-compliance.js',dir))).default;
  let allowed=false;const calls=[];
