@@ -35,6 +35,10 @@ for(const category of ['nte_approval','nte_revision','nte_issued','nte_due','nte
 }
 assert.match(telegramMessage({category:'nte_due',payload:{deadline:'2026-12-02T15:59:59+00:00'}}),/Philippine time/);
 const digest=telegramMessage({category:'digest',payload:{approvals:5,overdue_evaluations:2,escalations:3,requirements:0,secret:'private'}});
+const approvalsOnly=telegramMessage({category:'approval_digest',payload:{leave:3,nte:2,manpower:1}});
+assert.match(approvalsOnly,/6 requests awaiting your approval/);assert.match(approvalsOnly,/Leave: 3/);assert.match(approvalsOnly,/On-call requests: 1/);assert.ok(!approvalsOnly.includes('tasks'));
+const oncallMessage=telegramMessage({category:'oncall',payload:{unit:'Gootopia MOA',start:'2026-12-02',end:'2026-12-03',reference:'ABC12345',details:'SECRET'}});
+assert.match(oncallMessage,/On-call approval needed/);assert.match(oncallMessage,/Gootopia MOA/);assert.match(oncallMessage,/2026-12-02 to 2026-12-03/);assert.ok(!oncallMessage.includes('SECRET'));
 assert.match(digest,/5 pending approvals/);assert.match(digest,/2 overdue evaluations/);assert.ok(!digest.includes('private'));assert.ok(!digest.includes('0 onboarding'));
 let retryClaims=0;
 const retryResults=[];

@@ -4,6 +4,7 @@ alter table public.hris_users add column business_unit_id uuid,add column depart
 alter table public.notifications add column type text,add column message text,add column link text,add column related_entity_id text,add column dedupe_key text;
 create function auth.role() returns text language sql stable as $$select current_setting('request.jwt.claims',true)::jsonb->>'role'$$;
 create table test_approvals(user_id uuid,request_type text,request_id uuid,type_label text);
+create table public.manpower_requests(id uuid primary key,business_unit_name text,requester_id uuid,date_needed date,start_date date,end_date date,status text,approval_stage text,revision integer default 1,clarification_status text);
 create function public.get_actionable_approval_tasks_for_actor(uuid) returns table(request_type text,request_id uuid,type_label text) language sql as $$select request_type,request_id,type_label from public.test_approvals where user_id=$1 and auth.role()='service_role'$$;
 create table public.incident_reports(id uuid primary key,assigned_to_id uuid);
 create table public.ntes(id uuid primary key,incident_report_id uuid,recipient_employee_id uuid,issued_by_user_id uuid,status text,revision_requested_at timestamptz,response_date timestamptz,response_deadline timestamptz,approval_version integer default 1,employee_response text);

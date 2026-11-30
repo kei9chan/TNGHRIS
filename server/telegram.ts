@@ -28,6 +28,18 @@ const deadline = (value: unknown) => {
 export function telegramMessage(job: any): string {
   if (job.kind === 'test') return 'TNG HRIS: Your Telegram connection is working.';
   const p = job.payload || {}, due = deadline(p.deadline);
+  if (job.category === 'oncall') {
+    const clean=(value:unknown,max:number)=>typeof value==='string'?value.replace(/[\r\n\u0000-\u001f]/g,' ').slice(0,max):'';
+    const start=/^\d{4}-\d{2}-\d{2}$/.test(p.start||'')?p.start:'';
+    const end=/^\d{4}-\d{2}-\d{2}$/.test(p.end||'')?p.end:'';
+    return ['TNG HRIS — On-call approval needed',clean(p.unit,100),start?`Coverage: ${start}${end&&end!==start?` to ${end}`:''}`:'',p.reference?`Request: ${clean(p.reference,8)}`:'','This request is awaiting your approval.'].filter(Boolean).join('\n');
+  }
+  if (job.category === 'approval_digest') {
+    const labels:Record<string,string>={leave:'Leave',wfh:'Work from home',overtime:'Overtime',manpower:'On-call requests',nte:'HR notices',nod:'HR decisions',pan:'Personnel actions',requisition:'Job requisitions',offer:'Job offers',asset:'Equipment requests',award:'Awards',benefit:'Benefits',pay_package:'Pay packages',account_deletion:'Account requests'};
+    let total=0;
+    const lines=Object.entries(p).filter(([,n])=>count(n)>0).map(([key,n])=>{total+=count(n);return `• ${labels[key]||'Other approvals'}: ${count(n)}`;});
+    return `TNG HRIS — Morning approvals\n\n${total} request${total===1?'':'s'} awaiting your approval:\n${lines.join('\n')}\n\nReview your pending approvals in HRIS.`;
+  }
   const templates: Record<string,string> = {
     approval:'A request is awaiting your approval. Review your pending actions in HRIS.',
     request_update:'Your request has an update. Open HRIS to view its status and decision.',
@@ -68,11 +80,11 @@ export function telegramMessage(job: any): string {
   return `TNG HRIS: ${message}`;
 }
 export type TelegramDelivery = {status:'sent'|'blocked'|'retry'; retry_after?:number};
-export async function telegramSend(chatId: string, text: string, path: string = '/notifications'): Promise<TelegramDelivery> {
+export async function telegramSend(chatId: string, text: string, path: string = '/notifications', buttonText: string = 'Open in HRIS'): Promise<TelegramDelivery> {
   try {
     const response=await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`,{
       method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(7000),
-      body:JSON.stringify({chat_id:chatId,text,protect_content:true,allow_paid_broadcast:false,link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[[{text:'Open in HRIS',url:telegramUrl(path)}]]}})
+      body:JSON.stringify({chat_id:chatId,text,protect_content:true,allow_paid_broadcast:false,link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[[{text:buttonText,url:telegramUrl(path)}]]}})
     });
     const data=await response.json();
     if (data.ok) return {status:'sent'};
@@ -90,7 +102,7 @@ export async function drainTelegram(jobId?: string, rpc=telegramRpc, send=telegr
   while (results.length < 25 && Date.now()-started < 42000) {
     const jobs=await rpc('claim',{job_id:jobId || null});
     if (!jobs?.length) break;
-    const job=jobs[0], delivery=await send(job.chat_id,telegramMessage(job),job.path);
+    const job=jobs[0], delivery=await send(job.chat_id,telegramMessage(job),job.path,job.category==='oncall'?'Review on-call request':job.category==='approval_digest'?'Review approvals':'Open in HRIS');
     const result={id:job.id,lease:job.lease,...delivery};
     await rpc('finish',{results:[result]}); results.push(result);
     if (jobId || delivery.status==='retry') break;
