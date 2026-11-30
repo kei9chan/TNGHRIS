@@ -25,6 +25,7 @@ await db.exec("create or replace function telegram_private.dispatch_tick() retur
 await db.exec(fs.readFileSync('tests/fixtures/telegramWorkflows.sql','utf8'));
 await db.exec(fs.readFileSync('supabase/migrations/20261129232718_telegram_workflow_alerts.sql','utf8'));
 await db.exec(fs.readFileSync('supabase/migrations/20261129234743_telegram_preserve_operations_reviews.sql','utf8'));
+await db.exec(fs.readFileSync('supabase/migrations/20261130000032_telegram_personal_approval_mode.sql','utf8'));
 await db.exec("create or replace function telegram_private.dispatch_tick() returns void language plpgsql as $$begin return;end$$");
 const actor=async id=>db.exec(`reset role;set test.actor='${id}';set role authenticated;`);
 const rpc=async(name,args)=>(await db.query(`select ${name}(${args.map((_,i)=>'$'+(i+1)).join(',')}) r`,args)).rows[0].r;
@@ -126,5 +127,27 @@ try {
  await admin("update telegram_private.jobs set next_at=now() where id=$1",[payroll.id]);send=await claim(payroll.id);
  await signed('finish',{results:[{id:payroll.id,lease:send[0].lease,status:'blocked'}]});
  await actor(alice);assert.equal((await rpc('telegram_account',['status'])).connected,false);
+ // Personal approvals mode suppresses queued and future chatter without changing colleagues.
+ await admin("select telegram_private.enqueue($1,'general','old-noise')",[third]);
+ await actor(third);assert.equal((await rpc('telegram_alert_mode',['approvals'])).mode,'approvals');
+ assert.equal((await admin("select state from telegram_private.jobs where user_id=$1 and event_key='old-noise'",[third])).rows[0].state,'cancelled');
+ await admin("select telegram_private.enqueue($1,'operations_review','new-noise')",[third]);
+ assert.equal((await admin("select count(*) n from telegram_private.jobs where user_id=$1 and event_key='new-noise'",[third])).rows[0].n,0);
+ await actor(evaluator);assert.equal((await rpc('telegram_preferences',[null])).mode,'all');
+ const oncall=randomUUID();
+ await admin("insert into manpower_requests(id,business_unit_name,requester_id,date_needed,status,approval_stage) values($1,'Gootopia MOA',$2,'2026-12-02','Pending','BOD_GM')",[oncall,alice]);
+ await admin("insert into test_approvals values($1,'manpower',$2,'On-call'),($1,'leave',$3,'Leave')",[third,oncall,randomUUID()]);
+ for(let i=0;i<2;i++)await admin("insert into notifications(user_id,type,title,link,related_entity_id) values($1,'MANPOWER_REQUEST_SUBMITTED','New On-Call Request','/approvals?type=manpower&item='||$2,$2)",[third,oncall]);
+ const urgent=(await rows('oncall')).find(j=>j.user_id===third);assert.ok(urgent);assert.equal((await rows('oncall')).length,1,'multiple notification producers dedupe');
+ assert.equal(urgent.payload.unit,'Gootopia MOA');assert.match(urgent.path,new RegExp(oncall));
+ await ready();let priority=await signed('claim');assert.equal(priority[0].id,urgent.id,'on-call precedes routine jobs');
+ await signed('finish',{results:[{id:urgent.id,lease:priority[0].lease,status:'sent'}]});
+ await admin("update manpower_requests set status='Approved' where id=$1",[oncall]);assert.equal(await allowed(urgent.id),false,'completed on-call request stops alerts');
+ await admin("delete from test_approvals where user_id=$1 and request_type='manpower'",[third]);
+ await admin("select telegram_private.enqueue($1,'digest','digest:'||(now() at time zone 'Asia/Manila')::date,null,'/notifications',jsonb_build_object('tasks',99,'escalations',55))",[third]);
+ const morning=(await rows('approval_digest')).find(j=>j.user_id===third);assert.deepEqual(morning.payload,{leave:1},'only approval counts, no operational totals');
+ await admin('delete from test_approvals where user_id=$1',[third]);assert.deepEqual(await claim(morning.id),[],'empty approval summary is cancelled');
+ await actor(third);await rpc('telegram_account',['disconnect']);const reconnect=await link(third);await signed('connect',{token:reconnect,chat_id:'987'});
+ await actor(third);assert.equal((await rpc('telegram_preferences',[null])).mode,'approvals','preference survives reconnection');
  console.log('Telegram workflow tests passed: publication/recipient privacy, separate sent/open/receipt audit, live completion, snooze, escalation, evaluator ownership, requirements, schedule approvals, payslips, tickets, attendance, summaries, preferences, global leases and 429 backoff.');
 } finally {await db.close();}

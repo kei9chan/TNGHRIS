@@ -36,6 +36,18 @@ without configuring that host's bot and signing secrets.
 
 ## Delivery and audit
 
+My Profile also offers **Morning approvals + urgent on-call requests**. This
+personal mode sends only one 8 AM approvals summary (counts grouped by request
+type, omitted when empty) and separate on-call requests awaiting that user's
+approval. All other automated Telegram categories are suppressed at enqueue and
+claim time. Existing HRIS/email notifications are unaffected. The preference
+survives reconnection and does not change anyone else's chosen mode.
+
+On-call alerts show only the business unit, coverage dates and short request
+reference, with a direct approval link. They use the current approval assignment,
+exclude requests waiting for clarification, deduplicate by request/stage/revision,
+and take priority over routine Telegram jobs. Completion is checked before sending.
+
 The private database outbox deduplicates each event/recipient. A shared database
 lease serializes every send, including interactive bot replies, at no more than
 one message per 1.1 seconds globally. Each dispatch handles at most 25 messages
