@@ -49,6 +49,7 @@ await db.exec(fs.readFileSync('supabase/migrations/20261120202000_guest_pulse.sq
 const token=(await db.query('select token from guest_pulse.tables limit 1')).rows[0].token;
 await db.query("insert into guest_pulse.reviews values($1,$2,current_date,now()-interval '8 days','[]',true,null,'Table old')",[legacy,token]);
 await db.exec(fs.readFileSync('supabase/migrations/20261130005556_guest_pulse_manager_resolution.sql','utf8'));
+await db.exec(fs.readFileSync('supabase/migrations/20261130212158_telegram_task_agenda.sql','utf8'));
 const admin=async(sql,args=[])=>{await db.exec('reset role');return db.query(sql,args);};
 const actor=async id=>db.exec(`reset role;set test.actor='${id}';set role authenticated;`);
 const rpc=async(name,args=[])=> (await db.query(`select public.${name}(${args.map((_,i)=>'$'+(i+1)).join(',')}) r`,args)).rows[0].r;
@@ -103,4 +104,52 @@ try{
  await admin(weekly);await admin('select guest_pulse_queue_weekly_email()');
  assert.match((await admin('select message from operations_private.checklist_mail limit 1')).rows[0].message,/Manager request follow-up:[\s\S]*Resolved: 1/);
  console.log('Guest manager requests: anonymous submit, routing, disconnected catch-up, confidentiality, role rechecks, required acknowledgment/resolution, audit, concurrency, outcomes and weekly results passed.');
+ // Task agenda and escalation run through the latest Guest Pulse wrappers.
+ const staff=randomUUID(),outsider=randomUUID(),v=randomUUID(),late=randomUUID(),soon=randomUUID();
+ await admin("insert into hris_users(id,status,full_name) values($1,'Active','Employee'),($2,'Active','Unrelated employee')",[staff,outsider]);
+ await admin('insert into telegram_private.accounts(user_id,chat_id) values($1,99999)',[staff]);
+ await admin("insert into ops_template_versions values($1,'{\"title\":\"Opening kitchen checklist\"}')",[v]);
+ await admin("insert into ops_assignments(id,assignee_id,business_unit_id,status,due_at,template_version_id) values($1,$2,$3,'Assigned',now()-interval '90 minutes',$4),($5,$2,$3,'Assigned',now()+interval '20 minutes',$4)",[late,staff,unit,v,soon]);
+ const agenda=async(id)=>(await admin('select telegram_private.task_agenda($1) p',[id])).rows[0].p;
+ assert.equal((await agenda(staff)).task_total,2);assert.equal((await agenda(staff)).task_list[0].overdue,true);assert.equal((await agenda(staff)).task_list[0].title,'Opening kitchen checklist');assert.equal((await agenda(outsider)).task_total,0);
+ // The disconnected manager still gets an HRIS escalation; no generic duplicate Telegram alert.
+ await admin('delete from telegram_private.accounts where user_id=$1',[second]);
+ await admin('select telegram_private.schedule_alerts()');await admin('select telegram_private.schedule_alerts()');
+ let escalations=(await admin("select * from notifications where type='TASK_ESCALATION' and related_entity_id=$1",[late])).rows;
+ assert.equal(escalations.length,2);assert.ok(escalations.some(n=>n.user_id===second));assert.ok(!escalations.some(n=>n.user_id===bob||n.user_id===board));
+ assert.equal((await admin("select count(*)::int n from telegram_private.jobs where category='operations_review' and entity_id=$1",[late])).rows[0].n,0);
+ assert.equal((await agenda(staff)).task_list[0].escalated,true);
+ // Personal approvals mode is not overridden by employee task notifications or manager escalation.
+ assert.equal((await admin("select count(*)::int n from telegram_private.jobs where category like 'task_%' and user_id=$1",[alice])).rows[0].n,0);
+ await admin('insert into telegram_private.accounts(user_id,chat_id) values($1,54321)',[second]);await admin('select telegram_private.escalate_tasks()');
+ const escalation=(await admin("select * from telegram_private.jobs where category='task_escalation' and entity_id=$1",[late])).rows[0];assert.equal(escalation.user_id,second);
+ await admin("insert into operations_private.ops_snoozes values($1,$2,'Queued',now()+interval '1 hour')",[late,staff]);
+ assert.equal((await agenda(staff)).task_total,1);assert.equal((await admin('select telegram_private.deliverable(j) ok from telegram_private.jobs j where id=$1',[escalation.id])).rows[0].ok,false);
+ await admin('delete from operations_private.ops_snoozes');
+ // Simulate the morning scheduling window only inside this isolated database.
+ let morning=(await admin("select pg_get_functiondef('telegram_private.schedule_alerts_before_guest_requests()'::regprocedure) d")).rows[0].d;
+ morning=morning.replace("local_now timestamp:=now() at time zone 'Asia/Manila'","local_now timestamp:=date_trunc('day',now() at time zone 'Asia/Manila')+interval '8 hours'");await admin(morning);
+ await admin('select telegram_private.schedule_alerts()');await admin('select telegram_private.schedule_alerts()');
+ const digests=(await admin("select * from telegram_private.jobs where category='digest' and user_id=$1",[staff])).rows;assert.equal(digests.length,1,'one combined daily message');
+ // Complete one task after enqueue: claim must render the current list, not the old snapshot.
+ await admin("update ops_assignments set status='Completed' where id=$1",[late]);
+ await admin("update telegram_private.delivery_gate set next_at=now()-interval '1 second',lease=null,lease_until=null");
+ const digestSend=await signed('claim',{job_id:digests[0].id});assert.equal(digestSend[0].payload.task_total,1);assert.equal(digestSend[0].payload.task_list.length,1);assert.equal(digestSend[0].payload.task_list[0].overdue,false);
+ assert.equal((await admin('select telegram_private.deliverable(j) ok from telegram_private.jobs j where id=$1',[escalation.id])).rows[0].ok,false);
+ await admin("update ops_assignments set assignee_id=$2 where id=$1",[soon,outsider]);assert.equal((await agenda(staff)).task_total,0);
+ // A changed deadline invalidates queued warnings; trial work never appears in reminders.
+ const soonJob=(await admin("select * from telegram_private.jobs where category='task_due' and entity_id=$1",[soon])).rows[0];
+ assert.equal((await admin('select telegram_private.deliverable(j) ok from telegram_private.jobs j where id=$1',[soonJob.id])).rows[0].ok,false,'old assignee loses access');
+ await admin("update ops_assignments set assignee_id=$2,due_at=now()+interval '3 days' where id=$1",[soon,staff]);
+ assert.equal((await admin('select telegram_private.deliverable(j) ok from telegram_private.jobs j where id=$1',[soonJob.id])).rows[0].ok,false,'old deadline alert cancelled');
+ await admin('update ops_assignments set accountability_trial=true where id=$1',[soon]);assert.equal((await agenda(staff)).task_total,0);
+ await admin('update ops_assignments set accountability_trial=false,assignee_id=$2 where id=$1',[soon,outsider]);
+ // Already-submitted shared work disappears even if an assignment status lags behind.
+ const run=randomUUID();await admin('insert into ops_checklist_runs values($1,now())',[run]);await admin('update ops_assignments set checklist_run_id=$2 where id=$1',[soon,run]);assert.equal((await agenda(outsider)).task_total,0);
+ // Bounded list; upcoming-only employees still qualify for the morning digest.
+ for(let i=0;i<12;i++)await admin("insert into ops_assignments(id,assignee_id,business_unit_id,status,due_at,template_version_id) values($1,$2,$3,'Assigned',now()+interval '7 days',$4)",[randomUUID(),staff,unit,v]);
+ assert.equal((await agenda(staff)).task_list.length,10);assert.equal((await agenda(staff)).task_total,12);
+ assert.equal((await admin('select telegram_private.summary($1) p',[staff])).rows[0].p.upcoming_tasks,12);
+ await actor(staff);await assert.rejects(()=>db.query('select telegram_private.task_agenda($1)',[outsider]),/permission/);
+ console.log('Task agenda: names, deadlines, bounded list, live completion, reassignment, shared submission, snooze, scoped in-app escalation, reconnect, daily dedupe and approvals preference passed.');
 }finally{await db.close();}

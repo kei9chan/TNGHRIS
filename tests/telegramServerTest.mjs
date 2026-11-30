@@ -48,3 +48,11 @@ console.log('Telegram server tests passed: webhook forgery, dispatch signatures/
 
 const guestAlert=telegramMessage({category:'guest_manager_request',payload:{unit:'Test BU',form:'Restaurant',table:'Table 8',reference:'ABC12345',submitted_at:'2026-11-30T01:00:00Z',concern:'SECRET CONCERN',contact:'SECRET CONTACT'}});
 assert.match(guestAlert,/URGENT/);assert.match(guestAlert,/Table 8/);assert.match(guestAlert,/acknowledge/);assert.doesNotMatch(guestAlert,/SECRET/);
+
+const taskDigest=telegramMessage({category:'digest',payload:{tasks:2,overdue_tasks:1,task_total:12,task_list:Array.from({length:10},(_,i)=>({title:'Kitchen checklist '+i,reference:'ABC12345',deadline:'2026-12-02T01:00:00Z',overdue:i===0}))}});
+assert.match(taskDigest,/Kitchen checklist 0/);assert.match(taskDigest,/OVERDUE/);assert.match(taskDigest,/2 more/);assert.match(taskDigest,/one hour/);assert.ok(taskDigest.length<4096);
+const taskWarning=telegramMessage({category:'task_overdue',payload:{title:'Opening checklist',deadline:'2026-12-02T01:00:00Z',escalation_at:'2026-12-02T02:00:00Z',instructions:'SECRET'}});
+assert.match(taskWarning,/Opening checklist/);assert.match(taskWarning,/automatically escalate/);assert.doesNotMatch(taskWarning,/SECRET/);
+assert.match(telegramMessage({category:'task_overdue',payload:{title:'Kitchen checklist',escalated:true}}),/has been escalated/);
+assert.match(telegramMessage({category:'task_escalation',payload:{title:'Kitchen checklist',assignee:'Employee'}}),/Assigned to: Employee/);
+console.log('Task messages: concrete titles, deadlines, red overdue flags, escalation warnings, overflow and privacy passed.');

@@ -44,6 +44,17 @@ export function telegramMessage(job: any): string {
     const lines=Object.entries(p).filter(([,n])=>count(n)>0).map(([key,n])=>{total+=count(n);return `• ${labels[key]||'Other approvals'}: ${count(n)}`;});
     return `TNG HRIS — Morning approvals\n\n${total} request${total===1?'':'s'} awaiting your approval:\n${lines.join('\n')}\n\nReview your pending approvals in HRIS.`;
   }
+  if (['task_assigned','task_due','task_overdue','task_escalation'].includes(job.category)) {
+    const clean=(value:unknown,max:number)=>typeof value==='string'?value.replace(/[\r\n\u0000-\u001f]/g,' ').slice(0,max):'';
+    const heading:Record<string,string>={task_assigned:'📋 Task assigned',task_due:'🟠 Task due soon',task_overdue:'🔴 Task overdue',task_escalation:'🚩 Overdue task escalated for your follow-up'};
+    const escalateAt=deadline(p.escalation_at);
+    const warning=job.category==='task_escalation'
+      ? 'Please follow up with the assigned employee and review the task in HRIS.'
+      : p.escalated===true
+        ? '🚩 This task has been escalated to your business unit manager for follow-up.'
+        : `⚠️ If this task remains incomplete one hour after its deadline, it will automatically escalate to your business unit manager for follow-up.${escalateAt?` Escalation time: ${escalateAt}.`:''}`;
+    return [`TNG HRIS — ${heading[job.category]}`,clean(p.title,100)||'Assigned task or checklist',p.reference?`Ref: ${clean(p.reference,8)}`:'',job.category==='task_escalation'&&p.assignee?`Assigned to: ${clean(p.assignee,80)}`:'',due?`Due: ${due}`:'','',warning,'','Complete and submit your work in HRIS. Opening this message does not mark the task complete.'].filter(x=>x!=='').join('\n');
+  }
   const templates: Record<string,string> = {
     approval:'A request is awaiting your approval. Review your pending actions in HRIS.',
     request_update:'Your request has an update. Open HRIS to view its status and decision.',
@@ -74,9 +85,14 @@ export function telegramMessage(job: any): string {
     nte_decision:'A confidential HR document is available for your review in HRIS.',
   };
   if (job.category === 'digest') {
-    const labels: Record<string,string> = {approvals:'pending approvals',tasks:'tasks due today',overdue_tasks:'overdue tasks',escalations:'overdue team items for follow-up',evaluations:'pending evaluations',overdue_evaluations:'overdue evaluations',requirements:'onboarding or clearance requirements'};
+    const labels: Record<string,string> = {approvals:'pending approvals',tasks:'tasks due today',upcoming_tasks:'upcoming tasks',overdue_tasks:'overdue tasks',escalations:'overdue team items for follow-up',evaluations:'pending evaluations',overdue_evaluations:'overdue evaluations',requirements:'onboarding or clearance requirements'};
     const lines = Object.entries(labels).filter(([key]) => count(p[key]) > 0).map(([key,label]) => `• ${count(p[key])} ${label}`);
-    return `TNG HRIS — Your daily action summary\n\n${lines.join('\n')}\n\nOpen HRIS to review your pending actions.`;
+    const clean=(value:unknown,max:number)=>typeof value==='string'?value.replace(/[\r\n\u0000-\u001f]/g,' ').slice(0,max):'';
+    const tasks=Array.isArray(p.task_list)?p.task_list.slice(0,10).filter((t:any)=>t&&typeof t==='object'):[];
+    const taskLines=tasks.map((t:any)=>`${t.overdue?'🔴 OVERDUE':'📋'} ${clean(t.title,100)||'Assigned task'}${t.reference?` [${clean(t.reference,8)}]`:''}\n   ${deadline(t.deadline)||'No deadline set'}`);
+    const remaining=Math.max(0,count(p.task_total)-tasks.length);
+    const agenda=taskLines.length?`\n\nYour assigned tasks (earliest deadlines first):\n${taskLines.join('\n')} ${remaining?`\n+ ${remaining} more — view the full list in HRIS.`:''}\n\n⚠️ Tasks still incomplete one hour after their deadline automatically escalate to your business unit manager for follow-up.`:'';
+    return `TNG HRIS — Your daily action summary\n\n${lines.join('\n')}${agenda}\n\nOpen HRIS to review and complete your pending actions.`;
   }
   let message = templates[job.category] || 'You have a new notification. Sign in to HRIS to review it.';
   if (due && ['task_assigned','task_due','task_overdue','nte_due'].includes(job.category)) message += `\nDue: ${due}.`;
@@ -106,7 +122,7 @@ export async function drainTelegram(jobId?: string, rpc=telegramRpc, send=telegr
   while (results.length < 25 && Date.now()-started < 42000) {
     const jobs=await rpc('claim',{job_id:jobId || null});
     if (!jobs?.length) break;
-    const job=jobs[0], delivery=await send(job.chat_id,telegramMessage(job),job.path,job.category==='guest_manager_request'?'Acknowledge guest request':job.category==='oncall'?'Review on-call request':job.category==='approval_digest'?'Review approvals':'Open in HRIS');
+    const job=jobs[0], delivery=await send(job.chat_id,telegramMessage(job),job.path,job.category==='guest_manager_request'?'Acknowledge guest request':job.category==='oncall'?'Review on-call request':job.category==='approval_digest'?'Review approvals':job.category?.startsWith('task_')?'Open task in HRIS':'Open in HRIS');
     const result={id:job.id,lease:job.lease,...delivery};
     await rpc('finish',{results:[result]}); results.push(result);
     if (jobId || delivery.status==='retry') break;

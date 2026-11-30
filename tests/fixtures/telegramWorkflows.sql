@@ -38,3 +38,6 @@ create table public.time_events(employee_id uuid,type text,timestamp timestamptz
 create table test_attendance(employee_id uuid,work_date date,facts jsonb,events jsonb);
 create function private.attendance_review_facts(uuid,date) returns jsonb language sql stable as $$select facts from public.test_attendance where employee_id=$1 and work_date=$2$$;
 create function private.attendance_session_events(uuid) returns jsonb language sql stable as $$select events from public.test_attendance a join public.attendance_clock_sessions s using(employee_id,work_date) where s.id=$1$$;
+
+alter table public.ops_assignments add column template_version_id uuid,add column accountability_trial boolean default false;
+create table public.ops_template_versions(id uuid primary key,content jsonb);

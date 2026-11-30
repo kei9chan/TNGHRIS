@@ -16,6 +16,7 @@ export default function ActionSummary(){
  const cards=[
   {count:Math.max(0,(counts.approvals||0)-(data?.decisions.length||0)),label:'Pending approvals',path:'/approvals'},
   {count:counts.tasks,label:'Tasks due today',path:'/operations?view=Tasks'},
+  {count:counts.upcoming_tasks,label:'Upcoming tasks',path:'/operations?view=Tasks'},
   {count:counts.overdue_tasks,label:'Overdue tasks',path:'/operations?view=Tasks'},
   {count:counts.escalations,label:'Team items for follow-up',path:'/operations?view=Coverage'},
   {count:counts.evaluations,label:'Pending evaluations',path:'/evaluation/reviews'},
