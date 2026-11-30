@@ -50,6 +50,7 @@ const token=(await db.query('select token from guest_pulse.tables limit 1')).row
 await db.query("insert into guest_pulse.reviews values($1,$2,current_date,now()-interval '8 days','[]',true,null,'Table old')",[legacy,token]);
 await db.exec(fs.readFileSync('supabase/migrations/20261130005556_guest_pulse_manager_resolution.sql','utf8'));
 await db.exec(fs.readFileSync('supabase/migrations/20261130212158_telegram_task_agenda.sql','utf8'));
+await db.exec(fs.readFileSync('supabase/migrations/20261130215619_telegram_group_stock86.sql','utf8'));
 const admin=async(sql,args=[])=>{await db.exec('reset role');return db.query(sql,args);};
 const actor=async id=>db.exec(`reset role;set test.actor='${id}';set role authenticated;`);
 const rpc=async(name,args=[])=> (await db.query(`select public.${name}(${args.map((_,i)=>'$'+(i+1)).join(',')}) r`,args)).rows[0].r;

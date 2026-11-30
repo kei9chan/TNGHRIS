@@ -26,6 +26,7 @@ const deadline = (value: unknown) => {
   return new Intl.DateTimeFormat('en-PH', {timeZone:'Asia/Manila',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(value)) + ' Philippine time';
 };
 export function telegramMessage(job: any): string {
+  if (job.kind === 'group' && job.category === 'stock86') return typeof job.payload?.text==='string'?job.payload.text.slice(0,3500):'Open HRIS to review the 86 report.';
   if (job.kind === 'test') return 'TNG HRIS: Your Telegram connection is working.';
   const p = job.payload || {}, due = deadline(p.deadline);
   if(job.category==='guest_manager_request'){
@@ -122,8 +123,8 @@ export async function drainTelegram(jobId?: string, rpc=telegramRpc, send=telegr
   while (results.length < 25 && Date.now()-started < 42000) {
     const jobs=await rpc('claim',{job_id:jobId || null});
     if (!jobs?.length) break;
-    const job=jobs[0], delivery=await send(job.chat_id,telegramMessage(job),job.path,job.category==='guest_manager_request'?'Acknowledge guest request':job.category==='oncall'?'Review on-call request':job.category==='approval_digest'?'Review approvals':job.category?.startsWith('task_')?'Open task in HRIS':'Open in HRIS');
-    const result={id:job.id,lease:job.lease,...delivery};
+    const job=jobs[0], delivery=await send(job.chat_id,telegramMessage(job),job.path,job.group?'Open Operations Station':job.category==='guest_manager_request'?'Acknowledge guest request':job.category==='oncall'?'Review on-call request':job.category==='approval_digest'?'Review approvals':job.category?.startsWith('task_')?'Open task in HRIS':'Open in HRIS');
+    const result={id:job.id,lease:job.lease,...(job.group?{group:true}:{}),...delivery};
     await rpc('finish',{results:[result]}); results.push(result);
     if (jobId || delivery.status==='retry') break;
     await wait(1150);

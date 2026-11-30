@@ -4,7 +4,7 @@ import ts from 'typescript';
 import {randomUUID} from 'node:crypto';
 // Compile the server modules into a temporary ignored directory so .js imports resolve as in Vercel.
 const dir=new URL('../node_modules/.telegram-tests/',import.meta.url);fs.mkdirSync(dir,{recursive:true});
-for(const file of ['phonePush','telegram','telegramRoute','telegram-webhookRoute','telegram-dispatchRoute']) fs.writeFileSync(new URL(`${file}.js`,dir),ts.transpileModule(fs.readFileSync(new URL(`../server/${file}.ts`,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
+for(const file of ['phonePush','telegram','telegramStock86','telegramRoute','telegram-webhookRoute','telegram-dispatchRoute']) fs.writeFileSync(new URL(`${file}.js`,dir),ts.transpileModule(fs.readFileSync(new URL(`../server/${file}.ts`,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
 process.env.TELEGRAM_BOT_TOKEN='test-token';process.env.PHONE_PUSH_SIGNING_SECRET='test-signing';
 const {validWebhook,webhookSecret,validDispatch,drainTelegram,telegramSend,telegramMessage,telegramUrl}=await import(new URL('telegram.js',dir));
 const {signPush}=await import(new URL('phonePush.js',dir));

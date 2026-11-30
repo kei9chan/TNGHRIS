@@ -1,3 +1,4 @@
+import { stock86Update } from './telegramStock86.js';
 import { validWebhook, telegramRpc, telegramControl } from './telegram.js';
 export const config={maxDuration:30};
 export default async function handler(req:any,res:any) {
@@ -5,6 +6,14 @@ export default async function handler(req:any,res:any) {
  if(req.method!=='POST') return res.status(405).json({error:'Method not allowed'});
  if(!validWebhook(req.headers?.['x-telegram-bot-api-secret-token'])) return res.status(401).json({error:'Unauthorized'});
  const m=req.body?.message;
+ if(['group','supergroup'].includes(m?.chat?.type)) {
+  try {
+   if(Number.isSafeInteger(m.migrate_to_chat_id)&&m.migrate_to_chat_id<0)await telegramRpc('group_migrate',{old_chat:String(m.chat.id),new_chat:String(m.migrate_to_chat_id)});
+   else {const event=stock86Update(req.body);if(event)await telegramRpc('group_event',event);}
+   return res.status(200).json({ok:true});
+  }catch{return res.status(503).json({error:'Please retry'});}
+ }
+
  if(m?.chat?.type!=='private' || m.from?.is_bot || m.from?.id!==m.chat.id) return res.status(200).json({ok:true});
  const token=typeof m.text==='string'?m.text.match(/^\/start(?:@TNGHRIS_BOT)? ([a-f0-9]{48})$/i)?.[1]:null;
  try {
