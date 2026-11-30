@@ -1,3 +1,4 @@
+import {guestPulseEmailHtml} from './guestPulseEmail.js';
 import {env,rpc,sendResend,validEmail} from './approvalEmail.js';
 
 export async function deliverChecklistMail(db:Parameters<typeof rpc>[0],guestPulseOnly=false){
@@ -18,6 +19,7 @@ export async function deliverChecklistMail(db:Parameters<typeof rpc>[0],guestPul
         if(week)url.searchParams.set('pulseWeek',week);
         if(mail.unit)url.searchParams.set('unit',mail.unit);
         const provider=await sendResend({from:env('APPROVAL_EMAIL_FROM'),to:[mail.email],subject:mail.subject,
+          html:guestPulse?guestPulseEmailHtml(mail.message,url.toString()):undefined,
           text:mail.message+'\n\nOpen Operations Station: '+url.toString()},'ops-checklist-'+mail.id);
         await rpc(db,'ops_finish_checklist_mail',{p_id:mail.id,p_token:mail.token,p_provider:provider});
         sent++;
