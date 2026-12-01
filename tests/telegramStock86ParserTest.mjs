@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import ts from 'typescript';
+const dir=new URL('../node_modules/.stock86-parser/',import.meta.url);fs.mkdirSync(dir,{recursive:true});
+fs.writeFileSync(new URL('parser.js',dir),ts.transpileModule(fs.readFileSync('server/telegramStock86.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
+const {stock86Update}=await import(new URL('parser.js',dir));
+const msg=text=>({update_id:1,message:{message_id:2,date:1796083200,chat:{id:-100123,type:'supergroup',title:'Operations'},from:{id:123,is_bot:false},text}});
+assert.deepEqual(stock86Update(msg('/report86@TNGHRIS_BOT AM CLEAR')).items,[]);
+const report=stock86Update(msg('/report86@TNGHRIS_BOT AM\nChicken wings | Supplier delay | 2026-12-01 14:00'));
+assert.equal(report.slot,'AM');assert.equal(report.items[0].eta,'2026-12-01T14:00:00+08:00');assert.equal(report.error,undefined);
+assert.equal(stock86Update(msg('/setup86@TNGHRIS_BOT balay')).venue,'balay');
+assert.equal(stock86Update(msg('/eta86@TNGHRIS_BOT #42 | 2026-12-01 15:00 | Delivery delayed')).item_id,'42');
+assert.equal(stock86Update(msg('/available86@TNGHRIS_BOT 42 | Kitchen confirmed available')).reason,'Kitchen confirmed available');
+for(const text of ['/report86 AM','/report86 AM Chicken','/report86 AM Chicken | Late | 2026-02-30 10:00','/eta86 4 | 2026-12-01 25:00 | Late','/report86 AM Chicken | Late | 2026-12-01 14:00\nCHICKEN | Late | 2026-12-01 14:00','/available86 1 |'])assert.ok(stock86Update(msg(text)).error,text);
+for(const text of ['ordinary unrelated chat','86 items sold today','/report86@OTHER_BOT AM CLEAR'])assert.equal(stock86Update(msg(text)),null);
+for(const change of [{from:{id:123,is_bot:true}},{sender_chat:{id:-1}},{forward_origin:{type:'user'}},{via_bot:{id:12}},{chat:{id:123,type:'private'}},{photo:[{}],text:undefined}])assert.equal(stock86Update({...msg(''),message:{...msg('/report86 AM CLEAR').message,...change}}),null);
+fs.rmSync(dir,{recursive:true,force:true});
+console.log('86 command parser passed: Philippine dates, explicit formats, no ambient/photo/forward/bot processing, other-bot targeting, duplicates and invalid input.');

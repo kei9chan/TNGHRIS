@@ -1,3 +1,4 @@
+import Stock86 from './Stock86';
 import UnitPicker from '../modules/operations/UnitPicker';
 import BalayKitchenSetup,{balayUnit} from '../modules/operations/BalayKitchenSetup';
 import ChecklistResults from '../modules/operations/ChecklistResults';
@@ -59,7 +60,8 @@ export default function OperationsStation() {
   const canManage=!!(unit&&selection?.manage);
   const hasTeam=!!data?.assignments.some(a=>a.assignee_id!==data.actor)||!!selection?.manage||!!selection?.assign;
   const pulseAccess=user?.position?.trim().toLowerCase()==='operations director'||[user?.role,...(user?.roles||[])].some(r=>['Business Unit Manager','GeneralManager','Operations Director','Board of Director','Admin'].includes(String(r)));
-  const workspaceTools=['Checklist history',...(pulseAccess?['Needs attention']:[]),...operationsToolViews(data),...(pulseAccess?['Checklist Results','Guest Pulse']:[])];
+  const stockAccess=pulseAccess||[user?.role,...(user?.roles||[])].some(r=>['HR Manager','HR Staff'].includes(String(r)));
+  const workspaceTools=['Checklist history',...(pulseAccess?['Needs attention']:[]),...operationsToolViews(data),...(pulseAccess?['Checklist Results','Guest Pulse']:[]),...(stockAccess?['86 Reports']:[])];
   const hasLibraries=!!data?.masterAdmin||!!data?.units.some(u=>u.edit||u.assign);
   const canMaster=!!data?.masterAdmin;
   const load=useCallback(async(silent=false)=>{
@@ -131,6 +133,7 @@ export default function OperationsStation() {
             {tab==='Review'&&data.units.some(u=>u.review)&&<ReviewWorkspace key={unit} workspace={data} unit={unit} onRefresh={()=>load(true)} onExecution={openAssignment}/>}
             {tab==='Events'&&<EventWorkspace key={unit} workspace={data} unit={unit} onRefresh={()=>load(true)} onOpen={openAssignment}/>}
             {tab==='Guest Pulse'&&pulseAccess&&<GuestPulse unit={unit}/>}
+            {tab==='86 Reports'&&stockAccess&&<Stock86 unit={unit}/>}
             {tab==='Maintenance'&&<MaintenanceWorkspace key={unit} workspace={data} unit={unit} onNavigate={navigateManager} onRefresh={()=>load(true)} onOpen={openAssignment}/>}
             {['Today','Tasks'].includes(tab)&&<>
               {tab==='Tasks'&&canMaster&&<section className="rounded-2xl border border-violet-100 bg-violet-50 p-5 dark:border-slate-700 dark:bg-violet-950/30"><h3 className="font-semibold">Work assigned to Business Unit Managers</h3><p className="mt-1 text-sm text-slate-500">{assignments.filter(a=>a.assignee_is_bum&&isOpen(a)).length} outstanding · {assignments.filter(a=>a.assignee_is_bum&&matchesFilter(a,'Overdue')).length} overdue</p><div className="mt-3 space-y-2">{assignments.filter(a=>a.assignee_is_bum&&isOpen(a)).slice(0,5).map(a=><button key={a.id} className="block w-full rounded-xl bg-white p-3 text-left text-sm dark:bg-slate-800" onClick={()=>void openAssignment(a.id)}><strong>{assignmentTitle(a)}</strong><span className="mt-1 block text-slate-500">{a.assignee_name} · {a.unit_name} · {formatDue(a.due_at)}</span></button>)}</div><button className={`${buttonClass} mt-3`} onClick={()=>{setTeam(true);navigate('Tasks');}}>View team assignments</button></section>}
