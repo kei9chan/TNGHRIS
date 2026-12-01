@@ -253,69 +253,31 @@ revoke all on function public.stock86_workspace(uuid) from public,anon;
 grant execute on function public.stock86_workspace(uuid) to authenticated;
 
 
-create or replace function public.telegram_worker(p_timestamp bigint,p_nonce uuid,p_action text,p_payload text,p_signature text) returns jsonb language plpgsql security definer set search_path='' as $$
-declare secret text; expected text; args jsonb; a uuid; item jsonb; result jsonb:='[]'; j telegram_private.jobs; lease_id uuid; gate telegram_private.delivery_gate; retry_seconds integer; out_payload jsonb;gj stock86.jobs;gp jsonb;begin
+-- Keep the proven private-account worker intact; extend only group actions and delivery.
+alter function public.telegram_worker(bigint,uuid,text,text,text) set schema telegram_private;
+alter function telegram_private.telegram_worker(bigint,uuid,text,text,text) rename to worker_before_stock86;
+create function public.telegram_worker(p_timestamp bigint,p_nonce uuid,p_action text,p_payload text,p_signature text) returns jsonb language plpgsql security definer set search_path='' as $$
+declare secret text;expected text;args jsonb;result jsonb;gate telegram_private.delivery_gate;gj stock86.jobs;gp jsonb;lease_id uuid;retry_seconds integer;item jsonb;begin
+ if p_action in('group_event','group_migrate') then
  select decrypted_secret into secret from vault.decrypted_secrets where name='tng_phone_push_signing';
  if p_timestamp is null or p_nonce is null or p_action is null or p_payload is null or secret is null or abs(extract(epoch from clock_timestamp())-p_timestamp)>120 or length(p_payload)>65536 then raise exception 'Unauthorized' using errcode='42501';end if;
  expected:=encode(extensions.hmac(convert_to(p_timestamp::text||E'\n'||p_nonce::text||E'\ntelegram:'||p_action||E'\n'||p_payload,'UTF8'),convert_to(secret,'UTF8'),'sha256'),'hex');
  if p_signature is null or p_signature<>expected then raise exception 'Unauthorized' using errcode='42501';end if;
  insert into telegram_private.nonces(nonce) values(p_nonce) on conflict do nothing;
  if not found then raise exception 'Already processed' using errcode='42501';end if;
+
  args:=p_payload::jsonb;
- if p_action='group_event' then return stock86.ingest(args);
- elsif p_action='group_migrate' then
-  if (args->>'old_chat')::bigint<0 and (args->>'new_chat')::bigint<0 and not exists(select 1 from stock86.groups where chat_id=(args->>'new_chat')::bigint) then
-   update stock86.groups set chat_id=(args->>'new_chat')::bigint where chat_id=(args->>'old_chat')::bigint;
-  end if;return '{"ok":true}'::jsonb;
- elsif p_action='connect' then
- if (args->>'chat_id')::bigint<=0 or coalesce(args->>'token','') !~ '^[a-f0-9]{48}$' then return '{"connected":false}'::jsonb;end if;
- select user_id into a from telegram_private.links where token_hash=encode(extensions.digest(args->>'token','sha256'),'hex') and expires_at>now();
- if a is null then return '{"connected":false}'::jsonb;end if;
- perform pg_advisory_xact_lock(hashtextextended(a::text,8));
- delete from telegram_private.links where user_id=a and token_hash=encode(extensions.digest(args->>'token','sha256'),'hex') and expires_at>now();
- if not found or not exists(select 1 from public.hris_users where id=a and lower(status)='active') then return '{"connected":false}'::jsonb;end if;
- if exists(select 1 from telegram_private.accounts where chat_id=(args->>'chat_id')::bigint and user_id<>a) then return '{"connected":false}'::jsonb;end if;
- update telegram_private.jobs set state='cancelled' where user_id=a and state in('pending','sending');
- insert into telegram_private.accounts(user_id,chat_id,username) values(a,(args->>'chat_id')::bigint,left(args->>'username',64))
- on conflict(user_id) do update set chat_id=excluded.chat_id,username=excluded.username,connected_at=now();
- return '{"connected":true}'::jsonb;
- elsif p_action in('claim','control') then
- select * into gate from telegram_private.delivery_gate where id for update;
- if gate.next_at>clock_timestamp() or gate.lease_until>clock_timestamp() then
-  return case when p_action='control' then '{}'::jsonb else '[]'::jsonb end;
+ if p_action='group_event' then return stock86.ingest(args);end if;
+ if (args->>'old_chat')::bigint<0 and (args->>'new_chat')::bigint<0 and not exists(select 1 from stock86.groups where chat_id=(args->>'new_chat')::bigint) then
+  update stock86.groups set chat_id=(args->>'new_chat')::bigint where chat_id=(args->>'old_chat')::bigint;
+ end if;return '{"ok":true}'::jsonb;
  end if;
- if p_action='control' then
-  lease_id:=gen_random_uuid();
-  update telegram_private.delivery_gate set lease=lease_id,lease_until=clock_timestamp()+interval '15 seconds' where id;
-  return jsonb_build_object('lease',lease_id);
- end if;
- update telegram_private.jobs set state='cancelled' where state in('pending','sending') and (created_at<now()-interval '24 hours' or attempts>=5);
- for j in select q.* from telegram_private.jobs q join telegram_private.accounts c on c.user_id=q.user_id and c.chat_id=q.chat_id join public.hris_users u on u.id=q.user_id
- where lower(u.status)='active' and (q.state='pending' or (q.state='sending' and q.lease_until<now())) and q.next_at<=now()
- and (args->>'job_id' is null or q.id=(args->>'job_id')::uuid)
- order by case when q.kind='test' then 0 when q.category in('oncall','guest_manager_request') then 1 else 2 end,q.created_at limit 50 for update of q skip locked loop
- if not telegram_private.deliverable(j) then update telegram_private.jobs set state='cancelled' where id=j.id;continue;end if;
- out_payload:=j.payload;
- if j.category='digest' then
-  out_payload:=telegram_private.summary(j.user_id);
-  if not exists(select 1 from jsonb_each_text(out_payload) v where v.value::int>0) then update telegram_private.jobs set state='cancelled' where id=j.id;continue;end if;
-  out_payload:=out_payload||telegram_private.task_agenda(j.user_id);
- elsif j.category in('task_assigned','task_due','task_overdue','task_escalation') then
-  out_payload:=telegram_private.task_payload(j.entity_id);
- elsif j.category='approval_digest' then
-  out_payload:=telegram_private.approval_summary(j.user_id);
-  if out_payload='{}'::jsonb then update telegram_private.jobs set state='cancelled' where id=j.id;continue;end if;
- elsif j.category='guest_manager_request' then out_payload:=guest_pulse.manager_payload(j.entity_id);
- elsif j.category='oncall' then out_payload:=telegram_private.oncall_payload(j.entity_id);
- elsif j.category in('onboarding','clearance') then
-  select jsonb_build_object('count',remaining) into out_payload from telegram_private.requirements(j.user_id) where id=j.entity_id;
- end if;
- lease_id:=gen_random_uuid();
- update telegram_private.jobs set state='sending',attempts=attempts+1,lease=lease_id,lease_until=now()+interval '2 minutes',payload=out_payload where id=j.id;
- update telegram_private.delivery_gate set lease=lease_id,lease_until=clock_timestamp()+interval '15 seconds' where id;
- return jsonb_build_array(jsonb_build_object('id',j.id,'lease',lease_id,'chat_id',j.chat_id::text,'kind',j.kind,'category',j.category,'path',j.path,'payload',out_payload));
- end loop;
- if args->>'job_id' is not null then return '[]'::jsonb;end if;
+ -- The original worker authenticates all other actions and consumes the nonce once.
+ result:=telegram_private.worker_before_stock86(p_timestamp,p_nonce,p_action,p_payload,p_signature);
+ args:=p_payload::jsonb;
+ if p_action='claim' and result='[]'::jsonb and args->>'job_id' is null then
+  select * into gate from telegram_private.delivery_gate where id for update;
+  if gate.next_at>clock_timestamp() or gate.lease_until>clock_timestamp() then return result;end if;
  update stock86.jobs set state='cancelled' where state in('pending','sending') and (created_at<now()-interval '24 hours' or attempts>=5);
  for gj in select q.* from stock86.jobs q join stock86.groups g on g.chat_id=q.chat_id
  where (q.state='pending' or (q.state='sending' and q.lease_until<now())) and q.next_at<=now() and g.next_send_at<=clock_timestamp()
@@ -329,13 +291,9 @@ declare secret text; expected text; args jsonb; a uuid; item jsonb; result jsonb
   return jsonb_build_array(jsonb_build_object('id',gj.id,'lease',lease_id,'chat_id',gj.chat_id::text,'group',true,'kind','group','category','stock86','path','/operations','payload',gp));
  end loop;
  return '[]'::jsonb;
- elsif p_action='control_finish' then
- retry_seconds:=greatest(0,least(86400,coalesce((args->>'retry_after')::integer,0)));
- update telegram_private.delivery_gate set lease=null,lease_until=null,next_at=clock_timestamp()+greatest(interval '1100 milliseconds',make_interval(secs=>retry_seconds)) where id and lease=(args->>'lease')::uuid;
- return '{"ok":true}'::jsonb;
+
  elsif p_action='finish' then
- for item in select * from jsonb_array_elements(args->'results') loop
- if coalesce((item->>'group')::boolean,false) then
+  for item in select value from jsonb_array_elements(args->'results') where coalesce((value->>'group')::boolean,false) loop
   select * into gj from stock86.jobs where id=(item->>'id')::uuid and lease=(item->>'lease')::uuid and state='sending' for update;
   if not found then continue;end if;
   retry_seconds:=greatest(0,least(86400,coalesce((item->>'retry_after')::integer,0)));
@@ -349,30 +307,14 @@ declare secret text; expected text; args jsonb; a uuid; item jsonb; result jsonb
     attempts=case when retry_seconds>0 then greatest(0,attempts-1) else attempts end,
     sent_at=case when item->>'status'='sent' then now() else null end,
     next_at=now()+make_interval(secs=>case when retry_seconds>0 then retry_seconds else least(3600,60*power(2,gj.attempts)::int) end),lease_until=null where id=gj.id;
-  end if;continue;
- end if;
- select * into j from telegram_private.jobs where id=(item->>'id')::uuid and lease=(item->>'lease')::uuid and state='sending' for update;
- if not found then continue;end if;
- retry_seconds:=greatest(0,least(86400,coalesce((item->>'retry_after')::integer,0)));
- update telegram_private.delivery_gate set lease=null,lease_until=null,next_at=clock_timestamp()+greatest(interval '1100 milliseconds',make_interval(secs=>retry_seconds)) where id and lease=j.lease;
- if item->>'status'='blocked' then
-  delete from telegram_private.accounts where user_id=j.user_id and chat_id=j.chat_id;
-  update telegram_private.jobs set state='cancelled' where user_id=j.user_id and chat_id=j.chat_id and state in('pending','sending');
- else
-  update telegram_private.jobs set state=case when item->>'status'='sent' then 'sent' when attempts>=5 and retry_seconds=0 then 'failed' else 'pending' end,
-   attempts=case when retry_seconds>0 then greatest(0,attempts-1) else attempts end,
-   sent_at=case when item->>'status'='sent' then now() else null end,
-   next_at=now()+make_interval(secs=>case when retry_seconds>0 then retry_seconds else least(3600,60*power(2,j.attempts)::int) end),lease_until=null where id=j.id;
-  if item->>'status'='sent' and j.category like 'nte_%' then
-   perform private.nte_event(j.entity_id,'Telegram alert sent',jsonb_build_object('recipient',j.user_id,'category',j.category,'deliveryId',j.id),'telegram-sent:'||j.id);
   end if;
+  end loop;
  end if;
- end loop;
- return '{"ok":true}'::jsonb;
- elsif p_action='dispatch' then return '{"ok":true}'::jsonb;
- end if;
- raise exception 'Unsupported action';
-end$$;
+ return result;
+end $$;
+revoke all on function public.telegram_worker(bigint,uuid,text,text,text) from public,anon,authenticated;
+grant execute on function public.telegram_worker(bigint,uuid,text,text,text) to anon,authenticated;
+revoke all on function telegram_private.worker_before_stock86(bigint,uuid,text,text,text) from public,anon,authenticated;
 
 alter function telegram_private.schedule_alerts() rename to schedule_alerts_before_stock86;
 create function telegram_private.schedule_alerts() returns void language plpgsql security definer set search_path='' as $$
