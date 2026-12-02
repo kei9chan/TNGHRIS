@@ -1,9 +1,9 @@
 import {supabase} from '../../services/supabaseClient';
 import {csvRows} from './model';
-import type {InventoryDetail,InventoryWorkspace,InventoryUnit,InventoryInboxReport} from './types';
+import type {InventoryDetail,InventoryWorkspace,InventoryUnit,InventoryInboxReport,InventoryInboxCharge} from './types';
 async function rpc<T>(name:string,args:Record<string,unknown>):Promise<T>{const {data,error}=await supabase.rpc(name,args);if(error)throw new Error(error.message);return data as T;}
 export const inventoryAccess=()=>rpc<{units:InventoryUnit[]}>('inventory_recon_access',{});
-export const inventoryInbox=()=>rpc<{reports:InventoryInboxReport[];total:number}>('inventory_recon_inbox',{});
+export const inventoryInbox=()=>rpc<{reports:InventoryInboxReport[];charges:InventoryInboxCharge[];total:number}>('inventory_recon_inbox',{});
 export const inventoryWorkspace=(unit:string,from:string,to:string)=>rpc<InventoryWorkspace>('inventory_recon_workspace',{p_unit:unit||null,p_from:from,p_to:to});
 export const inventoryDetail=(id:string)=>rpc<InventoryDetail>('inventory_recon_detail',{p_id:id});
 export const inventoryAction=(action:string,id:string,version:number,payload:Record<string,unknown>={},request=crypto.randomUUID())=>rpc<{id:string;version:number;path?:string}>('inventory_recon_action',{p_action:action,p_id:id,p_version:version,p_payload:payload,p_request:request});

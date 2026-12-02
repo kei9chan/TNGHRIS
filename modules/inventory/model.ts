@@ -36,7 +36,7 @@ export function dashboard(reports:InventoryReport[]){
   absorbed:verified.reduce((n,r)=>n+Number(r.company_absorbed),0),
   allocationPending:verified.reduce((n,r)=>n+Number(r.confirmed)-Number(r.company_absorbed)-(r.charge_status==='Approved'?Number(r.proposed):0),0),
   pendingFinance:reports.filter(r=>r.status==='Operations reviewed').length,
-  pendingBod:reports.filter(r=>r.charge_status==='Awaiting Regine').length,
+  pendingBod:reports.filter(r=>['Awaiting HR','Awaiting final approvals','Awaiting Regine'].includes(r.charge_status)).length,
   overdue:reports.filter(r=>['Draft','Returned'].includes(r.status)&&r.due_date<manilaDate()).length,
  };
 }
