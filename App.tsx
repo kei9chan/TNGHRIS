@@ -52,6 +52,7 @@ import { preloadApprovalPage } from './services/approvalPageLoader';
 const ApprovalCenter = React.lazy(preloadApprovalPage);
 const GuestCard = React.lazy(() => import("./pages/GuestPulse").then(m=>({default:m.GuestCard})));
 const OperationsStation = React.lazy(() => import('./pages/OperationsStation'));
+const MyInventoryCharges = React.lazy(() => import('./pages/MyInventoryCharges'));
 const MyRequests = React.lazy(() => import('./pages/MyRequests'));
 const NotFound = React.lazy(() => import('./pages/NotFound'));
 const Notifications = React.lazy(() => import('./pages/Notifications'));
@@ -361,6 +362,7 @@ const AppRoutes: React.FC = () => {
             <Route path="employee-snapshot" element={<ProtectedRoute><EmployeeSnapshotPage /></ProtectedRoute>} />
         <Route path="operations" element={<ProtectedRoute><OperationsStation /></ProtectedRoute>} />
         <Route path="my-requests" element={<ProtectedRoute><MyRequests /></ProtectedRoute>} />
+        <Route path="my-inventory-charges" element={<ProtectedRoute><MyInventoryCharges /></ProtectedRoute>} />
         <Route path="my-profile" element={<ProtectedRoute><EmployeeProfile/></ProtectedRoute>} />
         <Route path="notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
         <Route path="integrations" element={<ProtectedRoute><Integrations /></ProtectedRoute>} />
