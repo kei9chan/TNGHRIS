@@ -1,6 +1,6 @@
 export type InventoryItem = {code:string;name:string;uom:string;category:string;book:string;counted:string;cost:string;correction:string;reason:string;shortage?:number;overage?:number;confirmed?:number};
 export type ChargeProposal = {employee_id:string;employee_name?:string;amount:string|number;basis:string;item_codes:string[]};
-export type InventoryUnit = {id:string;name:string;upload:boolean;review:boolean;finance:boolean;bod:boolean;hr:boolean;case_manage:boolean;case_view:boolean;manage:boolean;finance_name:string|null;bod_name:string|null;hr_name:string|null;kay_name:string|null;routing_ready:boolean};
+export type InventoryUnit = {operating?:boolean;id:string;name:string;upload:boolean;review:boolean;finance:boolean;bod:boolean;hr:boolean;case_manage:boolean;case_view:boolean;manage:boolean;finance_name:string|null;bod_name:string|null;hr_name:string|null;kay_name:string|null;routing_ready:boolean};
 export type InventoryPerson = {id:string;name:string;code:string};
 export type InventoryReport = {
  id:string;unit:string;reference:string;entity:string;location:string;period_start:string;period_end:string;count_date:string;due_date:string;
