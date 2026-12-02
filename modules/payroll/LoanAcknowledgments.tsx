@@ -1,11 +1,13 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useState,useRef} from 'react';
+import SignaturePad,{type SignaturePadRef} from '../../components/ui/SignaturePad';
 import {supabase} from '../../services/supabaseClient';
 import {peso} from './debts';
 import {buttonClass,inputClass,primaryClass} from '../operations/ui';
 
 type Acknowledgment = {
   id:string; reference:string; employee:string; version:number;
-  snapshot:{source:string;original:number;opening:number;paid:number;installment:number;first_date:string;authority:string};
+  signature?:string|null; signer_name?:string|null; consent_text:string;
+  snapshot:{balance_as_of:string;record_origin:string;reason:string;source:string;original:number;opening:number;paid:number;installment:number;first_date:string;authority:string};
   state:string; note:string; responded_at:string|null; own:boolean; can_remind:boolean;
   connected:boolean; reminder_state:string|null;
 };
@@ -36,11 +38,12 @@ export default function LoanAcknowledgments({scope=null,revision=0}:{scope?:stri
     return ()=>{current=false;window.removeEventListener('focus',focus);};
   },[scope,revision,refresh]);
 
-  async function respond(row:Acknowledgment,state:string) {
-    if (state==='Acknowledged'&&!window.confirm('Confirm that you have reviewed and acknowledge the recorded loan balance of '+peso(row.snapshot.opening)+'?')) return;
+  async function respond(row:Acknowledgment,state:string,signature?:string,name?:string) {
     setBusy(true);setError('');setMessage('');
     try {
-      const {error} = await supabase.rpc('respond_loan_acknowledgment',{p_id:row.id,p_state:state,p_note:notes[row.id]||''});
+      const {error} = state==='Acknowledged'
+        ? await supabase.rpc('sign_loan_acknowledgment',{p_id:row.id,p_signature:signature,p_name:name})
+        : await supabase.rpc('respond_loan_acknowledgment',{p_id:row.id,p_state:state,p_note:notes[row.id]||''});
       if (error) throw error;
       setMessage(state==='Acknowledged'?'Acknowledgment recorded.':'Discrepancy recorded for Finance review.');
       setRefresh(value=>value+1);
@@ -71,6 +74,8 @@ export default function LoanAcknowledgments({scope=null,revision=0}:{scope?:stri
     {loading?<p role="status">Loading acknowledgments…</p>:rows.filter(r=>filter==='All'||r.state===filter).map(row=>
       <article key={row.id} className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
         <h3 className="font-semibold">{row.employee} · {row.reference}</h3>
+        <p>Existing loan transfer · Balance as of {row.snapshot.balance_as_of}</p>
+        <p>{row.snapshot.reason||row.snapshot.source}</p>
         <p>{row.snapshot.source} · Version {row.version} · {row.state}</p>
         <dl className="grid gap-3 text-sm sm:grid-cols-3">
           <div><dt>Original loan</dt><dd>{peso(row.snapshot.original)}</dd></div>
@@ -81,12 +86,12 @@ export default function LoanAcknowledgments({scope=null,revision=0}:{scope?:stri
           <div><dt>Authority reference</dt><dd>{row.snapshot.authority||'—'}</dd></div>
         </dl>
         {row.responded_at&&<p className="text-sm">Responded {new Date(row.responded_at).toLocaleString('en-PH',{timeZone:'Asia/Manila'})} · Manila time</p>}
+        {row.signature&&<details><summary className="cursor-pointer">View signed acknowledgment</summary><p>{row.consent_text}</p><img src={row.signature} alt={'Signature of '+row.signer_name} className="mt-2 max-h-40 max-w-full"/><p>{row.signer_name}</p></details>}
         {row.note&&<p className="whitespace-pre-wrap">{row.note}</p>}
         {row.own&&row.state==='Pending'&&<div className="space-y-2">
-          <p>Review the recorded balance. Choose Acknowledge balance to confirm these details, or describe a discrepancy for Finance to review.</p>
+          <LoanSignature consent={row.consent_text} disabled={busy} onSign={(signature,name)=>void respond(row,'Acknowledged',signature,name)}/>
           <label className="block">Discrepancy details<textarea className={inputClass} maxLength={2000} value={notes[row.id]||''} onChange={e=>setNotes({...notes,[row.id]:e.target.value})}/></label>
           <div className="flex flex-wrap gap-2">
-            <button className={primaryClass} disabled={busy} onClick={()=>void respond(row,'Acknowledged')}>Acknowledge balance</button>
             <button className={buttonClass} disabled={busy||(notes[row.id]||'').trim().length<5} onClick={()=>void respond(row,'Disputed')}>Report a discrepancy</button>
           </div>
         </div>}
@@ -97,4 +102,25 @@ export default function LoanAcknowledgments({scope=null,revision=0}:{scope?:stri
       </article>)}
     {!loading&&!rows.some(r=>filter==='All'||r.state===filter)&&<p>No {filter==='All'?'':filter.toLowerCase()+' '}loan acknowledgments.</p>}
   </section>;
+}
+
+function LoanSignature({consent,disabled,onSign}:{consent:string;disabled:boolean;onSign:(signature:string,name:string)=>void}) {
+  const pad = useRef<SignaturePadRef>(null);
+  const [name,setName] = useState('');
+  const [accepted,setAccepted] = useState(false);
+  const [error,setError] = useState('');
+  function sign() {
+    const signature = pad.current?.getSignatureDataUrl();
+    if (!signature || pad.current?.isEmpty()) {setError('Please enter your signature.');return;}
+    setError('');
+    onSign(signature,name.trim());
+  }
+  return <div className="space-y-3">
+    <p>{consent}</p>
+    <label className="block">Full name<input className={inputClass} value={name} onChange={e=>setName(e.target.value)}/></label>
+    <SignaturePad ref={pad}/>
+    <label className="flex gap-2"><input type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/>I have reviewed the existing loan details and agree to sign this acknowledgment.</label>
+    {error&&<p role="alert">{error}</p>}
+    <button className={primaryClass} disabled={disabled||!accepted||name.trim().length<3} onClick={sign}>Sign acknowledgment</button>
+  </div>;
 }
