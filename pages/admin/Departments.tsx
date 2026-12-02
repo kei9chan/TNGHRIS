@@ -1,3 +1,4 @@
+import {useInactiveBusinessUnits} from '../../hooks/useInactiveBusinessUnits';
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { Department, BusinessUnit, Permission } from '../../types';
@@ -48,6 +49,19 @@ const Departments: React.FC = () => {
         loadData();
     }, []);
 
+    const operatingStatus = useInactiveBusinessUnits();
+    const [changingUnit,setChangingUnit] = useState('');
+    async function toggleUnit(bu:BusinessUnit,enabled:boolean) {
+        if (!window.confirm((enabled?'Reactivate ':'Deactivate ')+bu.name+' for operations and inventory?')) return;
+        setChangingUnit(bu.id);
+        setError(null);
+        try {
+            const {error} = await supabase.rpc('set_business_unit_operating',{p_unit:bu.id,p_operating:enabled});
+            if (error) throw error;
+            await operatingStatus.refresh();
+        } catch (e) {setError((e as Error).message);}
+        finally {setChangingUnit('');}
+    }
     const departmentsByBu = useMemo(() => {
         const grouped: Record<string, Department[]> = {};
         businessUnits.forEach(bu => {
@@ -119,12 +133,13 @@ const Departments: React.FC = () => {
         canView ? (
         <div className="space-y-6">
             <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Manage Departments</h1>
-            <p className="text-gray-600 dark:text-gray-400">Add, edit, or remove departments within each business unit.</p>
+            <p className="text-gray-600 dark:text-gray-400">Manage departments and switch individual business units on or off for Operations Station and inventory recon.</p>
             {error && (
                 <Card>
                     <div className="p-4 text-sm text-red-600 dark:text-red-400">{error}</div>
                 </Card>
             )}
+            {operatingStatus.error && <p role="alert">{operatingStatus.error}</p>}
             {loading && (
                 <Card>
                     <div className="p-4 text-sm text-gray-600 dark:text-gray-300">Loading departments...</div>
@@ -141,7 +156,15 @@ const Departments: React.FC = () => {
                 ) : accessibleBus.map(bu => (
                     <Card key={bu.id}>
                         <div className="flex justify-between items-center mb-4">
-                            <h2 className="text-xl font-semibold text-gray-800 dark:text-white">{bu.name}</h2>
+                            <div><h2 className="text-xl font-semibold text-gray-800 dark:text-white">{bu.name}</h2>
+                            {operatingStatus.inactive && <div className="mt-2 flex items-center gap-3">
+                                <span>{operatingStatus.inactive.includes(bu.id)?'Inactive':'Active'}</span>
+                                {canManage&&<button type="button" className="rounded-lg border px-3 py-1 text-sm" disabled={!!changingUnit}
+                                    aria-label={(operatingStatus.inactive.includes(bu.id)?'Reactivate ':'Deactivate ')+bu.name}
+                                    onClick={()=>void toggleUnit(bu,operatingStatus.inactive!.includes(bu.id))}>
+                                    {operatingStatus.inactive.includes(bu.id)?'Reactivate':'Deactivate'}
+                                </button>}
+                            </div>}</div>
                             {canManage && <Button size="sm" onClick={() => handleOpenModal(null, bu.id)}>+ Add Department</Button>}
                         </div>
                         {departmentsByBu[bu.id]?.length > 0 ? (
