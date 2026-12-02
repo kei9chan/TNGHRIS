@@ -1,3 +1,4 @@
+import InventoryApprovalQueue from '../modules/inventory/InventoryApprovalQueue';
 import TimeApprovalHistory from '../components/approvals/TimeApprovalHistory';
 import LeaveApprovalSummary from '../components/approvals/LeaveApprovalSummary';
 import PayrollAttendanceInbox from '../modules/payroll/PayrollAttendanceInbox';
@@ -180,6 +181,7 @@ export default function ApprovalCenter() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [schedulePending, setSchedulePending] = useState<any[]>([]);
   const [obPendingCount, setObPendingCount] = useState(0);
+  const [inventoryPendingCount,setInventoryPendingCount]=useState(0);
   // Explicit category links open a focused queue; general navigation opens all pending.
   const [filters, setFilters] = useState(() => ({ ...DEFAULT_FILTERS, kind: queueKind || '' }));
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -504,7 +506,8 @@ export default function ApprovalCenter() {
     {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-800"><b>Some approval data could not be loaded.</b> {error} <button onClick={() => Promise.all([approvals.refreshApprovals(), additional.refreshAdditionalApprovals(), attendance.load()])} className="min-h-11 font-semibold underline">Retry loading approvals</button></div>}
     {requestedItem && !['offer', 'asset'].includes(requestedType || '') && !loading && !items.some(item => item.id === requestedItem) && !error && <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900"><b>This request is no longer awaiting your action.</b> It may already be processed, reassigned, or outside your authorized scope.</div>}
     {!approverConfigs.conditionalTimeApprovals.valid && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900"><b>Conditional approval routing needs an Admin.</b> {approverConfigs.conditionalTimeApprovals.invalid_reason || 'At least one active BOD approver must be selected.'}</div>}
-    {!queueKind && <><div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">{[['Pending approvals', items.length + schedulePending.length + obPendingCount, 'bg-blue-50 text-blue-700'], ['Manager only', managerOnlyCount, 'bg-emerald-50 text-emerald-700'], ['BOD required', bodRequiredCount, 'bg-violet-50 text-violet-700'], ['Due today', dueTodayCount, 'bg-orange-50 text-orange-700'], ['Overdue', overdueCount, 'bg-red-50 text-red-700'], ['High risk / exceptions', exceptionCount, 'bg-amber-50 text-amber-700']].map(([label, value, color]) => <div key={String(label)} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-600 dark:bg-slate-800 sm:p-5"><div className={`inline-flex rounded-lg px-3 py-1 text-2xl font-bold ${color}`}>{value}</div><p className="mt-2 text-sm text-slate-600 dark:text-slate-200">{label}</p></div>)}</div>
+    {!queueKind && <><div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">{[['Pending approvals', items.length + schedulePending.length + obPendingCount + inventoryPendingCount, 'bg-blue-50 text-blue-700'], ['Manager only', managerOnlyCount, 'bg-emerald-50 text-emerald-700'], ['BOD required', bodRequiredCount, 'bg-violet-50 text-violet-700'], ['Due today', dueTodayCount, 'bg-orange-50 text-orange-700'], ['Overdue', overdueCount, 'bg-red-50 text-red-700'], ['High risk / exceptions', exceptionCount, 'bg-amber-50 text-amber-700']].map(([label, value, color]) => <div key={String(label)} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-600 dark:bg-slate-800 sm:p-5"><div className={`inline-flex rounded-lg px-3 py-1 text-2xl font-bold ${color}`}>{value}</div><p className="mt-2 text-sm text-slate-600 dark:text-slate-200">{label}</p></div>)}</div>
+    <InventoryApprovalQueue key={'inventory-'+user.id} onCountChange={setInventoryPendingCount} />
     <OBApprovalQueue key={user.id} onCountChange={setObPendingCount} />
     {schedulePending.length > 0 && <section className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-indigo-950 shadow-sm dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-100">
       <div className="flex flex-wrap items-start justify-between gap-3">

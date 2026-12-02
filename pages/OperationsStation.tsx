@@ -1,3 +1,5 @@
+import InventoryRecon from '../modules/inventory/InventoryRecon';
+import {useInventoryAccess} from '../modules/inventory/useInventoryAccess';
 import Stock86 from './Stock86';
 import UnitPicker from '../modules/operations/UnitPicker';
 import BalayKitchenSetup,{balayUnit} from '../modules/operations/BalayKitchenSetup';
@@ -34,6 +36,8 @@ export default function OperationsStation() {
   const {user}=useAuth();
   const [searchParams,setSearchParams]=useSearchParams();
   const tab=searchParams.get('view')||'Today';
+  const inventoryView=tab==='Inventory Recon';
+  const inventoryAccess=useInventoryAccess(user?.id).length>0;
   const [unit,setUnit]=useState(()=>{try{return searchParams.get('unit')||localStorage.getItem(`tng-operations-unit:${user?.id||''}`)||'';}catch{return searchParams.get('unit')||'';}}),[data,setData]=useState<OpsWorkspace|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[message,setMessage]=useState('');
   const [collapsed,setCollapsed]=useState(false),[filter,setFilter]=useState<OpsFilter>('Due Today'),[team,setTeam]=useState(false),[query,setQuery]=useState(''),[libraryFilter,setLibraryFilter]=useState('All');
   const [editor,setEditor]=useState<{kind:OpsKind;template?:OpsTemplate}|null>(null),[assign,setAssign]=useState<string|null>(null),[detail,setDetail]=useState<OpsAssignment|null>(null),[versionHistory,setVersionHistory]=useState<OpsTemplate|null>(null),[busy,setBusy]=useState(false);
@@ -61,15 +65,15 @@ export default function OperationsStation() {
   const hasTeam=!!data?.assignments.some(a=>a.assignee_id!==data.actor)||!!selection?.manage||!!selection?.assign;
   const pulseAccess=user?.position?.trim().toLowerCase()==='operations director'||[user?.role,...(user?.roles||[])].some(r=>['Business Unit Manager','GeneralManager','Operations Director','Board of Director','Admin'].includes(String(r)));
   const stockAccess=pulseAccess||[user?.role,...(user?.roles||[])].some(r=>['HR Manager','HR Staff'].includes(String(r)));
-  const workspaceTools=['Checklist history',...(pulseAccess?['Needs attention']:[]),...operationsToolViews(data),...(pulseAccess?['Checklist Results','Guest Pulse']:[]),...(stockAccess?['86 Reports']:[])];
+  const workspaceTools=['Checklist history',...(pulseAccess?['Needs attention']:[]),...operationsToolViews(data),...(pulseAccess?['Checklist Results','Guest Pulse']:[]),...(stockAccess?['86 Reports']:[]),...(inventoryAccess?['Inventory Recon']:[])];
   const hasLibraries=!!data?.masterAdmin||!!data?.units.some(u=>u.edit||u.assign);
   const canMaster=!!data?.masterAdmin;
   const load=useCallback(async(silent=false)=>{
-    const seq=++loadSeq.current;if(!silent){setLoading(true);setError('');}
+    const seq=++loadSeq.current;if(inventoryView){setLoading(false);setError('');return;}if(!silent){setLoading(true);setError('');}
     try {const id=detailIdRef.current;const [next,updated]=await Promise.all([summaryView?getOperationsOverview(unit):getOperationsWorkspace(unit),id?getAssignmentDetail(id):Promise.resolve(null)]);if(seq===loadSeq.current){setData(['Progress','Team Progress'].includes(tab)?{...next,assignments:next.assignments.filter(a=>!a.accountability_test)}:next);setUpdatedAt(new Date());if(updated&&detailIdRef.current===id)setDetail(updated);setError('');if(initialActor.current!==next.actor){initialActor.current=next.actor;if(next.masterAdmin)setTeam(true);}}}
     catch(e){if(seq===loadSeq.current){setError((e as Error).message);if(!silent)setData(null);}}
     finally{if(seq===loadSeq.current)setLoading(false);}
-  },[unit,user?.id,summaryView,tab]);
+  },[unit,user?.id,summaryView,tab,inventoryView]);
   useEffect(()=>{setData(null);void load();return()=>{loadSeq.current++;};},[load]);
   useEffect(()=>{const refresh=()=>{if(document.visibilityState==='visible')void load(true);};window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);return()=>{window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};},[load]);
   useEffect(()=>{if(!detailRun&&!['Today','Tasks','Progress','Team Progress'].includes(tab))return;const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void load(true);},detailRun||tab==='Team Progress'?15000:30000);return()=>window.clearInterval(timer);},[detailRun,tab,load]);
@@ -118,13 +122,13 @@ export default function OperationsStation() {
       <section className="min-w-0 flex-1 pb-24 lg:pb-10">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 sm:px-8 sm:py-6 dark:border-slate-700">
           <div><p className="text-xs font-semibold uppercase tracking-[.2em] text-violet-600 dark:text-violet-300">The Nextperience Group</p><h1 className="mt-1 text-xl font-bold tracking-tight text-violet-800 sm:text-3xl dark:text-violet-200">Operations Station</h1></div>
-          <div className="flex w-full min-w-0 items-center gap-4 lg:flex-1 lg:border-l lg:pl-6">{tab!=='Checklist Results'&&<UnitPicker units={data?.units||[]} value={unit} onChange={switchUnit}/>}<button className={buttonClass} disabled={loading||busy} onClick={()=>void load()}>Refresh</button></div>
+          {!inventoryView&&<div className="flex w-full min-w-0 items-center gap-4 lg:flex-1 lg:border-l lg:pl-6">{tab!=='Checklist Results'&&<UnitPicker units={data?.units||[]} value={unit} onChange={switchUnit}/>}<button className={buttonClass} disabled={loading||busy} onClick={()=>void load()}>Refresh</button></div>}
         </header>
-        {pulseAccess&&<nav aria-label="Guest feedback workspace" className="flex gap-2 px-5 pt-4"><button className={tab==='Guest Pulse'?buttonClass:primaryClass} onClick={()=>navigate('Today')}>Operations Station</button><button className={tab==='Guest Pulse'?primaryClass:buttonClass} onClick={()=>navigate('Guest Pulse')}>Guest Pulse</button></nav>}
+        {(pulseAccess||inventoryAccess||inventoryView)&&<nav aria-label="Operations workspaces" className="flex flex-wrap gap-2 px-5 pt-4"><button className={tab==='Guest Pulse'||inventoryView?buttonClass:primaryClass} onClick={()=>navigate('Today')}>Operations Station</button>{pulseAccess&&<button className={tab==='Guest Pulse'?primaryClass:buttonClass} onClick={()=>navigate('Guest Pulse')}>Guest Pulse</button>}{(inventoryAccess||inventoryView)&&<button className={inventoryView?primaryClass:buttonClass} onClick={()=>navigate('Inventory Recon')}>Inventory Recon</button>}</nav>}
         <div className="space-y-6 px-5 py-6 sm:px-8">
-          {message&&<p role="status" className="rounded-xl bg-violet-50 p-3 text-sm text-violet-800 dark:bg-violet-950/40 dark:text-violet-200">{message}</p>}
-          {error&&<div role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800 dark:bg-red-950/30 dark:text-red-200"><p>{error}</p><button className="mt-2 underline" onClick={()=>unit?switchUnit(''):void load()}>Retry / reset workspace</button></div>}
-          {loading?<p role="status" className="py-16 text-center text-slate-500">Loading your authorized workspace…</p>:data&&<>
+          {!inventoryView&&message&&<p role="status" className="rounded-xl bg-violet-50 p-3 text-sm text-violet-800 dark:bg-violet-950/40 dark:text-violet-200">{message}</p>}
+          {!inventoryView&&error&&<div role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800 dark:bg-red-950/30 dark:text-red-200"><p>{error}</p><button className="mt-2 underline" onClick={()=>unit?switchUnit(''):void load()}>Retry / reset workspace</button></div>}
+          {inventoryView?<InventoryRecon key={user?.id}/>:loading?<p role="status" className="py-16 text-center text-slate-500">Loading your authorized workspace…</p>:data&&<>
             <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-2xl font-bold">{knownTab?title:'Choose a workspace view'}</h2><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{selection?.name||'All authorized business units'} · {manilaDay(new Date())} · Manila time</p></div>{tab!=='Today'&&(canEdit||canAssign)&&<div className="flex flex-wrap gap-2">{canEdit&&<button className={buttonClass} onClick={()=>void openEditor('task')}>Create task</button>}{canAssign&&<button className={primaryClass} onClick={()=>void openAssign('')}>Assign work</button>}</div>}</div>
             {!knownTab&&<button className={primaryClass} onClick={()=>navigate('Today')}>Open Today</button>}
             {['Scheduling','Coverage'].includes(tab)&&<AutomationWorkspace workspace={data} unit={unit} rulesView={tab==='Scheduling'} onNavigate={navigate} onOpen={openAssignment}/>}
@@ -168,7 +172,7 @@ export default function OperationsStation() {
     <nav data-mobile-footer aria-label="Operations bottom navigation" className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-4 border-t border-slate-200 bg-white lg:hidden dark:border-slate-700 dark:bg-slate-900" style={{paddingBottom:'env(safe-area-inset-bottom)'}}>
       {mainTabs.map(view=><button key={view} type="button" aria-current={tab===view?'page':undefined} onClick={()=>navigate(view)} className={`flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold ${tab===view?'text-violet-700 dark:text-violet-300':'text-slate-500 dark:text-slate-400'}`}><OpsIcon name={view} className="h-6 w-6"/>{view}</button>)}
     </nav>
-    {canEdit&&!loading&&<button aria-label="Create an operational task" title="Create task" className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-[#3d1952] text-3xl font-light text-white shadow-xl hover:bg-violet-800 lg:bottom-28" onClick={()=>void openEditor('task')}>+</button>}
+    {!inventoryView&&canEdit&&!loading&&<button aria-label="Create an operational task" title="Create task" className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-[#3d1952] text-3xl font-light text-white shadow-xl hover:bg-violet-800 lg:bottom-28" onClick={()=>void openEditor('task')}>+</button>}
     {data&&importing&&<ChecklistImport unit={unit} unitName={selection?.name||'TNG Master Library'} onClose={()=>setImporting(false)} onSaved={()=>load()}/>}
     {data&&editor&&<TemplateEditor workspace={resources||data} unit={editor.template?(editor.template.business_unit_id||''):unit} kind={editor.kind} template={editor.template} onClose={()=>{setEditor(null);setResources(null);}} onSaved={()=>load()}/>}
     {data&&assign!==null&&<AssignmentEditor allowTest={[user?.role,...(user?.roles||[])].some(r=>String(r)==='Admin')} workspace={resources||data} unit={unit} initialVersion={assign} onClose={()=>{setAssign(null);setResources(null);}} onSaved={()=>load()}/>}
