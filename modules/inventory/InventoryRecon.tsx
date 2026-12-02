@@ -1,3 +1,5 @@
+import UnitPicker from '../operations/UnitPicker';
+import ReportPeriod from '../shared/ReportPeriod';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {useSearchParams} from 'react-router-dom';
 import {buttonClass,inputClass,primaryClass} from '../operations/ui';
@@ -38,7 +40,7 @@ export default function InventoryRecon(){
  useEffect(()=>{if(linked)void open(linked);},[linked,open]);
  function choose(id:string){const next=new URLSearchParams(params);next.set('view','Inventory Recon');next.set('recon',id);if(unit)next.set('reconUnit',unit);setParams(next);}
  function close(){detailSequence.current++;setDetail(null);setDraft(null);setError('');setMessage('');const next=new URLSearchParams(params);next.delete('recon');next.delete('charge');setParams(next,{replace:true});}
- function switchUnit(value:string){close();setUnit(value);const next=new URLSearchParams(params);next.delete('recon');value?next.set('reconUnit',value):next.delete('reconUnit');setParams(next,{replace:true});}
+ function switchUnit(value:string){close();setUnit(value);const next=new URLSearchParams(params);next.delete('recon');next.delete('charge');value?next.set('reconUnit',value):next.delete('reconUnit');setParams(next,{replace:true});}
  async function act(action:string,extra:Record<string,unknown>={}){
   if(!detail)return;setBusy(true);setError('');setMessage('');
   try{await inventoryAction(action,detail.id,detail.version,{reason,reference,checked,...extra});await open(detail.id);await reload();setMessage('Recorded: '+label(action)+'.');}
@@ -49,8 +51,8 @@ export default function InventoryRecon(){
  async function exportReport(){if(!detail)return;setBusy(true);try{await inventoryAction('export',detail.id,detail.version,{});const header=['Report','Entity','Location','Item code','Item name','Book quantity','Counted quantity','Unit cost','Reported shortage','Correction','Confirmed loss','Overage'];download(detail.reference+'.csv',[header,...detail.items.map(x=>[detail.reference,detail.entity,detail.location,x.code,x.name,x.book,x.counted,x.cost,x.shortage,x.correction,x.confirmed,x.overage])].map(row=>row.map(csvCell).join(',')).join('\r\n'));}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
  return <div className="space-y-5" aria-label="Inventory reconciliation workspace">
   <div className="flex flex-wrap items-center justify-between gap-3"><nav className="flex flex-wrap gap-2" aria-label="Inventory recon sections">{tabs.map(t=><button className={tab===t?primaryClass:buttonClass} key={t} onClick={()=>{close();setTab(t);}}>{t}</button>)}</nav><Badge>Restricted · Assigned access</Badge></div>
-  <div className="flex flex-wrap items-end gap-3"><label className="min-w-52 flex-1 text-sm font-medium">Business unit<select className={inputClass} value={unit} onChange={e=>switchUnit(e.target.value)}><option value="">All authorized units</option>{data?.units.map(u=><option value={u.id} key={u.id}>{u.name}</option>)}</select></label><label className="text-sm">Period from<input className={inputClass} type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label className="text-sm">Period to<input className={inputClass} type="date" value={to} onChange={e=>setTo(e.target.value)}/></label><button className={buttonClass} disabled={busy||loading} onClick={()=>void reload()}>Refresh</button></div>
-  <div className="rounded-xl border border-violet-200 bg-violet-50 p-4 text-sm text-violet-900 dark:border-violet-900 dark:bg-violet-950 dark:text-violet-100"><strong>Phase 2 · Manual recovery</strong><p>Finance verifies inventory losses. Jed approves employee charges first; Kay and Regine both give final approval. Finance verifies evidence of actual payments. Automatic payroll remains off.</p></div>
+  <UnitPicker units={data?.units||[]} value={unit} onChange={switchUnit}/><ReportPeriod from={from} to={to} onChange={(a,b)=>{setFrom(a);setTo(b);}}/><button className={buttonClass} disabled={busy||loading} onClick={()=>void reload()}>Refresh</button>
+
   {error&&<div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">{error}</div>}{message&&<p role="status" className="rounded-xl bg-emerald-50 p-3 text-emerald-900">{message}</p>}
   {loading&&!data?<p role="status">Loading restricted inventory reports…</p>:data?.units.length===0?<div className={panel}><h2 className="text-xl font-bold">Inventory access is restricted</h2><p className={hint}>Ask your authorized BOD administrator for upload access to your business unit.</p></div>:<>
   {!detail&&!draft&&<>
