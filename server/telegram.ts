@@ -16,7 +16,7 @@ export async function telegramRpc(action: string, args: any) {
   return data;
 }
 export function telegramUrl(path: unknown) {
-  if (typeof path !== 'string' || !/^\/(?:my-profile|notifications|approvals|operations|feedback|employees|evaluation|helpdesk|payroll)(?:[/?#]|$)/.test(path) || /[\\\r\n]/.test(path)) return 'https://hris.thenextperience.com/notifications';
+  if (typeof path !== 'string' || !/^\/(?:dashboard|my-profile|notifications|approvals|operations|feedback|employees|evaluation|helpdesk|payroll)(?:[/?#]|$)/.test(path) || /[\\\r\n]/.test(path)) return 'https://hris.thenextperience.com/notifications';
   const url = new URL(path, 'https://hris.thenextperience.com');
   return url.origin === 'https://hris.thenextperience.com' ? url.href : 'https://hris.thenextperience.com/notifications';
 }
@@ -28,6 +28,7 @@ const deadline = (value: unknown) => {
 export function telegramMessage(job: any): string {
   if (job.kind === 'group' && job.category === 'stock86') return typeof job.payload?.text==='string'?job.payload.text.slice(0,3500):'Open HRIS to review the 86 report.';
   if (job.kind === 'test') return 'TNG HRIS: Your Telegram connection is working.';
+  if (job.category === 'loan_ack') return 'TNG HRIS — Loan acknowledgment pending\n\nPlease review your uploaded loan balance on your HRIS dashboard. Acknowledge the balance or report a discrepancy for Finance to review.';
   const p = job.payload || {}, due = deadline(p.deadline);
   if(job.category==='guest_manager_request'){
     const clean=(value:unknown,max:number)=>typeof value==='string'?value.replace(/[\r\n\u0000-\u001f]/g,' ').slice(0,max):'';

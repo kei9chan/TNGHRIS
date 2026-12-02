@@ -1,3 +1,4 @@
+import LoanAcknowledgments from '../modules/payroll/LoanAcknowledgments';
 import OperationsTasksCard from '../components/dashboard/OperationsTasksCard';
 import {CaseFollowups} from '../modules/caseQuestions';
 import ApprovalFollowupCard from '../components/dashboard/ApprovalFollowupCard';
@@ -43,6 +44,7 @@ const Dashboard: React.FC = () => {
         <AttendanceMission />
         {user?.id&&<OperationsTasksCard key={user.id} userId={user.id}/>}
         <PersonalNTECard />
+        {user?.id&&<LoanAcknowledgments key={user.id}/>}
         <QuickLinks />
         <PhoneNotificationSetup />
         <AttendancePulse />
