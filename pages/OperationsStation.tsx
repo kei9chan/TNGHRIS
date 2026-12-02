@@ -37,6 +37,7 @@ export default function OperationsStation() {
   const [searchParams,setSearchParams]=useSearchParams();
   const tab=searchParams.get('view')||'Today';
   const inventoryView=tab==='Inventory Recon';
+  const [inventoryHeader,setInventoryHeader]=useState<HTMLDivElement|null>(null);
   const inventoryAccess=useInventoryAccess(user?.id).length>0;
   const [unit,setUnit]=useState(()=>{try{return searchParams.get('unit')||localStorage.getItem(`tng-operations-unit:${user?.id||''}`)||'';}catch{return searchParams.get('unit')||'';}}),[data,setData]=useState<OpsWorkspace|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[message,setMessage]=useState('');
   const [collapsed,setCollapsed]=useState(false),[filter,setFilter]=useState<OpsFilter>('Due Today'),[team,setTeam]=useState(false),[query,setQuery]=useState(''),[libraryFilter,setLibraryFilter]=useState('All');
@@ -122,13 +123,13 @@ export default function OperationsStation() {
       <section className="min-w-0 flex-1 pb-24 lg:pb-10">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 sm:px-8 sm:py-6 dark:border-slate-700">
           <div><p className="text-xs font-semibold uppercase tracking-[.2em] text-violet-600 dark:text-violet-300">The Nextperience Group</p><h1 className="mt-1 text-xl font-bold tracking-tight text-violet-800 sm:text-3xl dark:text-violet-200">Operations Station</h1></div>
-          {!inventoryView&&<div className="flex w-full min-w-0 items-center gap-4 lg:flex-1 lg:border-l lg:pl-6">{tab!=='Checklist Results'&&<UnitPicker units={data?.units||[]} value={unit} onChange={switchUnit}/>}<button className={buttonClass} disabled={loading||busy} onClick={()=>void load()}>Refresh</button></div>}
+          <div className="flex w-full min-w-0 items-center gap-4 lg:flex-1 lg:border-l lg:pl-6 dark:border-slate-700" ref={setInventoryHeader}>{!inventoryView&&<>{tab!=='Checklist Results'&&<UnitPicker units={data?.units||[]} value={unit} onChange={switchUnit}/>}<button className={buttonClass} disabled={loading||busy} onClick={()=>void load()}>Refresh</button></>}</div>
         </header>
         {(pulseAccess||inventoryAccess||inventoryView)&&<nav aria-label="Operations workspaces" className="flex flex-wrap gap-2 px-5 pt-4"><button className={tab==='Guest Pulse'||inventoryView?buttonClass:primaryClass} onClick={()=>navigate('Today')}>Operations Station</button>{pulseAccess&&<button className={tab==='Guest Pulse'?primaryClass:buttonClass} onClick={()=>navigate('Guest Pulse')}>Guest Pulse</button>}{(inventoryAccess||inventoryView)&&<button className={inventoryView?primaryClass:buttonClass} onClick={()=>navigate('Inventory Recon')}>Inventory Recon</button>}</nav>}
         <div className="space-y-6 px-5 py-6 sm:px-8">
           {!inventoryView&&message&&<p role="status" className="rounded-xl bg-violet-50 p-3 text-sm text-violet-800 dark:bg-violet-950/40 dark:text-violet-200">{message}</p>}
           {!inventoryView&&error&&<div role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800 dark:bg-red-950/30 dark:text-red-200"><p>{error}</p><button className="mt-2 underline" onClick={()=>unit?switchUnit(''):void load()}>Retry / reset workspace</button></div>}
-          {inventoryView?<InventoryRecon key={user?.id}/>:loading?<p role="status" className="py-16 text-center text-slate-500">Loading your authorized workspace…</p>:data&&<>
+          {inventoryView?<InventoryRecon key={user?.id} headerContainer={inventoryHeader}/>:loading?<p role="status" className="py-16 text-center text-slate-500">Loading your authorized workspace…</p>:data&&<>
             <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-2xl font-bold">{knownTab?title:'Choose a workspace view'}</h2><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{selection?.name||'All authorized business units'} · {manilaDay(new Date())} · Manila time</p></div>{tab!=='Today'&&(canEdit||canAssign)&&<div className="flex flex-wrap gap-2">{canEdit&&<button className={buttonClass} onClick={()=>void openEditor('task')}>Create task</button>}{canAssign&&<button className={primaryClass} onClick={()=>void openAssign('')}>Assign work</button>}</div>}</div>
             {!knownTab&&<button className={primaryClass} onClick={()=>navigate('Today')}>Open Today</button>}
             {['Scheduling','Coverage'].includes(tab)&&<AutomationWorkspace workspace={data} unit={unit} rulesView={tab==='Scheduling'} onNavigate={navigate} onOpen={openAssignment}/>}

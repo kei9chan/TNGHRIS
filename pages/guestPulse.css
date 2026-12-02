@@ -27,3 +27,33 @@
 .seaside :focus-visible{outline:3px solid #b98630;outline-offset:2px}
 
 .gp-manager-requests{display:grid;gap:18px}.gp-manager-card{padding:20px;border:1px solid #cddbd0;border-left:5px solid #d48d20;border-radius:16px;background:#fff;overflow-wrap:anywhere}.gp-manager-card.closed{border-left-color:#397b64}.gp-manager-card h3{font-size:20px;font-weight:750}.gp-request-status{display:inline-block;padding:6px 11px;border-radius:20px}.gp-request-status.urgent{background:#fee2e2;color:#a92323}.gp-request-status.resolved{background:#dcf3e3;color:#176235}.gp-request-status.review,.gp-manager-warning{background:#fff0d4;color:#80540c;padding:10px;border-radius:10px}.gp-manager-card textarea{min-height:90px;margin-top:6px}.gp-manager-card details{padding:10px 0;border-top:1px solid #dbe6dd}.gp-manager-card summary{cursor:pointer;font-weight:650}.gp-manager-card form{padding-top:16px;border-top:1px solid #dbe6dd}.gp-resolution{background:#eef8f2;border-radius:12px;padding:16px;white-space:pre-wrap}
+
+
+/* The staff workspace follows HRIS appearance; public guest forms retain their branding. */
+.dark .gp:not(.guest){color-scheme:dark;background:#0f172a;color:#e2e8f0;border-color:#334155}
+.dark .gp:not(.guest) header{background:linear-gradient(115deg,#104438,#195443);color:#fff}
+.dark .gp:not(.guest) fieldset,
+.dark .gp:not(.guest) .qr,
+.dark .gp:not(.guest) .metrics section,
+.dark .gp:not(.guest) .gp-manager-card{background:#1e293b;border-color:#475569}
+.dark .gp:not(.guest) input:not([type=checkbox]),
+.dark .gp:not(.guest) select,
+.dark .gp:not(.guest) textarea,
+.dark .gp:not(.guest) button{background:#1e293b;color:#f1f5f9;border-color:#64748b}
+.dark .gp:not(.guest) input::placeholder,
+.dark .gp:not(.guest) textarea::placeholder{color:#94a3b8}
+.dark .gp:not(.guest) button:hover:not(:disabled){background:#334155}
+.dark .gp:not(.guest) button[aria-pressed=true],
+.dark .gp:not(.guest) .primary{background:#155e4b;color:#fff;border-color:#6ee7b7}
+.dark .gp:not(.guest) :focus-visible{outline:3px solid #6ee7b7;outline-offset:3px}
+.dark .gp:not(.guest) [role=alert]{color:#fca5a5}
+.dark .gp:not(.guest) .gp-manager-card{border-left-color:#fbbf24}
+.dark .gp:not(.guest) .gp-manager-card.closed{border-left-color:#6ee7b7}
+.dark .gp:not(.guest) .gp-manager-card details,
+.dark .gp:not(.guest) .gp-manager-card form{border-color:#475569}
+.dark .gp:not(.guest) .gp-request-status.urgent{background:#450a0a;color:#fecaca}
+.dark .gp:not(.guest) .gp-request-status.resolved,
+.dark .gp:not(.guest) .gp-resolution{background:#064e3b;color:#d1fae5}
+.dark .gp:not(.guest) .gp-request-status.review,
+.dark .gp:not(.guest) .gp-manager-warning{background:#451a03;color:#fde68a}
+.dark .gp:not(.guest) .qr img{background:#fff;padding:6px;border-radius:6px}

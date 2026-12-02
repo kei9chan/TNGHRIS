@@ -1,3 +1,4 @@
+import {createPortal} from 'react-dom';
 import UnitPicker from '../operations/UnitPicker';
 import ReportPeriod from '../shared/ReportPeriod';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
@@ -20,7 +21,7 @@ function fromReport(r:InventoryDetail):InventoryDraft{return {id:r.id,unit:r.uni
 function Badge({children}:{children:React.ReactNode}){return <span className="inline-flex rounded-full bg-violet-100 px-3 py-1 text-xs font-semibold text-violet-900 dark:bg-violet-950 dark:text-violet-200">{children}</span>;}
 function download(name:string,content:string){const url=URL.createObjectURL(new Blob(['\uFEFF'+content],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 
-export default function InventoryRecon(){
+export default function InventoryRecon({headerContainer}:{headerContainer:HTMLElement|null}){
  const [params,setParams]=useSearchParams();
  const [unit,setUnit]=useState(params.get('reconUnit')||'');
  const [from,setFrom]=useState(manilaDate().slice(0,7)+'-01'),[to,setTo]=useState(manilaDate());
@@ -50,8 +51,9 @@ export default function InventoryRecon(){
  async function upload(file:File,kind:'report'|'support'){if(!detail)return;setBusy(true);setError('');try{await uploadInventoryEvidence(detail,file,kind);await open(detail.id);setMessage('Protected attachment uploaded.');}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
  async function exportReport(){if(!detail)return;setBusy(true);try{await inventoryAction('export',detail.id,detail.version,{});const header=['Report','Entity','Location','Item code','Item name','Book quantity','Counted quantity','Unit cost','Reported shortage','Correction','Confirmed loss','Overage'];download(detail.reference+'.csv',[header,...detail.items.map(x=>[detail.reference,detail.entity,detail.location,x.code,x.name,x.book,x.counted,x.cost,x.shortage,x.correction,x.confirmed,x.overage])].map(row=>row.map(csvCell).join(',')).join('\r\n'));}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
  return <div className="space-y-5" aria-label="Inventory reconciliation workspace">
+  {headerContainer&&createPortal(<><UnitPicker units={data?.units||[]} value={unit} onChange={switchUnit}/><button className={buttonClass} disabled={busy||loading} onClick={()=>void reload()}>Refresh</button></>,headerContainer)}
   <div className="flex flex-wrap items-center justify-between gap-3"><nav className="flex flex-wrap gap-2" aria-label="Inventory recon sections">{tabs.map(t=><button className={tab===t?primaryClass:buttonClass} key={t} onClick={()=>{close();setTab(t);}}>{t}</button>)}</nav><Badge>Restricted · Assigned access</Badge></div>
-  <UnitPicker units={data?.units||[]} value={unit} onChange={switchUnit}/><ReportPeriod from={from} to={to} onChange={(a,b)=>{setFrom(a);setTo(b);}}/><button className={buttonClass} disabled={busy||loading} onClick={()=>void reload()}>Refresh</button>
+  <ReportPeriod from={from} to={to} onChange={(a,b)=>{setFrom(a);setTo(b);}}/>
 
   {error&&<div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">{error}</div>}{message&&<p role="status" className="rounded-xl bg-emerald-50 p-3 text-emerald-900">{message}</p>}
   {loading&&!data?<p role="status">Loading restricted inventory reports…</p>:data?.units.length===0?<div className={panel}><h2 className="text-xl font-bold">Inventory access is restricted</h2><p className={hint}>Ask your authorized BOD administrator for upload access to your business unit.</p></div>:<>
