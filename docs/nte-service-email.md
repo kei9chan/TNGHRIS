@@ -40,7 +40,8 @@ are retried a maximum of three times before an HR alert.
 Deployment: apply the migration (worker disabled), deploy the API/UI, verify the
 server renderer and RPC permissions, configure the designated HR recipient
 in `private.nte_service_email_settings`, then enable its singleton. The existing
-database cron dispatches short-lived, one-use tokens every minute. The API accepts
+database cron dispatches short-lived, one-use tokens every minute. The existing `/api/cron/approval-reminders` endpoint handles token-authenticated
+service-email POSTs separately from its cron-authenticated reminder GET. The API accepts
 only a token; callers cannot supply HTML, recipients or arbitrary attachments.
 
 Validation: `node tests/nteServiceEmailTest.mjs` and

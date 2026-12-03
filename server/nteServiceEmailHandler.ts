@@ -1,6 +1,6 @@
-import {serviceClient,env} from '../server/approvalEmail.js';
-import {deliverServiceEmail} from '../server/nteServiceEmail.js';
-import {renderServedNtePdf} from '../server/nteServicePdf.js';
+import {serviceClient,env} from './approvalEmail.js';
+import {deliverServiceEmail} from './nteServiceEmail.js';
+import {renderServedNtePdf} from './nteServicePdf.js';
 export const config={maxDuration:120};
 export default async function handler(req:any,res:any){
   res.setHeader('Cache-Control','no-store');

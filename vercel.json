@@ -44,8 +44,8 @@
     }
   ],
   "functions": {
-    "api/nte-service-email.ts": {
-      "maxDuration": 120,
+    "api/cron/approval-reminders.ts": {
+      "maxDuration": 300,
       "includeFiles": "node_modules/@sparticuz/chromium/bin/**"
     }
   }

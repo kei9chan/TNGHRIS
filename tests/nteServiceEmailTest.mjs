@@ -40,6 +40,7 @@ insert into public.roles values('HR Manager',true);insert into public.user_roles
 insert into private.nte_followup_recipients values(true,'hr@example.test','bod@example.test');
 `);
 await db.exec(await readFile('supabase/migrations/20261203204657_nte_service_email_pdf.sql','utf8'));
+await db.exec(await readFile('supabase/migrations/20261203220431_nte_service_email_existing_worker.sql','utf8'));
 await db.exec(`update private.nte_service_email_settings set enabled=true;select set_config('test.user','${hr}',false);`);
 const query=async(sql,args=[])=> (await db.query(sql,args)).rows;
 const rpc=async(name,args)=>{try{return {data:(await query(`select public.${name}(${Object.keys(args).map((k,i)=>`${k}=>$${i+1}`).join(',')}) result`,Object.values(args).map(v=>v&&typeof v==='object'?JSON.stringify(v):v)))[0].result,error:null};}catch(error){return {data:null,error};}};
