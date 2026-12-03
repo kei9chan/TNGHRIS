@@ -1,3 +1,4 @@
+import LoanImportTemplate from './LoanImportTemplate';
 import React,{useEffect,useState} from 'react';
 import {supabase} from '../../services/supabaseClient';
 import {actDebt,openDebtDocument,openDebtLink,peso,reviewDebtDocument,type PayrollDebt} from './debts';
@@ -114,7 +115,7 @@ export default function CompanyLoanRegister({revision,onUpdated,onUnit}:{revisio
         {loan.can_review&&<div className="space-y-2"><label>Review comments<textarea className={inputClass} value={comment} onChange={e=>setComment(e.target.value)}/></label>
           <div className="flex gap-2">{['approve','return','reject'].map(a=><button key={a} className={a==='approve'?primaryClass:buttonClass} disabled={busy||comment.trim().length<3} onClick={()=>void action(()=>actDebt(loan.id,a,comment),'Review recorded.')}>{a==='approve'?'Approve this step':a==='return'?'Return for correction':'Reject'}</button>)}</div></div>}
       </article>}
-      <div className="border-t pt-4 dark:border-slate-700"><h3 className="font-bold">Add or import existing loans</h3><p className="text-sm">Choose a unit to use its loan entry and import tools below.</p><div className="mt-2 flex flex-wrap gap-2">{data.scopes.filter(s=>s.can_create).map(s=><button className={buttonClass} key={s.id} onClick={()=>onUnit(s.id)}>{s.name}</button>)}</div></div>
+      <div className="border-t pt-4 dark:border-slate-700"><h3 className="font-bold">Add or import existing loans</h3><LoanImportTemplate kind="loans"/><p className="text-sm">Choose a unit to use its loan entry and import tools below.</p><div className="mt-2 flex flex-wrap gap-2">{data.scopes.filter(s=>s.can_create).map(s=><button className={buttonClass} key={s.id} onClick={()=>onUnit(s.id)}>{s.name}</button>)}</div></div>
     </>:<>
       <h3 className="font-bold">Record actual manual deductions</h3><p className="text-sm">Jed approves first, Lenny Rose verifies the payment evidence, and Regine approves posting to the loan balance.</p>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -125,7 +126,7 @@ export default function CompanyLoanRegister({revision,onUpdated,onUnit}:{revisio
         <label>Evidence link<input className={inputClass} type="url" placeholder="https://" value={payment.proof_url} onChange={e=>setPayment({...payment,proof_url:e.target.value})}/></label>
         <label>Notes<input className={inputClass} value={payment.notes} onChange={e=>setPayment({...payment,notes:e.target.value})}/></label>
       </div><button className={primaryClass} disabled={busy||!payment.loan_reference||!payment.amount||!payment.proof_url} onClick={()=>void action(async()=>{await rpc('import_loan_manual_deductions',{p_rows:[payment]});setPayment(emptyPayment());},'Deduction submitted to Jed.')}>Submit deduction</button>
-      <details className="rounded-xl border p-3 dark:border-slate-700"><summary className="cursor-pointer font-semibold">Upload a deduction list</summary>
+      <details className="rounded-xl border p-3 dark:border-slate-700"><summary className="cursor-pointer font-semibold">Upload a deduction list</summary><LoanImportTemplate kind="deductions"/>
         <p className="my-2 text-sm">CSV columns — loan_reference, payment_date, amount, reference, proof_url, notes. Use YYYY-MM-DD for dates. Each row requires its evidence link.</p>
         <input aria-label="Manual deduction CSV" type="file" accept=".csv" onChange={e=>{if(e.target.files?.[0])void read(e.target.files[0]);}}/>
         <p>{imports.length} deductions ready</p><button className={primaryClass} disabled={busy||!imports.length} onClick={()=>void action(async()=>{await rpc('import_loan_manual_deductions',{p_rows:imports});setImports([]);},'Deduction list submitted to Jed.')}>Submit list</button>
