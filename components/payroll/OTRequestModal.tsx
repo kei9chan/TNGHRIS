@@ -1,3 +1,4 @@
+import {otInterval} from '../../utils/otReviewDisplay';
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { OTRequest, OTStatus, Role, AttendanceRecord, AttendanceException, Permission, ShiftAssignment, ShiftTemplate } from '../../types';
@@ -88,6 +89,9 @@ const OTRequestModal: React.FC<OTRequestModalProps> = ({ isOpen, onClose, onSave
     const [approvedHours, setApprovedHours] = useState('');
     const [managerNote, setManagerNote] = useState('');
     const [error, setError] = useState('');
+    const [confirmedOvernight, setConfirmedOvernight] = useState(false);
+    const interval = request.date && Number.isFinite(new Date(request.date).getTime()) ? otInterval({date:new Date(request.date).toISOString().slice(0,10),start_time:request.startTime||null,end_time:request.endTime||null,end_date:request.endDate}) : null;
+    useEffect(()=>setConfirmedOvernight(false),[request.startTime,request.endTime,request.date,request.endDate,isOpen]);
     const [rejecting, setRejecting] = useState(false);
     const [deciding, setDeciding] = useState(false);
     const decisionInFlight = useRef(false);
@@ -276,9 +280,13 @@ const OTRequestModal: React.FC<OTRequestModalProps> = ({ isOpen, onClose, onSave
             setError('Please fill out all required fields.');
             return;
         }
-        const duration = request.startTime && request.endTime ? calculatePlannedHours(request.startTime, request.endTime)-(request.unpaidBreakMinutes??0)/60 : (request.requestedMinutes??0)/60;
+        const duration = request.startTime && request.endTime ? (interval?.minutes??0)/60-(request.unpaidBreakMinutes??0)/60 : (request.requestedMinutes??0)/60;
         if (duration <= 0) {
             setError('End time must be after start time, or check AM/PM.');
+            return;
+        }
+        if (status !== OTStatus.Draft && interval?.overnight && !confirmedOvernight) {
+            setError('Confirm the overnight dates and AM/PM times shown below before submitting.');
             return;
         }
         onSave(request, status);
@@ -311,7 +319,7 @@ const OTRequestModal: React.FC<OTRequestModalProps> = ({ isOpen, onClose, onSave
         void recordDecision(OTStatus.Rejected, 0);
     };
 
-    const plannedHours = useMemo(() => request.startTime && request.endTime ? calculatePlannedHours(request.startTime, request.endTime)-(request.unpaidBreakMinutes??0)/60 : (request.requestedMinutes??0)/60, [request.startTime, request.endTime,request.requestedMinutes,request.unpaidBreakMinutes]);
+    const plannedHours = request.startTime && request.endTime ? (interval?.minutes??0)/60-(request.unpaidBreakMinutes??0)/60 : (request.requestedMinutes??0)/60;
     
     const isFinalized = request.status === OTStatus.Approved || request.status === OTStatus.Rejected;
     const isManagerReviewing = user?.role !== Role.Employee && requestToEdit?.employeeId !== user?.id && (
@@ -446,6 +454,7 @@ const OTRequestModal: React.FC<OTRequestModalProps> = ({ isOpen, onClose, onSave
                     <Input label="Or enter total extra-work minutes (leave both times blank)" type="number" min="1" max="1440" step="1" disabled={!!request.startTime||!!request.endTime} value={request.requestedMinutes??''} onChange={e=>setRequest(prev=>({...prev,requestedMinutes:Number(e.target.value)}))}/>
                     <p className="text-sm text-slate-500">For example, 75 means 1h 15m. Duration-only minutes exclude unpaid breaks. A next-day end date preserves overnight work.</p>
                 </div>}
+                {interval&&<div className={`rounded-xl border p-4 text-sm ${interval.overnight?'border-amber-300 bg-amber-50 text-amber-950':'border-slate-300 bg-slate-50 text-slate-900'}`}><strong className="block">{interval.overnight?'Overnight OT — check AM/PM':'Requested time range'}</strong><p className="mt-1">{interval.label}</p><p>{Math.max(0,plannedHours).toFixed(2)} hours requested after unpaid breaks.</p>{interval.overnight&&!isManagerReviewing&&!isFinalized&&request.status!==OTStatus.Submitted&&<label className="mt-3 flex gap-2"><input type="checkbox" checked={confirmedOvernight} onChange={e=>setConfirmedOvernight(e.target.checked)}/><span>I confirm this extra work ends on {interval.endDate}. I checked the start and end AM/PM times.</span></label>}</div>}
                 <div className="mb-4">
                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1" htmlFor="otType">
                         Overtime Type
@@ -589,3 +598,4 @@ const OTRequestModal: React.FC<OTRequestModalProps> = ({ isOpen, onClose, onSave
 };
 
 export default OTRequestModal;
+
