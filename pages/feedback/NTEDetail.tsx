@@ -31,6 +31,7 @@ import { formatExternalUrl } from '../../utils/urlUtils';
 import { supabase } from '../../services/supabaseClient';
 import { NTE_SIGNATURE_CSS } from '../../components/feedback/NTEPreview';
 import ResponsiveDocumentPreview from '../../components/ui/ResponsiveDocumentPreview';
+import { downloadNtePdf } from '../../services/nteDocumentPdf';
 
 const PaperclipIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" /></svg>;
 const PaperAirplaneIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" /></svg>;
@@ -60,6 +61,10 @@ const NTEDetail: React.FC = () => {
     const navigate = useNavigate();
 
     const [newMessage, setNewMessage] = useState('');
+    const nteDocumentRef = useRef<HTMLDivElement>(null);
+    const pdfLock = useRef(false);
+    const [isPdfBusy, setIsPdfBusy] = useState(false);
+    const [pdfError, setPdfError] = useState('');
     const messagesEndRef = useRef<HTMLDivElement>(null);
     
     // Response Form State
@@ -417,16 +422,19 @@ const NTEDetail: React.FC = () => {
         printWindow.document.close();
     };
 
-    const downloadNteDocument = () => {
-        const html = `<!doctype html><html><head><meta charset="utf-8"><title>${formatNTEDisplayId(nte.nteNumber) || 'NTE Document'}</title><style>${NTE_SIGNATURE_CSS}</style></head><body><div class="nte-document">${nte.body}</div></body></html>`;
-        const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
-        const anchor = document.createElement('a');
-        anchor.href = url;
-        anchor.download = `${formatNTEDisplayId(nte.nteNumber) || 'NTE'}-${nte.employeeName.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')}.html`;
-        document.body.appendChild(anchor);
-        anchor.click();
-        anchor.remove();
-        URL.revokeObjectURL(url);
+    const downloadNteDocument = async () => {
+        if (pdfLock.current || !nteDocumentRef.current) return;
+        pdfLock.current = true;
+        setIsPdfBusy(true);
+        setPdfError('');
+        try {
+            await downloadNtePdf(nteDocumentRef.current, formatNTEDisplayId(nte.nteNumber) || 'NTE', nte.employeeName || 'Employee');
+        } catch (error) {
+            setPdfError(error instanceof Error ? error.message : 'The PDF could not be downloaded. Please retry.');
+        } finally {
+            pdfLock.current = false;
+            setIsPdfBusy(false);
+        }
     };
 
 
@@ -494,14 +502,16 @@ const NTEDetail: React.FC = () => {
                             <h2 className="text-xl font-bold text-slate-950 dark:text-white">Notice to Explain Document</h2>
                         </div>
                         <div className="flex flex-wrap gap-2">
-                            <Button variant="secondary" size="sm" onClick={downloadNteDocument}>Download</Button>
+                            <Button variant="secondary" size="sm" disabled={isPdfBusy || !nte.body?.trim()} onClick={() => void downloadNteDocument()}>{isPdfBusy ? 'Preparing PDF…' : 'Download PDF'}</Button>
                             <Button variant="secondary" size="sm" onClick={printNteDocument}>Print</Button>
                         </div>
                     </div>
+                    {!nte.body?.trim() && <p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-300">The saved NTE document is unavailable. Please ask HR to check this notice.</p>}
+                    {pdfError && <p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-300">{pdfError}</p>}
                     <style>{NTE_SIGNATURE_CSS}</style>
                     <div className="max-h-[min(72vh,900px)] overflow-y-auto overflow-x-hidden rounded-lg border border-gray-300 bg-gray-100 p-1 dark:border-gray-700 dark:bg-gray-900 sm:p-2">
                         <ResponsiveDocumentPreview ariaLabel="Published Notice to Explain preview">
-                            <div className="nte-document" dangerouslySetInnerHTML={{ __html: nte.body }} />
+                            <div ref={nteDocumentRef} className="nte-document" dangerouslySetInnerHTML={{ __html: nte.body }} />
                         </ResponsiveDocumentPreview>
                     </div>
                 </Card>
@@ -648,3 +658,4 @@ const NTEDetail: React.FC = () => {
 };
 
 export default NTEDetail;
+
