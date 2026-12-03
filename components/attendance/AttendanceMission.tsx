@@ -18,7 +18,7 @@ export function attendanceHelpLabel(day:AttendanceDay|null,returned=false){
   const ends=day.schedule.entries.filter(s=>s.kind==='work'&&!s.flexible).map(s=>Date.parse(`${day.workDate}T${s.end.slice(0,8)}+08:00`)+(s.endDayOffset??0)*86400000);
   if(day.workDate<today&&ends.length&&Math.max(...ends)<Date.parse(day.serverTime))return 'Review a missed punch';
  }
- return 'Need to fix an attendance issue?';
+ return 'Schedule and attendance help';
 }
 const card='rounded-2xl bg-white p-5 shadow-sm dark:bg-slate-800 sm:p-7';
 const heading='text-xs font-bold tracking-widest text-violet-700 dark:text-violet-300';
@@ -29,7 +29,7 @@ export function AttendanceMissionView({day,elapsed,busy,error,onAction,onRefresh
  const events=day?.events??[],started=events.find(e=>e.type==='CLOCK_IN'),breaks=events.filter(e=>e.type==='START_BREAK'),finish=events.find(e=>e.type==='CLOCK_OUT');
  const total=history?weeklyTotals(history,day,elapsed):null;
  const progress=total?.scheduled?Math.min(100,total.seconds/total.scheduled*100):0;
- const help=attendanceHelpLabel(day,history?.needsClarification),attention=help!=='Need to fix an attendance issue?';
+ const help=attendanceHelpLabel(day,history?.needsClarification),attention=help!=='Schedule and attendance help';
  return <section aria-label="Time and Attendance" className="mb-4 min-w-0 text-slate-900 dark:text-white">
  <div className="grid min-w-0 grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
   <div data-attendance-action className="min-w-0 rounded-3xl border border-violet-500 bg-gradient-to-br from-violet-50 to-white p-4 shadow-lg dark:from-indigo-950 dark:to-slate-900 sm:p-7">
@@ -64,3 +64,4 @@ export function AttendanceMissionView({day,elapsed,busy,error,onAction,onRefresh
  <Link to="/payroll/my-schedule" className="mt-2 flex min-h-11 items-center justify-end text-sm underline underline-offset-4">View schedule</Link>
  </section>;
 }
+

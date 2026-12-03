@@ -1,3 +1,4 @@
+import {ScheduleHelpCard} from '../modules/schedule-help';
 import LoanAcknowledgments from '../modules/payroll/LoanAcknowledgments';
 import OperationsTasksCard from '../components/dashboard/OperationsTasksCard';
 import {CaseFollowups} from '../modules/caseQuestions';
@@ -49,6 +50,7 @@ const Dashboard: React.FC = () => {
         <PhoneNotificationSetup />
         <AttendancePulse />
         <BodScheduleWorkflow />
+        <ScheduleHelpCard />
         <CaseFollowups />
         <AttendanceFollowups />
         <AlertBanner />
@@ -62,3 +64,4 @@ const Dashboard: React.FC = () => {
 };
 
 export default Dashboard;
+

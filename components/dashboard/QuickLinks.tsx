@@ -76,7 +76,7 @@ const QuickLinks: React.FC<QuickLinksProps> = ({ hideCOE = false }) => {
 
     const visibleLinks = useMemo(() => {
         const allQuickLinks: (QuickLinkCardProps & { id: QuickLinkId; allowed: boolean })[] = [
-            { id: 'attendance-issue', name: 'Attendance help', path: '/payroll/clock-in-out?help=1', icon: <CalendarDaysIcon />, allowed: Boolean(user) },
+            { id: 'attendance-issue', name: 'Schedule and attendance help', path: '/payroll/clock-in-out?help=1', icon: <CalendarDaysIcon />, allowed: Boolean(user) },
             { id: 'family-visits', name: 'My Benefits', path: '/employees/benefits?tab=my_benefits', icon: <TicketIcon />, allowed: Boolean(user) },
             // Keep access available even after the last assigned request is processed.
             // The center itself only loads the signed-in user's authorized queues.
@@ -119,3 +119,4 @@ const QuickLinks: React.FC<QuickLinksProps> = ({ hideCOE = false }) => {
 };
 
 export default QuickLinks;
+
