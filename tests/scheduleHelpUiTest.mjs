@@ -18,6 +18,7 @@ html=render({...request,kind:'use_credit',status:'scheduled',off_date:'2026-12-1
 html=render({...request,kind:'use_credit',status:'scheduled',off_date:'2026-12-01'});assert.match(html,/Confirm off was taken/);
 assert.equal(needsAction({...request,isHr:false,isManager:true,status:'authorized',work_date:'2026-12-10'},'2026-12-03'),false);
 assert.equal(needsAction(request,'2026-12-03'),true);
+html=render({...request,kind:'work_off',requestedShift:{name:'Event shift',start:'16:00:00',end:'23:00:00',flexible:false}});assert.match(html,/Requested working shift/);assert.match(html,/Event shift · 16:00–23:00/);
 const data={actor:'employee',today:'2026-12-03',managerName:'Supervisor',templates:[],credits:[{id:'own',employee_id:'employee',state:'Available',work_date:'2026-11-20'},{id:'reserved',employee_id:'employee',state:'Pending approval',work_date:'2026-11-21'},{id:'other',employee_id:'another',state:'Available',work_date:'2026-11-22'}]};
 html=renderToStaticMarkup(React.createElement(RequestForm,{data,initial:null,initialKind:'use_credit',initialCredit:'own',onClose:()=>{},onSaved:async()=>{}}));assert.match(html,/value="own"/);assert.doesNotMatch(html,/value="reserved"|value="other"/);
 assert.match(fs.readFileSync('components/attendance/AttendanceClock.tsx','utf8'),/title="Schedule and attendance help"/);
