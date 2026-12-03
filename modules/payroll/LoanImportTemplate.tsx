@@ -43,8 +43,8 @@ const loanColumns: [string,string][] = [
     "Remaining cutoffs or months for a remaining-term plan. Enter 1 for a fixed-amount plan."
   ],
   [
-    "release_date",
-    "First scheduled deduction date. Use a payroll release date on the 5th or 20th."
+    "deduction_start_date",
+    "First authorized deduction date (YYYY-MM-DD), on the 5th or 20th. Choose any future month/year for deferred loans, e.g. 2027-06-05. This is separate from the original loan date. Older CSVs with release_date are still accepted; if both columns are filled, they must match."
   ],
   [
     "original_date",
@@ -82,7 +82,7 @@ const deductionColumns: [string,string][] = [
   ],
   [
     "payment_date",
-    "Date the deduction actually occurred, on or after the loan balance-as-of date."
+    "Date the deduction actually occurred, on or after both the deduction start date and the loan balance-as-of date. Future payments cannot be recorded as actual deductions."
   ],
   [
     "amount",
@@ -122,3 +122,4 @@ export default function LoanImportTemplate({kind}:{kind:'loans'|'deductions'}) {
     </details>
   </div>;
 }
+
