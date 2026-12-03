@@ -82,7 +82,7 @@ const MobileNavTree: React.FC<{ links: NavLink[]; depth?: number; onNavigate: ()
     </div>
 );
 
-const NavItem: React.FC<{ link: NavLink; hasEvaluationAccess: boolean; sidebar?: boolean }> = ({ link, hasEvaluationAccess, sidebar=false }) => {
+const NavItem: React.FC<{ link: NavLink; hasEvaluationAccess: boolean }> = ({ link, hasEvaluationAccess }) => {
     const { user } = useAuth();
     const { can } = usePermissions();
     const location = useLocation();
@@ -101,7 +101,7 @@ const NavItem: React.FC<{ link: NavLink; hasEvaluationAccess: boolean; sidebar?:
     }
     
     const isParentActive = hasVisibleChildren && location.pathname.startsWith(`/${link.path.split('/')[1]}`);
-    const navLinkClasses = sidebar ? "block rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800" : "text-gray-300 hover:bg-slate-700 hover:text-white px-3 py-2 rounded-md text-sm font-medium whitespace-nowrap";
+    const navLinkClasses = "text-gray-300 hover:bg-slate-700 hover:text-white px-3 py-2 rounded-md text-sm font-medium whitespace-nowrap";
     const activeNavLinkClasses = "bg-slate-700 text-white";
 
     return (
@@ -113,15 +113,6 @@ const NavItem: React.FC<{ link: NavLink; hasEvaluationAccess: boolean; sidebar?:
             {link.name}
         </RouterNavLink>
     );
-};
-
-export const OperationsAppNavigation: React.FC = () => {
-    const { can } = usePermissions();
-    const canViewEvaluation = can('Evaluation', Permission.View);
-    const { hasAssignment } = useEvaluationAssignmentAccess(!canViewEvaluation);
-    return <nav aria-label="HRIS modules" className="mb-5 grid gap-1 border-b border-slate-700 pb-4">
-        {NAV_LINKS.filter(link => link.path !== '/operations').map(link => <NavItem sidebar key={link.name} link={link} hasEvaluationAccess={canViewEvaluation || hasAssignment} />)}
-    </nav>;
 };
 
 const Header: React.FC = () => {
@@ -210,7 +201,7 @@ const Header: React.FC = () => {
                             aria-label="Open navigation menu"
                             aria-expanded={isMobileMenuOpen}
                             aria-controls="mobile-navigation"
-                            className={`mr-2 inline-flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl text-white hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-white ${location.pathname.startsWith('/operations')?'':'lg:hidden'}`}
+                            className="mr-2 inline-flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl text-white hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-white lg:hidden"
                         >
                             <MenuIcon />
                         </button>
@@ -226,7 +217,7 @@ const Header: React.FC = () => {
                             </Link>
                             <RouterNavLink to="/operations" title="Operations" aria-label="Operations" className={({isActive})=>`inline-flex h-11 w-11 items-center justify-center rounded-xl ${isActive?'bg-indigo-600 text-white':'text-slate-300 hover:bg-slate-800 hover:text-white'}`}><OpsIcon name="Tasks" className="h-6 w-6"/></RouterNavLink>
                         </nav>}
-                        <div className={location.pathname.startsWith('/operations') ? 'hidden' : 'hidden min-w-0 flex-1 lg:block'}>
+                        <div className="hidden min-w-0 flex-1 lg:block">
                             <div className="flex items-baseline space-x-4 overflow-x-auto scrollbar-hide">
                                 {NAV_LINKS.map((link) => (
                                     <NavItem key={link.name} link={link} hasEvaluationAccess={hasEvaluationAccess} />
@@ -298,7 +289,7 @@ const Header: React.FC = () => {
                 </div>
             </div>
             {isMobileMenuOpen && (
-                <div className={`fixed inset-x-0 bottom-0 top-16 z-50 ${location.pathname.startsWith('/operations')?'':'lg:hidden'}`} role="dialog" aria-modal="true" aria-label="Navigation menu">
+                <div className="fixed inset-x-0 bottom-0 top-16 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
                     <button type="button" className="absolute inset-0 bg-slate-950/55" onClick={() => setMobileMenuOpen(false)} aria-label="Close navigation menu" />
                     <aside id="mobile-navigation" className="relative flex h-full w-[min(21rem,calc(100vw-3rem))] flex-col bg-white shadow-2xl dark:bg-slate-900">
                         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-700">

@@ -1,4 +1,3 @@
-import {OperationsAppNavigation} from '../components/layout/Header';
 import InventoryRecon from '../modules/inventory/InventoryRecon';
 import {useInventoryAccess} from '../modules/inventory/useInventoryAccess';
 import Stock86 from './Stock86';
@@ -117,7 +116,6 @@ export default function OperationsStation() {
     <div className="flex min-h-[calc(100dvh-12rem)]">
       <aside className={`hidden shrink-0 border-r border-slate-200 bg-white px-3 py-4 transition-all lg:block dark:border-slate-700 dark:bg-slate-900 ${collapsed?'w-20':'w-56'}`}>
         <button type="button" aria-label={collapsed?'Expand workspace sidebar':'Collapse workspace sidebar'} className={`${buttonClass} mb-3`} onClick={()=>setCollapsed(!collapsed)}><OpsIcon name="menu"/></button>
-        {!collapsed&&<OperationsAppNavigation />}
         {!collapsed&&<p className="mb-2 px-4 text-xs font-semibold uppercase tracking-widest text-slate-400">Operations</p>}
         <nav aria-label="Operations desktop navigation" className="space-y-2">{mainTabs.map(x=><button key={x} title={collapsed?x:undefined} aria-current={tab===x?'page':undefined} className={`flex min-h-11 w-full items-center gap-3 rounded-2xl px-4 text-sm font-semibold ${tab===x?'bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-200':'hover:bg-slate-50 dark:hover:bg-slate-800'}`} onClick={()=>navigate(x)}><OpsIcon name={x}/>{!collapsed&&x}</button>)}
           {workspaceTools.length>0&&<div className="!mt-4 space-y-1 border-t border-slate-100 pt-5 dark:border-slate-700">{!collapsed&&<p className="mb-3 px-4 text-xs font-bold uppercase tracking-[.2em] text-slate-400">Workspace tools</p>}{workspaceTools.map(x=><button key={x} title={collapsed?x:undefined} className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-4 text-left text-sm ${tab===x?'bg-violet-50 font-semibold text-violet-800 dark:bg-violet-900/40 dark:text-violet-200':'hover:bg-slate-50 dark:hover:bg-slate-800'}`} onClick={()=>navigateManager(x)}><OpsIcon name={x.includes('Library')?'library':'Tasks'}/>{!collapsed&&x}</button>)}</div>}
@@ -128,6 +126,11 @@ export default function OperationsStation() {
           <div><p className="text-xs font-semibold uppercase tracking-[.2em] text-violet-600 dark:text-violet-300">The Nextperience Group</p><h1 className="mt-1 text-xl font-bold tracking-tight text-violet-800 sm:text-2xl dark:text-violet-200">Operations Station</h1></div>
           <div className="flex w-full min-w-0 items-end gap-3 xl:flex-1 xl:border-l xl:pl-5 dark:border-slate-700" ref={setInventoryHeader}>{!inventoryView&&<>{tab!=='Checklist Results'&&<UnitPicker units={data?.units||[]} value={unit} onChange={switchUnit}/>}<button className={buttonClass} disabled={loading||busy} onClick={()=>void load()}>Refresh</button></>}</div>
         </header>
+        {(pulseAccess||inventoryAccess||inventoryView)&&<nav aria-label="Operations workspaces" className="flex flex-wrap gap-2 border-b border-slate-200 bg-violet-50/60 px-4 py-4 sm:gap-3 sm:px-6 dark:border-slate-700 dark:bg-slate-800/40">
+          <button type="button" aria-current={tab!=='Guest Pulse'&&!inventoryView?'page':undefined} className={`${tab!=='Guest Pulse'&&!inventoryView?primaryClass:buttonClass} flex-1 sm:flex-none sm:px-6`} onClick={()=>navigate('Today')}>Operations Station</button>
+          {pulseAccess&&<button type="button" aria-current={tab==='Guest Pulse'?'page':undefined} className={`${tab==='Guest Pulse'?primaryClass:buttonClass} flex-1 sm:flex-none sm:px-6`} onClick={()=>navigate('Guest Pulse')}>Guest Pulse</button>}
+          {(inventoryAccess||inventoryView)&&<button type="button" aria-current={inventoryView?'page':undefined} className={`${inventoryView?primaryClass:buttonClass} flex-1 sm:flex-none sm:px-6`} onClick={()=>navigate('Inventory Recon')}>Inventory Recon</button>}
+        </nav>}
 
         <div className="px-4 pt-4 lg:hidden"><label className="mb-1 block text-xs font-semibold uppercase tracking-widest text-slate-500" htmlFor="operations-view">Workspace view</label><select id="operations-view" className={inputClass} value={knownTab?tab:''} onChange={e=>navigateManager(e.target.value)}>{!knownTab&&<option value="">Choose a view</option>}{allowedTabs.map(view=><option key={view} value={view}>{view}</option>)}</select></div>
         <div className="space-y-5 px-4 py-5 sm:px-6">
