@@ -5,6 +5,7 @@ import SignaturePad,{SignaturePadRef} from '../../components/ui/SignaturePad';
 import {NTE} from '../../types';
 import {deadlineLabel,phTime,workflowRpc,uploadResponse,validateAttachment,validateLink,openResponseAttachment} from './workflow';
 import NoticeDecision from './NoticeDecision';
+import NTEServiceEmail from './NTEServiceEmail';
 const inputClass='w-full rounded-lg border border-slate-300 bg-white p-3 text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-white';
 const NTEWorkflowPanel:React.FC<{nte:NTE;people:{id:string;name:string;title:string}[];onChanged:()=>void}>=({nte,onChanged,people})=>{
  const[w,setW]=useState<any>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0);
@@ -56,7 +57,16 @@ const NTEWorkflowPanel:React.FC<{nte:NTE;people:{id:string;name:string;title:str
      {nte.employeeResponseEvidenceUrl&&<a className="block break-all text-violet-600 underline" href={nte.employeeResponseEvidenceUrl} target="_blank" rel="noreferrer">Open linked attachment</a>}
      {w.receipt?.response_attachment&&<Button variant="secondary" onClick={()=>openResponseAttachment(w.receipt.response_attachment).catch(e=>setError(e.message))}>Download attachment</Button>}
     </section>}
-    <details><summary className="cursor-pointer font-semibold">Receipt, reminders and submission timeline</summary><ol className="mt-3 space-y-2">{w.events.map((e:any)=><li key={e.id}>{phTime(e.occurred_at)} — {e.event==='Employee dashboard notification delivered'?'Notification posted in HRIS (not proof of receipt)':e.event}</li>)}</ol></details>
+    {w.receipt&&<NTEServiceEmail nteId={nte.id} refresh={refresh} onChanged={()=>{setRefresh(v=>v+1);onChanged();}}/>}
+    <details><summary className="cursor-pointer font-semibold">Receipt, reminders and submission timeline</summary><ol className="mt-3 space-y-2">{w.events.map((e:any)=><li key={e.id}>{phTime(e.occurred_at)} — {e.event==='Employee dashboard notification delivered'?'Notification posted in HRIS (not proof of receipt)':e.event}
+     {e.details?.serviceEmail&&<div className="mt-1 break-words text-sm text-slate-600 dark:text-slate-300">
+      {e.details.status&&<p>Status: {e.details.status}</p>}
+      {e.details.to&&<p>To: {e.details.to.join(', ')}</p>}
+      {e.details.cc&&<p>CC: {e.details.cc.join(', ')}</p>}
+      {e.details.sentAt&&<p>Sent: {phTime(e.details.sentAt)}</p>}
+      {e.details.error&&<p>{e.details.error}</p>}
+     </div>}
+    </li>)}</ol></details>
    </div>}
   </Card>
   {w?.published&&<NoticeDecision key={nte.id} nteId={nte.id} people={people} evidence={[nte.evidenceUrl||'',nte.employeeResponseEvidenceUrl||'']} refresh={refresh}/>}
