@@ -1,1 +1,2 @@
-﻿employee_id,type,name,original_amount,current_balance,amount_paid,installments_paid,repayment_option,deduction_amount,remaining_term,release_date,original_date,authority_reference,signed_date,notes,balance_as_of,last_deduction_date,last_deduction_amount
+﻿employee_id,type,name,original_amount,current_balance,amount_paid,installments_paid,repayment_option,deduction_amount,remaining_term,deduction_start_date,original_date,authority_reference,signed_date,notes,balance_as_of,last_deduction_date,last_deduction_amount
+

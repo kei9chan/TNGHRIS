@@ -71,6 +71,9 @@ export default function CompanyLoanRegister({revision,onUpdated,onUnit}:{revisio
     .filter(l=>ack==='All'||l.acknowledgment?.state===ack)
     .filter(l=>status==='All'||status==='Outstanding'&&outstanding.includes(l)||status==='Awaiting approval'&&l.status.startsWith('Pending'));
   const loan=data.loans.find(l=>l.id===selected);
+  const paymentLoan=data.loans.find(l=>l.record_number===payment.loan_reference);
+  const earliestPayment=paymentLoan?[paymentLoan.first_deduction_date,paymentLoan.balance_as_of].filter(Boolean).sort().at(-1):undefined;
+  const beforeStart=!!earliestPayment&&payment.payment_date<earliestPayment;
   return <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
     <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-2xl font-bold">Company loans</h2><button className={buttonClass} disabled={busy} onClick={onUpdated}>Refresh</button>
       <label className="text-sm">Business unit<select className={inputClass} value={unit} onChange={e=>setUnit(e.target.value)}>
@@ -90,17 +93,18 @@ export default function CompanyLoanRegister({revision,onUpdated,onUnit}:{revisio
         <label>Signature status<select className={inputClass} value={ack} onChange={e=>setAck(e.target.value)}>{['All','Pending','Acknowledged','Disputed'].map(x=><option key={x}>{x}</option>)}</select></label>
         <label>Loan status<select className={inputClass} value={status} onChange={e=>setStatus(e.target.value)}>{['Outstanding','Awaiting approval','All'].map(x=><option key={x}>{x}</option>)}</select></label>
       </div>
-      <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead><tr>{['Employee / unit','Loan reason','Outstanding','Last deduction','Acknowledgment','Approval',''].map(h=><th className="p-3" key={h}>{h}</th>)}</tr></thead>
+      <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead><tr>{['Employee / unit','Loan reason','Outstanding','Deduction starts','Last deduction','Acknowledgment','Approval',''].map(h=><th scope="col" className="p-3" key={h}>{h}</th>)}</tr></thead>
         <tbody>{rows.map(l=><tr className="border-t dark:border-slate-700" key={l.id}>
           <td className="p-3"><strong>{l.employeeName}</strong><p>{l.businessUnit}</p><p>{l.record_number}</p></td>
           <td className="p-3">{l.notes||l.debt_source}</td><td className="p-3">{peso(l.current_balance)}</td>
+          <td className="p-3">{l.first_deduction_date}{l.first_deduction_date>manilaDate()&&<p className="text-xs text-violet-700 dark:text-violet-300">Starts later</p>}</td>
           <td className="p-3">{l.last_deduction?<>{l.last_deduction.date}<br/>{peso(l.last_deduction.amount)}</>:'No posted deduction in HRIS'}</td>
           <td className="p-3">{l.acknowledgment?.state||'Pending'}</td><td className="p-3">{l.status}</td>
           <td className="p-3"><button className={buttonClass} onClick={()=>{setSelected(l.id);setComment('');}}>Review</button></td>
         </tr>)}</tbody></table>{!rows.length&&<p className="p-4">No matching loans.</p>}</div>
       {loan&&<article className="space-y-3 rounded-xl border p-4 dark:border-slate-700">
         <div className="flex justify-between"><h3 className="text-xl font-bold">{loan.employeeName} · {loan.record_number}</h3><button className={buttonClass} onClick={()=>setSelected('')}>Close</button></div>
-        <p>Existing loan transfer · Balance as of {loan.balance_as_of}</p>
+        <p>Existing loan transfer · Balance as of {loan.balance_as_of}</p><p>Deduction start date · {loan.first_deduction_date}</p>
         <p>{loan.notes||loan.debt_source}</p><p>Original {peso(loan.original_amount)} · Opening {peso(loan.opening_balance)} · Outstanding {peso(loan.current_balance)}</p>
         <p>Jed · {dateTime(loan.hr_reviewed_at)}<br/>Lenny Rose · {dateTime(loan.finance_reviewed_at)}<br/>Regine · {dateTime(loan.approved_at)}</p>
         <p>Employee acknowledgment · {loan.acknowledgment?.state||'Pending'} {loan.acknowledgment?.responded_at&&' · '+dateTime(loan.acknowledgment.responded_at)}</p>
@@ -120,12 +124,12 @@ export default function CompanyLoanRegister({revision,onUpdated,onUnit}:{revisio
       <h3 className="font-bold">Record actual manual deductions</h3><p className="text-sm">Jed approves first, Lenny Rose verifies the payment evidence, and Regine approves posting to the loan balance.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <label>Loan<select className={inputClass} value={payment.loan_reference} onChange={e=>setPayment({...payment,loan_reference:e.target.value})}><option value="">Select approved loan</option>{data.loans.filter(l=>['Active','Paused'].includes(l.status)).map(l=><option key={l.id} value={l.record_number}>{l.employeeName} · {l.record_number} · {peso(l.current_balance)}</option>)}</select></label>
-        <label>Actual deduction date<input type="date" className={inputClass} value={payment.payment_date} onChange={e=>setPayment({...payment,payment_date:e.target.value})}/></label>
+        <label>Actual deduction date<input type="date" min={earliestPayment} max={manilaDate()} className={inputClass} value={payment.payment_date} onChange={e=>setPayment({...payment,payment_date:e.target.value})}/></label>
         <label>Actual amount<input className={inputClass} type="number" min="0.01" step="0.01" value={payment.amount} onChange={e=>setPayment({...payment,amount:e.target.value})}/></label>
         <label>Payroll / payment reference<input className={inputClass} value={payment.reference} onChange={e=>setPayment({...payment,reference:e.target.value})}/></label>
         <label>Evidence link<input className={inputClass} type="url" placeholder="https://" value={payment.proof_url} onChange={e=>setPayment({...payment,proof_url:e.target.value})}/></label>
         <label>Notes<input className={inputClass} value={payment.notes} onChange={e=>setPayment({...payment,notes:e.target.value})}/></label>
-      </div><button className={primaryClass} disabled={busy||!payment.loan_reference||!payment.amount||!payment.proof_url} onClick={()=>void action(async()=>{await rpc('import_loan_manual_deductions',{p_rows:[payment]});setPayment(emptyPayment());},'Deduction submitted to Jed.')}>Submit deduction</button>
+      </div>{paymentLoan&&<p className="text-sm">Deduction starts {paymentLoan.first_deduction_date}. Record actual deductions on or after {earliestPayment}.</p>}{beforeStart&&<p role="alert" className="text-red-600 dark:text-red-300">The actual deduction date is before the allowed start date.</p>}<button className={primaryClass} disabled={busy||beforeStart||!payment.loan_reference||!payment.amount||!payment.proof_url} onClick={()=>void action(async()=>{await rpc('import_loan_manual_deductions',{p_rows:[payment]});setPayment(emptyPayment());},'Deduction submitted to Jed.')}>Submit deduction</button>
       <details className="rounded-xl border p-3 dark:border-slate-700"><summary className="cursor-pointer font-semibold">Upload a deduction list</summary><LoanImportTemplate kind="deductions"/>
         <p className="my-2 text-sm">CSV columns — loan_reference, payment_date, amount, reference, proof_url, notes. Use YYYY-MM-DD for dates. Each row requires its evidence link.</p>
         <input aria-label="Manual deduction CSV" type="file" accept=".csv" onChange={e=>{if(e.target.files?.[0])void read(e.target.files[0]);}}/>
@@ -143,3 +147,4 @@ export default function CompanyLoanRegister({revision,onUpdated,onUnit}:{revisio
     </>}
   </section>;
 }
+
