@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {PGlite} from '@electric-sql/pglite';
+const db=new PGlite();
+const actor='00000000-0000-4000-8000-000000000001',scope='00000000-0000-4000-8000-000000000002',emp='00000000-0000-4000-8000-000000000003',type='00000000-0000-4000-8000-000000000004',review='00000000-0000-4000-8000-000000000005';
+const row={employeeId:'TEST-001',workDate:'2026-10-21',leaveType:'Leave Without Pay',leaveDays:1,leaveReason:'Fixture request',sourceRow:2};
+try {
+ await db.exec(`create schema private;create schema auth;
+ create function auth.uid() returns uuid language sql as $$select case when current_setting('test.signed_out',true)='yes' then null else '${actor}'::uuid end$$;
+ create function public.current_hris_user_id() returns uuid language sql as $$select auth.uid()$$;
+ create function private.actual_attendance_access(uuid) returns boolean language sql as $$select current_setting('test.denied',true) is distinct from 'yes'$$;
+ create function private.resolve_direct_manager_id(uuid) returns uuid language sql as $$select case when current_setting('test.no_manager',true)='yes' then null else '${actor}'::uuid end$$;
+ create table public.hris_users(id uuid primary key,employee_id text,full_name text,business_unit_id uuid,department_id uuid,date_hired date,end_date date,is_duplicate boolean);
+ create table public.payroll_access_scopes(id uuid,business_unit_id uuid);
+ create table public.leave_types(id uuid primary key,name text,paid boolean);
+ create table public.leave_requests(id uuid primary key default gen_random_uuid(),employee_id uuid,employee_name text,leave_type_id uuid,selected_leave_type_id uuid,selected_leave_type text,start_date date,end_date date,start_time text,end_time text,duration_days numeric,reason text,status text,business_unit_id uuid,department_id uuid,history_log jsonb);
+ create table private.payroll_attendance_import_reviews(id uuid,scope_id uuid,submitted_by uuid,rows jsonb,status text);
+ create table private.payroll_attendance_pay_requests(review_id uuid,employee_id uuid,work_date date,kind text,request_id uuid,requested_quantity numeric);
+ insert into public.payroll_access_scopes values('${scope}','${scope}');
+ insert into public.hris_users values('${emp}','TEST-001','Fixture employee','${scope}',null,'2020-01-01',null,false);
+ insert into public.leave_types values('${type}','Without Pay',false),('00000000-0000-4000-8000-000000000006','Sick Leave',true),('00000000-0000-4000-8000-000000000007','Vacation Leave',true);`);
+ await db.exec(fs.readFileSync('tests/fixtures/attendancePayRequestsBefore.sql','utf8'));
+ const preview=async rows=>(await db.query('select private.attendance_pay_requests($1,$2,null) result',[scope,rows])).rows[0].result;
+ assert.match((await preview([row]))[0].error,/configured type/,'reproduces the screenshot error despite valid day and reason');
+ await db.exec(fs.readFileSync('supabase/migrations/20261203091556_attendance_leave_type_matching.sql','utf8'));
+ for(const input of ['Without Pay','Leave Without Pay','LWOP','Unpaid Leave','  leave   without pay  ','Without\u00a0Pay']){
+   const item=(await preview([{...row,leaveType:input}]))[0];assert.equal(item.error,null);assert.equal(item.resolvedLeaveType,'Without Pay');
+ }
+ for(const [input,expected] of [['SL','Sick Leave'],['VL','Vacation Leave']])assert.equal((await preview([{...row,leaveType:input}]))[0].resolvedLeaveType,expected);
+ assert.match((await preview([row,{...row,leaveType:'Special leave'}]))[1].error,/not configured.*Choose:/,'no stale type from previous row');
+ assert.match((await preview([{...row,leaveDays:0}]))[0].error,/greater than 0/);
+ assert.match((await preview([{...row,leaveDays:1.5}]))[0].error,/no more than 1/);
+ assert.match((await preview([{...row,leaveReason:' ',notes:'Not the leave reason'}]))[0].error,/Leave reason column/);
+ assert.match((await preview([{...row,leaveDays:.5}]))[0].error,/Partial leave/);
+ assert.equal((await preview([{...row,leaveDays:.5,leaveStart:'09:00',leaveEnd:'13:00'}]))[0].error,null);
+ assert.equal((await db.query('select count(*)::int n from public.leave_requests')).rows[0].n,0,'preview creates no leave');
+ await db.exec("set test.no_manager='yes'");assert.match((await preview([row]))[0].error,/No active direct manager/);await db.exec("set test.no_manager='no'");
+ await db.exec("set test.denied='yes'");await assert.rejects(preview([row]),/Scoped attendance access/);await db.exec("set test.denied='no';set test.signed_out='yes'");await assert.rejects(preview([row]),/Scoped attendance access/);await db.exec("set test.signed_out='no'");
+ await db.query('insert into private.payroll_attendance_import_reviews values($1,$2,$3,$4,$5)',[review,scope,actor,[row],'pending_hr_manager']);
+ await assert.rejects(db.query('select private.attendance_pay_requests($1,$2,$3)',[scope,[{...row,leaveDays:.5}],review]),/batch does not match/);
+ let submitted=(await db.query('select private.attendance_pay_requests($1,$2,$3) result',[scope,[row],review])).rows[0].result[0];
+ assert.equal(submitted.status,'Pending');assert.equal(submitted.resolvedLeaveType,'Without Pay');
+ let saved=(await db.query('select * from public.leave_requests')).rows[0];assert.equal(saved.selected_leave_type,'Without Pay');assert.equal(saved.leave_type_id,type);assert.equal(saved.status,'Pending');
+ await db.exec("update public.leave_requests set status='Approved'");
+ const linked=(await preview([row]))[0];assert.equal(linked.requestId,saved.id);assert.equal(linked.status,'Approved');
+ assert.match((await preview([{...row,leaveType:'SL'}]))[0].error,/Existing leave differs/);
+ assert.equal((await db.query('select count(*)::int n from public.leave_requests')).rows[0].n,1,'no duplicate created or approval overwritten');
+ await db.exec(`insert into public.leave_types values(gen_random_uuid(),' Without Pay ',false)`);assert.match((await preview([row]))[0].error,/More than one configured/);
+ console.log('PASS: reproduced template mismatch; configured types, aliases, whitespace, precise errors, partial leave, auth, unchanged approvals and duplicate protection.');
+}finally{await db.close();}

@@ -148,7 +148,7 @@
       "label": "Leave type (optional)",
       "key": "leaveType",
       "format": "@",
-      "guide": "Exact configured HRIS leave type. Prefilled workbook lists current leave types. Existing matching requests are linked.",
+      "guide": "Choose a configured HRIS leave type from the workbook list. Without Pay is unpaid leave; older files using Leave Without Pay or LWOP are accepted. VL and SL map to configured Vacation Leave and Sick Leave. Existing matching requests are linked.",
       "reference": false
     },
     {
@@ -519,7 +519,7 @@
       "",
       "",
       "",
-      "Leave Without Pay",
+      "Without Pay",
       "1",
       "",
       "",

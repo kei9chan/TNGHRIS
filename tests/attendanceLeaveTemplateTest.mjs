@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {build,transform} from 'esbuild';
+import React from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {MemoryRouter} from 'react-router-dom';
+const dir=await fs.mkdtemp(path.join(process.cwd(),'node_modules/.leave-template-test-'));
+try {
+ const entry=path.join(dir,'reader.mjs');
+ await build({stdin:{contents:"export * from './modules/payroll/actualAttendanceImport';export * from './modules/payroll/readImportWorkbook';",resolveDir:process.cwd(),loader:'ts'},bundle:true,platform:'node',format:'esm',outfile:entry,packages:'external'});
+ const {readImportWorkbook,prefillAttendanceWorkbook,readAttendanceFile,attendanceCsv,normalizeAttendance,attendanceSamples}=await import(pathToFileURL(entry));
+ const bytes=await fs.readFile('public/templates/attendance-v6.xlsx');
+ assert.deepEqual(bytes,Buffer.from(await fs.readFile('public/templates/attendance-v6.xlsx.b64','utf8'),'base64'));
+ const types=['Without Pay','Vacation Leave','Sick Leave','Offset Leave'];
+ const blank=await prefillAttendanceWorkbook(Uint8Array.from(bytes).buffer,[],types);
+ let workbook=await readImportWorkbook(blank);
+ assert.equal(workbook.getWorksheet('Instructions').getCell('B1').text,'attendance:6');
+ assert.equal(workbook.getWorksheet('Data Entry').getCell('R2').dataValidation.type,'list');
+ assert.equal(workbook.getWorksheet('Field Guide').getCell('F2').text,'Without Pay');
+ await assert.rejects(readAttendanceFile(new File([blank],'blank.xlsx'),'Fixture'),/no attendance records/);
+ const unpaidSample=attendanceSamples.find(row=>row[17]==='Without Pay');assert.ok(unpaidSample);
+ const values=[...unpaidSample];values[0]='TEST-001';values[1]='Fixture employee';values[2]='Fixture';
+ workbook.getWorksheet('Data Entry').getRow(2).values=values;
+ const filled=await workbook.xlsx.writeBuffer();
+ const parsed=await readAttendanceFile(new File([filled],'filled.xlsx'),'Fixture');
+ assert.equal(parsed[0].leaveType,'Without Pay');assert.equal(parsed[0].leaveDays,1);assert.ok(parsed[0].leaveReason);
+ const legacy=[...values];legacy[17]='Leave Without Pay';
+ const csv=await readAttendanceFile(new File([attendanceCsv([legacy])],'legacy.csv'),'Fixture');assert.equal(csv[0].leaveType,'Leave Without Pay');
+ assert.throws(()=>normalizeAttendance([[...values.slice(0,21),'']],'Fixture'),/reason/);
+ const component=path.join(dir,'decision.mjs');await build({entryPoints:['modules/payroll/AttendancePayDecisions.tsx'],bundle:true,platform:'node',format:'esm',outfile:component,packages:'external'});
+ const {default:Decisions}=await import(pathToFileURL(component));
+ const html=renderToStaticMarkup(React.createElement(MemoryRouter,null,React.createElement(Decisions,{items:[{employee:'Fixture',date:'2026-10-21',kind:'leave',quantity:1,leaveType:'Leave Without Pay',resolvedLeaveType:'Without Pay',status:'Will be sent to direct manager'}]})));
+ assert.match(html,/Leave Without Pay/);assert.match(html,/→ Without Pay/);assert.match(html,/Will be sent to direct manager/);
+ await transform(await fs.readFile('modules/payroll/ActualAttendancePage.tsx','utf8'),{loader:'tsx'});
+ console.log('PASS: blank workbook dropdown, no sample imports, corrected unpaid sample, XLSX/CSV parsing, matching-type preview and page compilation.');
+}finally{await fs.rm(dir,{recursive:true,force:true});}
