@@ -28,6 +28,7 @@ export function validateItems(items:InventoryItem[]){
  });
 }
 export function dashboard(reports:InventoryReport[]){
+ reports=reports.filter(r=>!r.is_test);
  const verified=reports.filter(r=>r.status==='Finance verified');
  return {
   reported:reports.filter(r=>!['Draft','Returned'].includes(r.status)).reduce((n,r)=>n+Number(r.reported),0),
