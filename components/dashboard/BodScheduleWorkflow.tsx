@@ -1,3 +1,4 @@
+import {Link} from 'react-router-dom';
 import React, {useEffect, useState} from 'react';
 import {supabase} from '../../services/supabaseClient';
 import {ScheduleTask} from '../../modules/scheduleCompliance';
@@ -108,6 +109,7 @@ export default function BodScheduleWorkflow() {
    {data.task?.exempt&&<p>No schedule is required for your exempt dates.</p>}
    {data.submission?.review_reason&&<p className="my-2">{approver} feedback: {data.submission.review_reason}</p>}
    {data.submission?.status==='Rejected'&&<p className="my-2 font-semibold">Please revise and resubmit your schedule.</p>}
+   {data.submission?.status==='Approved'&&<Link className="mb-3 inline-block min-h-11 rounded-lg border px-4 py-2 font-semibold" to="/payroll/schedule-requests?new=1">Request schedule change / replacement off</Link>}
    {!open?<button type="button" className={button} onClick={edit}>{data.submission?'View / revise schedule':'Prepare my schedule'}</button>:<div className="mt-4 space-y-3">
     {entries.map((entry,i)=><label key={entry.date} className="grid gap-2 sm:grid-cols-[10rem_1fr]"><span>{dateLabel(entry.date)}{!entry.restDay&&!entry.templateId&&!keepableDates.has(entry.date)&&<span className="ml-2 text-sm font-semibold text-rose-700 dark:text-rose-300">Choice needed</span>}</span><select className={input} value={entry.restDay?'rest':entry.templateId||''} onChange={e=>{setSubmitError('');setEntries(rows=>rows.map((row,index)=>index===i?{...row,templateId:e.target.value==='rest'?null:e.target.value||null,restDay:e.target.value==='rest'}:row));}}>
      <option value="">{keepableDates.has(entry.date)?"Keep existing schedule / approved leave / exemption":"Select a shift or Rest Day"}</option>
@@ -149,3 +151,4 @@ export default function BodScheduleWorkflow() {
   </section>}
  </>;
 }
+

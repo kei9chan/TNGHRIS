@@ -1,3 +1,4 @@
+import {Link} from 'react-router-dom';
 import React, {useEffect, useState} from 'react';
 import {useAuth} from '../../hooks/useAuth';
 import {getScheduleWeek, SchedulePublication} from '../../services/schedulePublicationService';
@@ -33,6 +34,7 @@ export default function MySchedule() {
  const chooseWeek=(week:string)=>{setChosenWeek(week);setDisplayWeek(week);setRetry(v=>v+1);};
  return <section className="space-y-5 p-4 sm:p-6">
   <h1 className="text-2xl font-bold">My Published Schedule</h1>
+  <Link className="inline-block min-h-11 rounded-xl border px-4 py-2 font-semibold" to="/payroll/schedule-requests?new=1">Request schedule change / replacement off</Link>
   <p>{user?.name} · All shift times are Philippine time.</p>
   <div className="flex flex-wrap items-center gap-3">
    <button className="min-h-11 rounded border px-4" onClick={()=>chooseWeek(moveScheduleWeek(displayWeek,-7))}>Previous week</button>
@@ -50,3 +52,4 @@ export default function MySchedule() {
   </>}
  </section>;
 }
+

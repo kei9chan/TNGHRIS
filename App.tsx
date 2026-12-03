@@ -98,6 +98,7 @@ const AttendanceDevices = React.lazy(() => import('./pages/payroll/AttendanceDev
 const AttendanceKiosk = React.lazy(() => import('./pages/payroll/AttendanceKiosk'));
 const MissedPunches = React.lazy(() => import('./pages/payroll/MissedPunches'));
 const AttendancePulsePage = React.lazy(() => import('./pages/payroll/AttendancePulse'));
+const ScheduleHelpPage = React.lazy(() => import('./modules/schedule-help'));
 const AttendanceRequests = React.lazy(() => import('./pages/payroll/AttendanceRequests'));
 const AttendanceReview = React.lazy(() => import('./pages/payroll/AttendanceReview'));
 const ClockingExceptions = React.lazy(() => import('./pages/payroll/ClockingExceptions'));
@@ -456,6 +457,7 @@ const AppRoutes: React.FC = () => {
             <Route path="attendance-devices" element={<ProtectedRoute><AttendanceDevices /></ProtectedRoute>} />
             <Route path="missed-punches" element={<ProtectedRoute><MissedPunches /></ProtectedRoute>} />
             <Route path="attendance-pulse" element={<ProtectedRoute><AttendancePulsePage /></ProtectedRoute>} />
+            <Route path="schedule-requests" element={<ProtectedRoute><ScheduleHelpPage /></ProtectedRoute>} />
             <Route path="attendance-requests" element={<ProtectedRoute><AttendanceRequests /></ProtectedRoute>} />
             <Route path="attendance-review" element={<ProtectedRoute><AttendanceReview /></ProtectedRoute>} />
             <Route path="clocking-exceptions" element={<ProtectedRoute><ClockingExceptions /></ProtectedRoute>} />
@@ -572,3 +574,4 @@ const App: React.FC = () => {
 };
 
 export default App;
+
