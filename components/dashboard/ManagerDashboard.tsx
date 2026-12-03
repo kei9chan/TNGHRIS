@@ -1586,12 +1586,7 @@ const ManagerDashboard: React.FC = () => {
                     </div>
                 </Card>
             ) : (
-                <Card>
-                    <div className="text-center py-8">
-                        <h3 className="text-lg font-medium text-gray-900 dark:text-white">No other action items</h3>
-                        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Approval requests requiring review are shown in the approval queue above.</p>
-                    </div>
-                </Card>
+                <p className="text-sm text-gray-500 dark:text-gray-400">No other action items. Pending approvals are shown above.</p>
             )}
 
             {!isBodDashboard && <Card title="COE Requests">
@@ -1661,3 +1656,4 @@ const ManagerDashboard: React.FC = () => {
 };
 
 export default ManagerDashboard;
+

@@ -40,7 +40,7 @@ const Dashboard: React.FC = () => {
   };
 
   return (
-    <div>
+    <div className="mx-auto w-full max-w-7xl">
         <h1 className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-white mb-3">Welcome back{greetingName ? `, ${greetingName}` : ''}!</h1>
         <AttendanceMission />
         {user?.id&&<OperationsTasksCard key={user.id} userId={user.id}/>}
@@ -64,4 +64,5 @@ const Dashboard: React.FC = () => {
 };
 
 export default Dashboard;
+
 
