@@ -8,6 +8,7 @@ export function operationsToolViews(workspace: OpsWorkspace | null): string[] {
   const libraries = workspace.masterAdmin || workspace.units.some(unit => unit.edit || unit.assign);
   const team = workspace.units.some(unit => unit.manage || unit.assign) || workspace.assignments.some(a => a.assignee_id !== workspace.actor);
   return [
+    ...(workspace.units.length ? ['Disposal Check'] : []),
     ...(libraries ? ['Task Library', 'Checklist Library'] : []),
     ...(workspace.masterAdmin || workspace.units.some(unit => unit.edit) ? ['Create Checklist'] : []),
     ...(workspace.units.some(unit => unit.assign) ? ['Assign Tasks'] : []),
