@@ -3,8 +3,12 @@ import { operationsRpc } from './service';
 import { formatDue } from './presentation';
 import { buttonClass, primaryClass } from './ui';
 
-type Summary = {id:string;unit_name:string;timing:'live'|'earlier';location:string;received_at:string;acknowledged_at:string|null;escalated_at:string|null};
-type Detail = Summary & {observation:string;observed_when:string|null;acknowledged_by:string|null;photo:string|null};
+import TheftRewardRates from './TheftRewardRates';
+import TheftReviewPanel, {type BoardClaim} from './TheftReviewPanel';
+import {reviewStatuses,type ReviewStatus} from '../../utils/theftClaim';
+
+type Summary = {id:string;unit_name:string;timing:'live'|'earlier';location:string;received_at:string;acknowledged_at:string|null;escalated_at:string|null;last_activity_at:string;latest:string|null;status:ReviewStatus};
+type Detail = BoardClaim & Summary & {observation:string;observed_when:string|null;acknowledged_by:string|null;photo:string|null};
 const panel='space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800';
 
 export default function TheftInbox({unit,reportId,refresh}:{key?:React.Key;unit:string;reportId:string|null;refresh?:number}) {
@@ -12,7 +16,7 @@ export default function TheftInbox({unit,reportId,refresh}:{key?:React.Key;unit:
   const [selected,setSelected]=useState(reportId),[detail,setDetail]=useState<Detail|null>(null);
   const [error,setError]=useState(''),[detailError,setDetailError]=useState(''),[busy,setBusy]=useState(false);
   const generation=React.useRef(0);
-  const page=(cursor?:Summary)=>operationsRpc<Summary[]>('theft_bod_inbox',{p_unit:unit||null,p_before:cursor?.received_at||null,p_before_id:cursor?.id||null});
+  const page=(cursor?:Summary)=>operationsRpc<Summary[]>('theft_review_inbox',{p_unit:unit||null,p_before:cursor?.last_activity_at||null,p_before_id:cursor?.id||null});
 
   useEffect(()=>{
     const epoch=++generation.current;
@@ -24,7 +28,7 @@ export default function TheftInbox({unit,reportId,refresh}:{key?:React.Key;unit:
   },[unit,revision,refresh]);
   useEffect(()=>{
     let current=true;setDetail(null);setDetailError('');
-    if(selected)operationsRpc<Detail>('theft_bod_report',{p_id:selected,p_ack:false})
+    if(selected)operationsRpc<Detail>('theft_review_detail',{p_id:selected,p_ack:false})
       .then(data=>{if(current)setDetail(data);}).catch(e=>{if(current)setDetailError(e.message);});
     return ()=>{current=false;};
   },[selected,refresh]);
@@ -38,10 +42,11 @@ export default function TheftInbox({unit,reportId,refresh}:{key?:React.Key;unit:
   async function acknowledge(){
     if(!selected||busy)return;
     setBusy(true);setDetailError('');
-    try{const d=await operationsRpc<Detail>('theft_bod_report',{p_id:selected,p_ack:true});setDetail(d);setRevision(v=>v+1);}
+    try{const d=await operationsRpc<Detail>('theft_review_detail',{p_id:selected,p_ack:true});setDetail(d);setRevision(v=>v+1);}
     catch(e){setDetailError((e as Error).message);}finally{setBusy(false);}
   }
   return <section className="space-y-4">
+    <TheftRewardRates key={unit} unit={unit}/>
     <p className="text-sm">Private reports for your authorized business units. Acknowledging a live report stops the backup alert.</p>
     {selected && <section className={panel} aria-label="Selected report">
       <button className={buttonClass} disabled={busy} onClick={()=>setSelected(null)}>Close report</button>
@@ -55,6 +60,7 @@ export default function TheftInbox({unit,reportId,refresh}:{key?:React.Key;unit:
         {detail.escalated_at&&<p>Backup routing activated {formatDue(detail.escalated_at)}</p>}
         {detail.acknowledged_at?<p>Acknowledged by {detail.acknowledged_by} · {formatDue(detail.acknowledged_at)}</p>:
           <button disabled={busy} className={primaryClass} onClick={()=>void acknowledge()}>Acknowledge report</button>}
+        <TheftReviewPanel key={detail.id} report={detail} onUpdate={updated=>{setDetail(d=>d?.id===updated.id?{...d,...updated}:d);setRevision(v=>v+1);}}/>
       </>}
     </section>}
     {error&&<p role="alert">{error} <button className={buttonClass} onClick={()=>setRevision(v=>v+1)}>Retry</button></p>}
@@ -62,7 +68,7 @@ export default function TheftInbox({unit,reportId,refresh}:{key?:React.Key;unit:
     {!loading&&!error&&!rows.length&&<p>No reports received for this selection.</p>}
     <div className="grid gap-2">{rows.map(row=><button disabled={busy} type="button" key={row.id} className={panel+' text-left'} onClick={()=>setSelected(row.id)}>
       <strong>{row.timing==='live'?'Live report':'Earlier incident'} · {row.unit_name}</strong>
-      <span className="block break-words">{row.location}</span><span className="block text-sm">{formatDue(row.received_at)} · {row.acknowledged_at?'Acknowledged':'Awaiting acknowledgment'}</span>
+      <span className="block break-words">{row.location}</span><span className="block text-sm">{formatDue(row.last_activity_at)} · {reviewStatuses[row.status]}{row.latest==='reply'?' · Reporter sent proof':''}</span>
     </button>)}</div>
     {more&&<button disabled={busy||loading} className={buttonClass} onClick={()=>void nextPage()}>Load older reports</button>}
   </section>;
