@@ -9,4 +9,20 @@ export const priorityText:Record<Priority,string>={
   first_confirmed:'This is the first qualifying report for this incident. Reward approval is the next step.'
 };
 export type ClaimMessage={id:string;kind:'question'|'reply'|'confirm'|'unconfirmed';body:string;time:string;has_photo:boolean};
-export type ClaimData={unit_name:string;received_at:string;location:string;timing:'live'|'earlier';status:ReviewStatus;amount:number;priority:Priority;messages:ClaimMessage[]};
+export type ClaimData={unit_name:string;received_at:string;location:string;timing:'live'|'earlier';status:ReviewStatus;amount:number;priority:Priority;payout?:ClaimPayout|null;messages:ClaimMessage[]};
+
+export const payoutLabels={
+  awaiting_approval:'Awaiting reward approval',awaiting_recipient:'Reward approved · GCash number needed',
+  ready:'GCash recipient saved',processing:'Payment in progress',paid:'Paid',on_hold:'Reward approval under review',
+  awarded_elsewhere:'Reward paid on another report',incident_reserved:'Another report has the reward approval',
+  in_review:'Reward returned for review'
+};
+export type PayoutState=keyof typeof payoutLabels;
+export type ClaimPayout={state:PayoutState;version?:number;amount?:number;last_four?:string;approved_at?:string;recipient_at?:string;started_at?:string;paid_at?:string;reference?:string};
+
+export function normalizeGcash(value:unknown):string|null {
+  if(typeof value!=='string'||value.length>32)return null;
+  const digits=value.trim().replace(/[\s()-]/g,'').replace(/^\+?63(?=9)/,'0');
+  const local=/^9\d{9}$/.test(digits)?'0'+digits:digits;
+  return /^09\d{9}$/.test(local)?local:null;
+}

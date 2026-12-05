@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { pushClient, signPush } from './phonePush.js';
 import { drainTelegram } from './telegram.js';
+import { normalizeGcash } from '../utils/theftClaim.js';
 
 const uuid = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 function validPhoto(value: unknown) {
@@ -27,21 +28,25 @@ function rateBucket(req:any,time:number,scope:string) {
 }
 async function claim(req:any,res:any,time:number) {
   const {action,entry,body,photo,code}=req.body;
-  if(!['lookup','reply','photo'].includes(action) || typeof code!=='string' || code.length>100)
+  if(!['lookup','reply','photo','recipient'].includes(action) || typeof code!=='string' || code.length>100)
     return res.status(400).json({error:'Enter the private code from your receipt.'});
   const normalized=code.replace(/[\s-]/g,'').toUpperCase();
   if(!/^[0-9A-F]{32}$/.test(normalized))return res.status(400).json({error:'Enter all 32 characters of your claim code.'});
   if(action!=='lookup' && (typeof entry!=='string' || !uuid.test(entry)))return res.status(400).json({error:'Reopen the claim and try again.'});
   if(action==='reply' && (typeof body!=='string'||body.length>3000||!validPhoto(photo)||(!body.trim()&&!photo)))
     return res.status(400).json({error:'Add a message or photo before sending.'});
+  const number=action==='recipient'?normalizeGcash(req.body.number):null;
+  if(action==='recipient'&&(!number||!Number.isSafeInteger(req.body.version)||req.body.version<1))
+    return res.status(400).json({error:'Check the GCash mobile number and reopen your claim if needed.'});
   const claim_digest=createHash('sha256').update(normalized).digest('hex');
-  const bucket=rateBucket(req,time,action==='reply'?'theft-reply':'theft-lookup');
-  const fields={action,claim_digest,bucket,...(action!=='lookup'?{entry}:{}),...(action==='reply'?{body:body.trim(),photo}:{})};
+  const bucket=rateBucket(req,time,action==='recipient'?'theft-recipient':action==='reply'?'theft-reply':'theft-lookup');
+  const fields={action,claim_digest,bucket,...(action!=='lookup'?{entry}:{}),...(action==='reply'?{body:body.trim(),photo}:{}),...(action==='recipient'?{number,version:req.body.version}:{})};
   const {data,error}=await pushClient().rpc('theft_claim_access',signedArgs(time,'theft:claim',fields));
   if(error?.code==='22023')return res.status(400).json({error:'Check the message and evidence photo.'});
   if(error?.code==='23505')return res.status(409).json({error:'This reply has already been used. Refresh the claim before retrying.'});
   if(error||!data)throw Error();
   if(data.error==='rate_limit')return res.status(429).json({error:'Too many attempts. Try again shortly.'});
+  if(data.error==='payout_changed')return res.status(409).json({error:'Your payout status changed. Refresh the claim to see whether you can still update the recipient.'});
   if(data.error==='closed')return res.status(409).json({error:'BOD has confirmed this report. Refresh your claim to see the decision.'});
   if(data.error)return res.status(404).json({error:'Claim or photo unavailable. Check your private code.'});
   return res.status(200).json(data);

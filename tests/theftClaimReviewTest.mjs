@@ -1,3 +1,4 @@
+import {checkPayouts} from './theftPayoutTest.mjs';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {createHmac,randomUUID} from 'node:crypto';
@@ -88,5 +89,6 @@ export async function checkClaims({db,role,actor,sql,make,submit,hash,jpeg,secre
   await actor(backup);
   const inbox=await sql('select public.theft_review_inbox($1,null,null) v',[unit]);
   assert.ok(inbox.every(row=>row.last_activity_at&&row.id!==external));
+  await checkPayouts({db,role,actor,sql,primary,backup,admin,otherBoard,first,second,early,late,detail,review,claim,unit,notes,key});
   console.log('Passed claim privacy, scoped BU pricing, offer snapshots, receipts, evidence, CCTV review, duplicate priority, reopening and concurrency checks.');
 }

@@ -86,7 +86,7 @@ function Report({onClaim,onReceipt,onNew}:{key?:React.Key;onClaim:(code:string)=
         <div><strong>{peso(selected.live_amount)}</strong><span>Happening now · total</span></div></div>
       </section>:<p className="hint">Choose a business unit to see its reward amounts.</p>}
       <div className="policy"><p><strong>We will check CCTV</strong> to verify what happened. If several people report the same theft, the first qualifying report we receive gets the reward. We use your original submission time, even if we ask you for more proof.</p>
-      <p>Once verified and your reward approved, we will send it to <strong>any GCash recipient you choose</strong>. It can be you, a friend, or a sibling.</p></div>
+      <p>Once verified and your reward approved, we will send it to <strong>any GCash recipient you choose</strong>. It can be you, a friend, or a sibling. After approval, open <strong>Check My Claim</strong> to enter the recipient’s number.</p></div>
       <fieldset className="timing"><legend>When did it happen?</legend>
         {[['live','Happening Now'],['earlier','Earlier Incident']].map(([v,label])=><label key={v}><input required type="radio" name="timing" value={v} checked={timing===v} onChange={()=>setTiming(v)}/>{label}</label>)}
       </fieldset>
