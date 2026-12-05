@@ -1,3 +1,4 @@
+import {checkClaims} from './theftClaimReviewTest.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {createHash,createHmac,randomUUID} from 'node:crypto';
@@ -100,5 +101,6 @@ try {
   await role('postgres');
   await db.query('insert into theft.rate_limits values($1,20,now()+interval \'1 minute\')',[hash('full')]);
   await assert.rejects(submit(make({bucket:hash('full')})),/Too many reports/);
+  await checkClaims({db,role,actor,sql,make,submit,hash,jpeg,secret,unit,otherUnit,primary,backup,otherBoard,admin,live,key});
   console.log('Passed anonymous intake, signed requests, retry receipts, optional evidence, BOD boundaries, live delivery, timed scoped backups, acknowledgment and rate limiting.');
 } finally {await db.close();}

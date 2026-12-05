@@ -1,53 +1,80 @@
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { pushClient, signPush } from './phonePush.js';
 import { drainTelegram } from './telegram.js';
 
-type Intake = { unit: string; timing: 'live'|'earlier'; location: string; observation: string; when: string|null; photo: string|null; claim_digest: string };
-function valid(body: any): body is Intake {
-  const text = (value: unknown, max: number) => typeof value === 'string' && value.trim().length > 0 && value.length <= max;
-  return body && typeof body === 'object' && !Array.isArray(body)
-    && typeof body.unit === 'string' && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.unit)
-    && text(body.location,160) && text(body.observation,3000)
-    && ((body.timing === 'live' && body.when === null) || (body.timing === 'earlier' && text(body.when,160)))
-    && typeof body.claim_digest === 'string' && /^[a-f0-9]{64}$/.test(body.claim_digest)
-    && (body.photo === null || (typeof body.photo === 'string' && body.photo.length <= 682668 && /^\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(body.photo)));
+const uuid = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+function validPhoto(value: unknown) {
+  return value===null || (typeof value==='string' && value.length<=682668 && /^\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(value));
+}
+function nonempty(value: unknown,max:number) {
+  return typeof value==='string' && value.length<=max && value.trim().length>0;
+}
+function validReport(body:any) {
+  return typeof body.unit==='string' && uuid.test(body.unit) && nonempty(body.location,160) && nonempty(body.observation,3000)
+    && ((body.timing==='live' && body.when===null) || (body.timing==='earlier' && nonempty(body.when,160)))
+    && typeof body.claim_digest==='string' && /^[a-f0-9]{64}$/.test(body.claim_digest) && validPhoto(body.photo)
+    && (body.offered_amount===undefined || (Number.isInteger(body.offered_amount) && body.offered_amount>0 && body.offered_amount<=2147483647));
+}
+function signedArgs(time:number,scope:string,fields:Record<string,unknown>) {
+  const nonce=randomUUID(),payload=JSON.stringify(fields);
+  return {p_time:time,p_nonce:nonce,p_payload:payload,p_signature:signPush(time,nonce,scope,payload)};
+}
+function rateBucket(req:any,time:number,scope:string) {
+  const secret=process.env.PHONE_PUSH_SIGNING_SECRET?.trim();
+  if(!secret)throw Error();
+  const network=req.headers['x-vercel-forwarded-for'] || req.socket?.remoteAddress || 'unknown';
+  return createHmac('sha256',secret).update(scope+'/'+Math.floor(time/600)+'/'+String(network).split(',')[0].trim()).digest('hex');
+}
+async function claim(req:any,res:any,time:number) {
+  const {action,entry,body,photo,code}=req.body;
+  if(!['lookup','reply','photo'].includes(action) || typeof code!=='string' || code.length>100)
+    return res.status(400).json({error:'Enter the private code from your receipt.'});
+  const normalized=code.replace(/[\s-]/g,'').toUpperCase();
+  if(!/^[0-9A-F]{32}$/.test(normalized))return res.status(400).json({error:'Enter all 32 characters of your claim code.'});
+  if(action!=='lookup' && (typeof entry!=='string' || !uuid.test(entry)))return res.status(400).json({error:'Reopen the claim and try again.'});
+  if(action==='reply' && (typeof body!=='string'||body.length>3000||!validPhoto(photo)||(!body.trim()&&!photo)))
+    return res.status(400).json({error:'Add a message or photo before sending.'});
+  const claim_digest=createHash('sha256').update(normalized).digest('hex');
+  const bucket=rateBucket(req,time,action==='reply'?'theft-reply':'theft-lookup');
+  const fields={action,claim_digest,bucket,...(action!=='lookup'?{entry}:{}),...(action==='reply'?{body:body.trim(),photo}:{})};
+  const {data,error}=await pushClient().rpc('theft_claim_access',signedArgs(time,'theft:claim',fields));
+  if(error?.code==='22023')return res.status(400).json({error:'Check the message and evidence photo.'});
+  if(error?.code==='23505')return res.status(409).json({error:'This reply has already been used. Refresh the claim before retrying.'});
+  if(error||!data)throw Error();
+  if(data.error==='rate_limit')return res.status(429).json({error:'Too many attempts. Try again shortly.'});
+  if(data.error==='closed')return res.status(409).json({error:'BOD has confirmed this report. Refresh your claim to see the decision.'});
+  if(data.error)return res.status(404).json({error:'Claim or photo unavailable. Check your private code.'});
+  return res.status(200).json(data);
 }
 
-export default async function theftIntake(req: any, res: any) {
+export default async function theftIntake(req:any,res:any) {
   res.setHeader('Cache-Control','private, no-store');
   res.setHeader('Referrer-Policy','no-referrer');
   try {
-    const client = pushClient();
-    if (req.method === 'GET') {
-      const {data,error} = await client.rpc('theft_intake_units');
-      if (error) throw Error();
+    if(req.method==='GET') {
+      const {data,error}=await pushClient().rpc('theft_reporting_units');
+      if(error)throw Error();
       return res.status(200).json({units:data});
     }
-    if (req.method !== 'POST') return res.status(405).json({error:'Use GET or POST.'});
-    if (!String(req.headers['content-type'] || '').startsWith('application/json')) return res.status(415).json({error:'Use a JSON report.'});
-    if (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) return res.status(403).json({error:'Open the HRIS reporting page to submit.'});
-    if (!valid(req.body)) return res.status(400).json({error:'Check the business unit, timing, location, description and photo.'});
-
-    const secret = process.env.PHONE_PUSH_SIGNING_SECRET?.trim();
-    if (!secret) throw Error();
-    const time = Math.floor(Date.now()/1000);
-    // Vercel overwrites this header. Keep the rotating abuse counter separate from case data.
-    const network = req.headers['x-vercel-forwarded-for'] || req.socket?.remoteAddress || 'unknown';
-    const bucket = createHmac('sha256',secret).update('theft-rate/'+Math.floor(time/600)+'/'+String(network).split(',')[0].trim()).digest('hex');
-    const {unit,timing,location,observation,when,photo,claim_digest} = req.body;
-    const payload = JSON.stringify({unit,timing,location:location.trim(),observation:observation.trim(),when:when?.trim() || null,photo,claim_digest,bucket});
-    const nonce = randomUUID();
-    const {data,error} = await client.rpc('theft_intake_submit',{p_time:time,p_nonce:nonce,p_payload:payload,p_signature:signPush(time,nonce,'theft:intake',payload)});
-    if (error) {
-      if (error.code === 'P0429') return res.status(429).json({error:'Too many reports in a short period. Please try again shortly.'});
-      if (error.code === '22023') return res.status(400).json({error:'Check the selected unit and report details, then try again.'});
-      if (error.code === '23505') return res.status(409).json({error:'The original report with this claim code was already received.'});
+    if(req.method!=='POST')return res.status(405).json({error:'Use GET or POST.'});
+    if(!String(req.headers['content-type']||'').startsWith('application/json'))return res.status(415).json({error:'Use a JSON request.'});
+    if(req.headers.origin && new URL(req.headers.origin).host!==req.headers.host)return res.status(403).json({error:'Open the HRIS reporting page to submit.'});
+    if(!req.body||typeof req.body!=='object'||Array.isArray(req.body))return res.status(400).json({error:'Check the request.'});
+    const time=Math.floor(Date.now()/1000);
+    if('action' in req.body)return await claim(req,res,time);
+    if(!validReport(req.body))return res.status(400).json({error:'Check the unit, timing, location, description and photo.'});
+    const {unit,timing,location,observation,when,photo,claim_digest,offered_amount}=req.body;
+    const fields={unit,timing,location:location.trim(),observation:observation.trim(),when:when?.trim()||null,photo,claim_digest,
+      ...(offered_amount===undefined?{}:{offered_amount}),bucket:rateBucket(req,time,'theft-rate')};
+    const {data,error}=await pushClient().rpc('theft_intake_submit',signedArgs(time,'theft:intake',fields));
+    if(error) {
+      if(error.code==='P0409')return res.status(412).json({error:'The reward changed. Review the updated amount and submit again.'});
+      if(error.code==='P0429')return res.status(429).json({error:'Too many reports in a short period. Please try again shortly.'});
+      if(error.code==='22023')return res.status(400).json({error:'Check the selected unit and report details, then try again.'});
+      if(error.code==='23505')return res.status(409).json({error:'The original report with this claim code was already received.'});
       throw Error();
     }
-    if (data.job) {
-      // Already committed. The HRIS worker retries queued alerts if direct delivery is unavailable.
-      try { await drainTelegram(data.job); } catch { /* Keep the receipt available. */ }
-    }
+    if(data.job)try{await drainTelegram(data.job);}catch{/* The queued alert remains eligible for the HRIS worker. */}
     return res.status(200).json({received_at:data.received_at});
   } catch {
     return res.status(503).json({error:'The reporting service is unavailable. Please retry from this page.'});
