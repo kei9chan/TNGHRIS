@@ -1,3 +1,5 @@
+import { workspaceLinks, workspaceSelected, canOpenGuestPulse } from '../../modules/operations/navigation';
+import { useInventoryAccess } from '../../modules/inventory/useInventoryAccess';
 // FIX: Refactored to use default React import and explicit hook access (e.g., React.useState) to resolve cryptic import errors.
 import React from 'react';
 import { NavLink as RouterNavLink, useNavigate, useLocation, Link } from 'react-router-dom';
@@ -59,10 +61,21 @@ const GmailIcon = () => (
     </svg>
 );
 
+const WorkspaceLink: React.FC<{link:NavLink;onNavigate?:()=>void;mobile?:boolean}> = ({link,onNavigate,mobile}) => {
+    const location=useLocation();
+    const selected=workspaceSelected(link.path,location.pathname,location.search);
+    const cls=mobile ? 'mb-1 flex min-h-11 items-center rounded-xl px-3 py-2 text-sm font-semibold ' : 'whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium ';
+    const classes=cls+(selected?'bg-indigo-600 text-white':mobile?'text-slate-700 dark:text-slate-200':'text-gray-300 hover:bg-slate-700');
+    if(link.path==='/report-theft/')return <a href={link.path} referrerPolicy="no-referrer" onClick={onNavigate} className={classes}>{link.name}</a>;
+    return <Link to={link.path} onClick={onNavigate} aria-current={selected?'page':undefined} className={classes}>{link.name}</Link>;
+};
+
 const MobileNavTree: React.FC<{ links: NavLink[]; depth?: number; onNavigate: () => void }> = ({ links, depth = 0, onNavigate }) => (
     <div className={depth ? 'ml-3 border-l border-slate-200 pl-3 dark:border-slate-700' : 'space-y-4'}>
         {links.map(link => link.path === '/operations' ? (
             <OperationsMenu key={`${depth}-${link.name}`} onNavigate={onNavigate} />
+        ) : link.path.startsWith('/operations?')||link.path==='/report-theft/' ? (
+            <WorkspaceLink key={link.path} link={link} mobile onNavigate={onNavigate}/>
         ) : link.children?.length ? (
             <section key={`${depth}-${link.name}`} className={depth ? 'mb-3' : ''}>
                 <h3 className={`${depth ? 'text-xs' : 'text-sm'} mb-2 font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400`}>{link.name}</h3>
@@ -100,6 +113,7 @@ const NavItem: React.FC<{ link: NavLink; hasEvaluationAccess: boolean }> = ({ li
         return null;
     }
     
+    if(link.path==='/operations'||link.path.startsWith('/operations?')||link.path==='/report-theft/')return <WorkspaceLink link={link}/>;
     const isParentActive = hasVisibleChildren && location.pathname.startsWith(`/${link.path.split('/')[1]}`);
     const navLinkClasses = "text-gray-300 hover:bg-slate-700 hover:text-white px-3 py-2 rounded-md text-sm font-medium whitespace-nowrap";
     const activeNavLinkClasses = "bg-slate-700 text-white";
@@ -131,6 +145,11 @@ const Header: React.FC = () => {
     const profileMenuRef = React.useRef<HTMLDivElement>(null);
     const location = useLocation();
 
+    const inventoryAccess=useInventoryAccess(user?.id).length>0;
+    const mainLinks=React.useMemo(()=>NAV_LINKS.flatMap(link=>link.path==='/operations'
+        ? workspaceLinks(canOpenGuestPulse(user),inventoryAccess).map(entry=>({...link,name:entry.name,path:entry.path}))
+        :[link]),[user,inventoryAccess]);
+
     const visibleMobileLinks = React.useMemo(() => {
         const filterLinks = (links: NavLink[]): NavLink[] => links.flatMap(link => {
             if (link.visibilityRoles?.length && !link.visibilityRoles.some(role => user?.role === role || user?.roles?.includes(role))) return [];
@@ -140,8 +159,8 @@ const Header: React.FC = () => {
             if (!hasDirectPermission && !hasAssignmentOnlyAccess && children.length === 0) return [];
             return [{ ...link, children: children.length ? children : undefined }];
         });
-        return filterLinks(NAV_LINKS);
-    }, [can, hasEvaluationAccess, user]);
+        return filterLinks(mainLinks);
+    }, [can, hasEvaluationAccess, user, mainLinks]);
 
     const handleLogout = () => {
         logout();
@@ -219,7 +238,7 @@ const Header: React.FC = () => {
                         </nav>}
                         <div className="hidden min-w-0 flex-1 lg:block">
                             <div className="flex items-baseline space-x-4 overflow-x-auto scrollbar-hide">
-                                {NAV_LINKS.map((link) => (
+                                {mainLinks.map((link) => (
                                     <NavItem key={link.name} link={link} hasEvaluationAccess={hasEvaluationAccess} />
                                 ))}
                             </div>

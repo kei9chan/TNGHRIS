@@ -3,6 +3,7 @@ import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import nodemailer from 'nodemailer';
 import googleCalendarHandler from './api/google-calendar-event';
+import theftIntake from './server/theftIntake';
 import recruitmentEmailHandler from './api/recruitment-email';
 
 export default defineConfig(({ mode }) => {
@@ -83,6 +84,7 @@ export default defineConfig(({ mode }) => {
       req.on('data', (chunk: Buffer) => { body += chunk.toString(); });
       req.on('end', async () => {
         const response = {
+          setHeader: res.setHeader.bind(res),
           statusCode: 200,
           status(code: number) {
             this.statusCode = code;
@@ -141,6 +143,7 @@ export default defineConfig(({ mode }) => {
                 }
               });
             });
+            server.middlewares.use('/api/report-theft', mountJsonApi(theftIntake));
             server.middlewares.use('/api/google-calendar-event', mountJsonApi(googleCalendarHandler));
             server.middlewares.use('/api/recruitment-email', mountJsonApi(recruitmentEmailHandler));
           },
@@ -153,6 +156,7 @@ export default defineConfig(({ mode }) => {
       build: {
         chunkSizeWarningLimit: 1000,
         rollupOptions: {
+          input: { hris: path.resolve(__dirname,'index.html'), theft: path.resolve(__dirname,'report-theft/index.html') },
           output: {
             manualChunks: {
               vendor: ['react', 'react-dom', 'react-router-dom'],

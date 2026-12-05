@@ -27,6 +27,7 @@ const deadline = (value: unknown) => {
 };
 export function telegramMessage(job: any): string {
   if (job.kind === 'group' && job.category === 'stock86') return typeof job.payload?.text==='string'?job.payload.text.slice(0,3500):'Open HRIS to review the 86 report.';
+  if (job.category === 'theft_live') return 'Urgent · Live staff report. Open the private BOD inbox to review and acknowledge.';
   if (job.kind === 'test') return 'TNG HRIS: Your Telegram connection is working.';
   if (job.category === 'loan_ack') return 'TNG HRIS — Loan acknowledgment pending\n\nPlease review your uploaded loan balance on your HRIS dashboard. Acknowledge the balance or report a discrepancy for Finance to review.';
   const p = job.payload || {}, due = deadline(p.deadline);
