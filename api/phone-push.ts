@@ -1,9 +1,11 @@
+import theftIntake from '../server/theftIntake.js';
 import telegramAccount from '../server/telegramRoute.js';
 import telegramWebhook from '../server/telegram-webhookRoute.js';
 import telegramDispatch from '../server/telegram-dispatchRoute.js';
 import { drainPhonePush, pushConfigured, requirePushUser } from '../server/phonePush.js';
 export const config={maxDuration:60};
 export default async function handler(req:any,res:any) {
+  if(req.query?.workflow==='theft-intake') return theftIntake(req,res);
   if(req.query?.telegram==='account') return telegramAccount(req,res);
   if(req.query?.telegram==='webhook') return telegramWebhook(req,res);
   if(req.query?.telegram==='dispatch') return telegramDispatch(req,res);
