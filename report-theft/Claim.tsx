@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {ClaimData,manilaTime,peso,priorityText,reviewStatuses} from '../utils/theftClaim';
 import {claimRequest,preparePhoto} from './service';
+import ClaimReward from './ClaimReward';
 
 function Evidence({code,entry}:{code:string;entry:string}) {
   const [src,setSrc]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
@@ -38,7 +39,7 @@ export default function Claim({initialCode}:{initialCode:string}) {
   }
   function close(){epoch.current++;setData(null);setCode('');setBody('');setFile(null);setError('');setSent('');entry.current=crypto.randomUUID();}
   return <section className="card"><p className="brand">The Nextperience Group</p><h1>Check My Claim</h1>
-    {!data?<><p>Use the private code from your receipt to check the outcome, read BOD’s questions, or add proof.</p>
+    {!data?<><p>Use the private code from your receipt to check the outcome, read BOD’s questions, add proof, and claim an approved reward.</p>
       <form onSubmit={e=>{e.preventDefault();if(!busy)void lookup(code);}}><fieldset disabled={busy}>
         <label>Private claim code<input value={code} autoComplete="off" spellCheck={false} autoCapitalize="characters" required maxLength={100}
           placeholder="Enter your 32-character code" onChange={e=>setCode(e.target.value)}/></label>
@@ -47,8 +48,8 @@ export default function Claim({initialCode}:{initialCode:string}) {
       <><p>{data.unit_name} · {data.location}</p><div className="claim-status"><strong>{reviewStatuses[data.status]}</strong>
         <span>Received {manilaTime(data.received_at)} · Manila</span>
         <span>{data.timing==='live'?'Live report':'Earlier incident'} · {peso(data.amount)} offered when you reported</span></div>
-      {priorityText[data.priority]&&<p>{priorityText[data.priority]}</p>}
-      {data.priority==='first_confirmed'&&<p>Once your reward is approved, you may choose any GCash recipient, including yourself, a friend, or a sibling. Keep the number private until the payout step.</p>}
+      {!data.payout&&priorityText[data.priority]&&<p>{priorityText[data.priority]}</p>}
+      <ClaimReward claim={data} code={code} busy={busy} onBusy={setBusy} onUpdate={next=>{setData(next);setError('');setSent('');}}/>
       <div className="actions"><button disabled={busy} onClick={()=>void lookup(code)}>Refresh status</button><button disabled={busy} onClick={close}>Close claim</button></div>
       <h2>Messages and proof</h2>
       {data.messages.length===0?<p className="hint">BOD’s questions and your replies will appear here.</p>:

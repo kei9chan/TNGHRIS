@@ -4,7 +4,9 @@ import {operationsRpc} from './service';
 import {formatDue,manilaDay} from './presentation';
 import {buttonClass,inputClass,primaryClass} from './ui';
 
-export type BoardClaim=ClaimData & {id:string;unit_id:string;revision:number;group_count:number;
+import TheftPayoutPanel,{type PayoutAdmin} from './TheftPayoutPanel';
+
+export type BoardClaim=ClaimData & {payout_admin?:PayoutAdmin;id:string;unit_id:string;revision:number;group_count:number;
   audit:{kind:string;time:string;note:string|null;check:string|null;check_day:string|null;related:string|null;reviewer:string}[]};
 type Options={reports:{id:string;location:string;received_at:string;status:ReviewStatus;linked:boolean}[];
   checks:{id:string;time:string;station:string;found:boolean}[]};
@@ -18,19 +20,21 @@ function Photo({report,entry}:{report:string;entry:string}) {
     <button type="button" className={buttonClass} disabled={busy} onClick={open}>{busy?'Opening…':'View evidence photo'}</button>}{error&&<p role="alert">{error}</p>}</>;
 }
 export default function TheftReviewPanel({report,onUpdate}:{key?:React.Key;report:BoardClaim;onUpdate:(d:BoardClaim)=>void}) {
-  const [mode,setMode]=useState<ReviewAction>('question'),[body,setBody]=useState(''),[note,setNote]=useState(''),[reviewed,setReviewed]=useState(false);
+  const [chosenMode,setMode]=useState<ReviewAction>('question'),[body,setBody]=useState(''),[note,setNote]=useState(''),[reviewed,setReviewed]=useState(false);
   const [day,setDay]=useState(manilaDay(report.received_at)),[search,setSearch]=useState(''),[related,setRelated]=useState(''),[check,setCheck]=useState('');
   const [options,setOptions]=useState<Options>({reports:[],checks:[]}),[optionsError,setOptionsError]=useState(''),[reload,setReload]=useState(0);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState('');
   const retry=useRef({key:'',id:crypto.randomUUID()});
+  const paying=report.payout?.state==='processing',paid=report.payout?.state==='paid';
+  const mode:ReviewAction=paid?'link':chosenMode;
   const decision=mode==='confirm'||mode==='unconfirmed';
   useEffect(()=>{let active=true;
     setOptionsError('');setCheck('');setRelated('');setOptions({reports:[],checks:[]});
-    if(mode==='question')return;
+    if(paying||mode==='question')return;
     const timer=window.setTimeout(()=>{operationsRpc<Options>('theft_review_options',{p_id:report.id,p_search:search,p_day:day||null})
       .then(v=>{if(active)setOptions(v);}).catch(e=>{if(active)setOptionsError(e.message);});},180);
     return()=>{active=false;clearTimeout(timer);};
-  },[report.id,report.revision,day,search,mode,reload]);
+  },[report.id,report.revision,day,search,mode,reload,paying]);
   async function act(action:ReviewAction){
     if(busy)return;setBusy(true);setError('');setSaved('');
     const payload=action==='link'?{related}:action==='unlink'?{}:decision?{body:body.trim(),internal_note:note.trim(),cctv_reviewed:reviewed,disposal_id:check||null}:{body:body.trim()};
@@ -43,13 +47,14 @@ export default function TheftReviewPanel({report,onUpdate}:{key?:React.Key;repor
   async function refresh(){setBusy(true);try{onUpdate(await operationsRpc<BoardClaim>('theft_review_detail',{p_id:report.id,p_ack:false}));setError('');}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   return <div className="space-y-4 border-t border-slate-200 pt-4 dark:border-slate-700">
     <p><strong>{reviewStatuses[report.status]}</strong> · {peso(report.amount)} offered at submission</p>
-    {priorityText[report.priority]&&<p>{priorityText[report.priority]}</p>}
+    {!report.payout&&priorityText[report.priority]&&<p>{priorityText[report.priority]}</p>}
+    <TheftPayoutPanel report={report} onUpdate={onUpdate}/>
     <h4 className="font-semibold">Reporter correspondence</h4>
     {report.messages.length===0?<p className="text-sm">No follow-up messages yet.</p>:<ol className="space-y-2">{report.messages.map(m=>
       <li key={m.id} className="rounded-lg border border-slate-200 p-3 dark:border-slate-600"><strong>{m.kind==='reply'?'Anonymous reporter':'BOD'}</strong> · {formatDue(m.time)}
       {m.body&&<p className="whitespace-pre-wrap break-words">{m.body}</p>}{m.has_photo&&<Photo report={report.id} entry={m.id}/>}</li>)}</ol>}
-    <label className="block">Review action<select className={inputClass} disabled={busy} value={mode} onChange={e=>{setMode(e.target.value as ReviewAction);setSaved('');setError('');}}>
-      <option value="question">Request more proof</option><option value="confirm">Confirm theft</option><option value="unconfirmed">Unable to confirm</option><option value="link">Match reports for the same incident</option></select></label>
+    {!paying&&<>{paid?<h4 className="font-semibold">Match reports for the same incident</h4>:<label className="block">Review action<select className={inputClass} disabled={busy} value={mode} onChange={e=>{setMode(e.target.value as ReviewAction);setSaved('');setError('');}}>
+      <option value="question">Request more proof</option><option value="confirm">Confirm theft</option><option value="unconfirmed">Unable to confirm</option><option value="link">Match reports for the same incident</option></select></label>}
     {mode==='link'?<div className="space-y-2"><p>{report.group_count} {report.group_count===1?'report':'reports'} in this incident. Link reports of the same theft so the earliest qualifying submission gets the reward.</p>
       <label className="block">Find another report in this BU<input className={inputClass} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Filter by location or report ID"/></label>
       <label className="block">Matching report<select className={inputClass} value={related} onChange={e=>setRelated(e.target.value)}><option value="">Select a report</option>
@@ -66,7 +71,7 @@ export default function TheftReviewPanel({report,onUpdate}:{key?:React.Key;repor
       <button className={primaryClass} disabled={busy||!body.trim()||(decision&&!note.trim())||(mode==='confirm'&&!reviewed)}>
         {mode==='question'?'Send proof request':mode==='confirm'?'Record confirmed theft':'Record unable to confirm'}</button>
     </fieldset></form>}
-    {optionsError&&<p role="alert">{optionsError} <button className={buttonClass} onClick={()=>setReload(n=>n+1)}>Reload matches</button></p>}
+    {optionsError&&<p role="alert">{optionsError} <button className={buttonClass} onClick={()=>setReload(n=>n+1)}>Reload matches</button></p>}</>}
     {saved&&<p role="status">{saved}</p>}{error&&<p role="alert">{error} <button className={buttonClass} onClick={refresh} disabled={busy}>Refresh report</button></p>}
     {report.audit.length>0&&<details><summary className="cursor-pointer font-semibold">Private BOD review history</summary>
       <ul className="mt-2 space-y-2">{report.audit.map((a,i)=><li key={i} className="text-sm"><strong>{a.reviewer}</strong> · {formatDue(a.time)} · {({confirm:'Confirmed',unconfirmed:'Unable to confirm',link:'Reports linked',unlink:'Report separated'} as Record<string,string>)[a.kind]||a.kind}
