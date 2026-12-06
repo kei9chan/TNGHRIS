@@ -2,7 +2,7 @@ import React from 'react';
 import { type OnCallSummary, onCallPeso } from '../../utils/onCallApprovalSummary';
 
 export default function OnCallApprovalSummary({ summary }: { summary: OnCallSummary }) {
-  return <div className="space-y-3 text-sm">
+  return <div className="min-w-0 max-w-full space-y-3 text-sm [overflow-wrap:anywhere]">
     <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
       <div className="col-span-2"><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Date needed</dt><dd className="mt-1 font-semibold">{summary.dateLabel}</dd></div>
       <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">On-call staff</dt><dd className="mt-1 font-semibold">{summary.staffLabel}</dd>{summary.days.length > 1 && <dd className="mt-1 text-xs text-slate-500 dark:text-slate-300">{summary.staffDays} staff-days across {summary.days.length} days</dd>}</div>
