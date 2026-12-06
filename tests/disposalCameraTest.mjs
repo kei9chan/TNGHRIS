@@ -18,6 +18,13 @@ const ws = (u = unit, test = true) =>
     u,
     test
   ]);
+const runQueue = (u = unit, test = true) =>
+  sql('select public.ops_disposal_review_queue($1,$2,null,null) v', [u, test]);
+const tick = async () => {
+  await role('postgres');
+  await db.exec('select disposal.camera_tick()');
+  await actor(11);
+};
 const setup = (x, a, p) => sql('select public.ops_disposal_setup($1,$2,$3,$4) v', [unit, x, a, p]);
 const write = (r, a, p, op = randomUUID(), u = unit) =>
   sql('select public.ops_disposal_run($1,$2,$3,$4,$5) v', [r, u, a, op, p]);
@@ -235,6 +242,17 @@ try {
   });
   row = await getRun(r);
   assert.equal(row.reconciliation.difference, 1);
+  await tick();
+  let task = (await runQueue()).items.find((i) => i.run.id === r);
+  assert.equal(task.open_count, true);
+  assert.equal(task.initial_status, 'mismatch');
+  assert.equal(task.initial_observed, 4);
+  await actor(13);
+  await assert.rejects(runQueue(), /reviewer access/);
+  await actor(14);
+  await assert.rejects(runQueue(), /reviewer access/);
+  await actor(11);
+  assert.ok(!(await runQueue(unit, false)).items.some((i) => i.run.id === r));
   ev = row.events.find((e) => e.id === ev.id);
   assert.equal(ev.original, 1);
   await review('correct_count', {
@@ -256,6 +274,15 @@ try {
   assert.equal(row.reconciliation.status, 'matched');
   assert.equal(row.reconciliation.automatic_count, 3);
   assert.equal(row.reconciliation.automatic_status, 'matched');
+  task = (await runQueue()).items.find((i) => i.run.id === r);
+  assert.equal(task.open_count, false);
+  assert.equal(task.initial_observed, 4);
+  await review('opening_inconclusive', {
+    run: r,
+    bag: row.bags.find((b) => b.bag_no === 3).id,
+    reason: 'Broken glass prevented viewing the opening'
+  });
+  assert.ok(!(await runQueue()).items.some((i) => i.run.id === r));
   const unlogged = event('crossing', anchor - 10 * minute, anchor - 10 * minute, 2);
   await device(unlogged);
   await actor(11);

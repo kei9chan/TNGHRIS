@@ -366,7 +366,8 @@ export function RunCard({
   manager,
   onUpdate,
   reload,
-  highlight
+  highlight,
+  reviewCount = false
 }: {
   key?: React.Key;
   run: Run;
@@ -376,6 +377,7 @@ export function RunCard({
   onUpdate: (r: Run) => void;
   reload: () => void;
   highlight: boolean;
+  reviewCount?: boolean;
 }) {
   const [photo, setPhoto] = useState(''),
     [error, setError] = useState(''),
@@ -538,7 +540,7 @@ export function RunCard({
           ))}
         </details>
       )}
-      {manager && ['mismatch', 'unverifiable'].includes(recon.status) && (
+      {manager && (reviewCount || ['mismatch', 'unverifiable'].includes(recon.status)) && (
         <>
           {!r.events.length && r.actual_at && (
             <Playback exit={exit} camera={r.camera} time={r.actual_at} />

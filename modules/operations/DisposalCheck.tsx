@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {NewRun} from './disposal/RunForm';
 import {RunCard,EventCard} from './disposal/Review';
 import Setup from './disposal/Setup';
+import RunExceptions from './disposal/RunExceptions';
 import type {CameraEvent,Exit,Run} from './disposal/model';
 import { formatDue, manilaDay } from './presentation';
 import { operationsRpc } from './service';
@@ -134,6 +135,7 @@ export default function DisposalCheck({ unit, initialDay, checkId, refresh }: {
             ...(log.manager
               ? [
                   ['exceptions', 'Unlogged disposals'],
+                  ['review', 'Run exceptions'],
                   ['setup', 'CCTV setup']
                 ]
               : [])
@@ -169,6 +171,16 @@ export default function DisposalCheck({ unit, initialDay, checkId, refresh }: {
         <p className="rounded-xl border border-amber-300 p-3 font-semibold">
           TEST EVENTS AND RUNS · excluded from live totals
         </p>
+      )}
+      {log && view === 'review' && log.manager && (
+        <RunExceptions
+          key={unit + '-' + test}
+          unit={unit}
+          test={test}
+          exits={log.exits}
+          revision={revision}
+          reload={reload}
+        />
       )}
       {log && view === 'exceptions' && log.manager && (
         <section className={panel}>
@@ -206,7 +218,7 @@ export default function DisposalCheck({ unit, initialDay, checkId, refresh }: {
           )}
         </>
       )}
-      {view !== 'setup' && (
+      {view !== 'setup' && view !== 'review' && (
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h3 className="text-lg font-bold">
             {view === 'exceptions' ? 'Review date' : 'Disposal run log'}

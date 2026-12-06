@@ -9,6 +9,7 @@ const db = await cameraFixture();
 const origin = 'http://127.0.0.1:4188';
 const harness = `import React from 'react';import {createRoot} from 'react-dom/client';import {BrowserRouter} from 'react-router-dom';import {AuthContext} from '/context/AuthContext.tsx';import OperationsStation from '/pages/OperationsStation.tsx';const user={id:document.cookie.split('=')[1],role:'Employee',roles:[]};createRoot(document.getElementById('root')).render(React.createElement(BrowserRouter,null,React.createElement(AuthContext.Provider,{value:{user}},React.createElement(OperationsStation))));`;
 const calls = {
+  ops_disposal_review_queue: ['p_unit', 'p_test', 'p_before', 'p_id'],
   ops_disposal_workspace: ['p_unit', 'p_day', 'p_test'],
   ops_disposal_run: ['p_id', 'p_unit', 'p_action', 'p_op', 'p'],
   ops_disposal_review: ['p_unit', 'p_exit', 'p_action', 'p_op', 'p'],
@@ -278,6 +279,10 @@ try {
   await mgr.type('article li textarea', 'Checked the bag opening in playback');
   await clickText(mgr, 'button', 'Save review');
   await waitText(mgr, 'Opening verified on CCTV');
+  await clickText(mgr, 'button', 'Run exceptions');
+  await waitText(mgr, 'Open count discrepancies');
+  await waitText(mgr, 'Broken glass');
+  await waitText(mgr, 'Matched');
   await clickText(mgr, 'button', 'Unlogged disposals');
   await waitText(mgr, 'Unlogged disposal · Trash exit');
   await clickText(mgr, 'button', 'Review count or link');
