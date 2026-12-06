@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/disposal-camera",
+      "destination": "/api/phone-push?workflow=disposal-camera"
+    },
+    {
       "source": "/api/report-theft",
       "destination": "/api/phone-push?workflow=theft-intake"
     },

@@ -1,0 +1,18 @@
+[Unit]
+Description=TNG Disposal Check branch connector
+After=network-online.target
+Wants=network-online.target
+[Service]
+User=disposal-camera
+Group=disposal-camera
+WorkingDirectory=/opt/tng-disposal
+EnvironmentFile=/etc/tng-disposal.env
+Environment=OPENCV_FFMPEG_LOGLEVEL=-8
+UMask=0077
+ExecStart=/opt/tng-disposal/venv/bin/python /opt/tng-disposal/connector.py run --config /opt/tng-disposal/exit-config.json
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+[Install]
+WantedBy=multi-user.target
