@@ -21,6 +21,7 @@ export function operationsToolViews(workspace: OpsWorkspace | null): string[] {
 }
 
 export const theftMenuLabel = 'Report Theft & Get a Reward';
+export const rewardSettingsView = 'Theft reward settings';
 export const bodInboxView = 'BOD Report Inbox';
 
 export function canOpenGuestPulse(user?: {position?: string; role?: string; roles?: string[]} | null) {
@@ -28,11 +29,11 @@ export function canOpenGuestPulse(user?: {position?: string; role?: string; role
     [user?.role,...(user?.roles || [])].some(role => ['Business Unit Manager','GeneralManager','Operations Director','Board of Director','Admin'].includes(String(role)));
 }
 
-export function workspaceLinks(pulse: boolean, inventory: boolean, unit = '') {
+export function workspaceLinks(pulse: boolean, inventory: boolean, unit = '', board = false) {
   return [
     {name:'Operations Station', path:'/operations', view:'Today'},
     {name:'Disposal Check', path:'/operations?view=Disposal%20Check', view:'Disposal Check'},
-    {name:theftMenuLabel, path:'/report-theft/' + (unit ? '?unit=' + encodeURIComponent(unit) : ''), view:null},
+    board ? {name:theftMenuLabel,path:'/operations?view='+encodeURIComponent(rewardSettingsView),view:rewardSettingsView} : {name:theftMenuLabel, path:'/report-theft/' + (unit ? '?unit=' + encodeURIComponent(unit) : ''), view:null},
     ...(pulse ? [{name:'Guest Pulse', path:'/operations?view=Guest%20Pulse', view:'Guest Pulse'}] : []),
     ...(inventory ? [{name:'Inventory Recon', path:'/operations?view=Inventory%20Recon', view:'Inventory Recon'}] : []),
   ];
@@ -41,6 +42,6 @@ export function workspaceLinks(pulse: boolean, inventory: boolean, unit = '') {
 export function workspaceSelected(path: string, pathname: string, search: string) {
   if (pathname !== '/operations') return false;
   const view = new URLSearchParams(search).get('view') || 'Today';
-  if (path === '/operations') return !['Disposal Check','Guest Pulse','Inventory Recon'].includes(view);
+  if (path === '/operations') return ![rewardSettingsView,'Disposal Check','Guest Pulse','Inventory Recon'].includes(view);
   return path.startsWith('/operations?') && new URLSearchParams(path.split('?')[1]).get('view') === view;
 }

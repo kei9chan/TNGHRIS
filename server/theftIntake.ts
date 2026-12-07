@@ -57,7 +57,7 @@ export default async function theftIntake(req:any,res:any) {
   res.setHeader('Referrer-Policy','no-referrer');
   try {
     if(req.method==='GET') {
-      const {data,error}=await pushClient().rpc('theft_reporting_units');
+      const {data,error}=await pushClient().rpc('theft_reporting_options');
       if(error)throw Error();
       return res.status(200).json({units:data});
     }
@@ -73,6 +73,7 @@ export default async function theftIntake(req:any,res:any) {
       ...(offered_amount===undefined?{}:{offered_amount}),bucket:rateBucket(req,time,'theft-rate')};
     const {data,error}=await pushClient().rpc('theft_intake_submit',signedArgs(time,'theft:intake',fields));
     if(error) {
+      if(error.code==='P0412')return res.status(412).json({error:'Live reporting has been turned off for this business unit. Earlier incidents can still be reported.'});
       if(error.code==='P0409')return res.status(412).json({error:'The reward changed. Review the updated amount and submit again.'});
       if(error.code==='P0429')return res.status(429).json({error:'Too many reports in a short period. Please try again shortly.'});
       if(error.code==='22023')return res.status(400).json({error:'Check the selected unit and report details, then try again.'});

@@ -1,6 +1,7 @@
 import InventoryRecon from '../modules/inventory/InventoryRecon';
 import {useInventoryAccess} from '../modules/inventory/useInventoryAccess';
 import Stock86 from './Stock86';
+import TheftRewardRates from '../modules/operations/TheftRewardRates';
 import TheftInbox from '../modules/operations/TheftInbox';
 import {isBod} from '../modules/employeeSnapshot/model';
 import DisposalCheck from '../modules/operations/DisposalCheck';
@@ -17,7 +18,7 @@ import ChecklistAccountability from '../modules/operations/ChecklistAccountabili
 import ChecklistPreview from '../modules/operations/ChecklistPreview';
 import {assignedPreview,type EmployeePreview} from '../modules/operations/checklistPreviewModel';
 import TodayList from '../modules/operations/TodayList';
-import { operationsMainViews, operationsToolViews, workspaceLinks, workspaceSelected, canOpenGuestPulse, bodInboxView } from '../modules/operations/navigation';
+import { operationsMainViews, operationsToolViews, workspaceLinks, workspaceSelected, canOpenGuestPulse, bodInboxView, rewardSettingsView } from '../modules/operations/navigation';
 import {latestVersion} from '../modules/operations/creation';
 import TemplateEditor from '../modules/operations/TemplateEditor';
 import AssignmentEditor from '../modules/operations/AssignmentEditor';
@@ -52,7 +53,7 @@ export default function OperationsStation() {
   useEffect(()=>()=>{openSeq.current++;},[]);
   const detailIdRef=useRef<string|null>(null);detailIdRef.current=detail?.id||null;
   const [updatedAt,setUpdatedAt]=useState<Date|null>(null);
-  const summaryView=['Today','Tasks','Progress','Team Progress','Disposal Check',bodInboxView].includes(tab);
+  const summaryView=['Today','Tasks','Progress','Team Progress','Disposal Check',bodInboxView,rewardSettingsView].includes(tab);
   useEffect(()=>{setQuery('');setFilter(tab==='Today'?'Due Today':'All');},[tab]);
   const [delegateId,setDelegateId]=useState(''),[delegateCreate,setDelegateCreate]=useState(false),[delegateAssign,setDelegateAssign]=useState(false);
   const loadSeq=useRef(0);
@@ -70,7 +71,7 @@ export default function OperationsStation() {
   const pulseAccess=canOpenGuestPulse(user);
   const boardAccess=isBod(user);
   const stockAccess=pulseAccess||[user?.role,...(user?.roles||[])].some(r=>['HR Manager','HR Staff'].includes(String(r)));
-  const workspaceTools=[...(boardAccess?[bodInboxView]:[]),'Checklist history',...(pulseAccess?['Needs attention']:[]),...operationsToolViews(data),...(pulseAccess?['Checklist Results','Guest Pulse']:[]),...(stockAccess?['86 Reports']:[]),...(inventoryAccess?['Inventory Recon']:[])];
+  const workspaceTools=[...(boardAccess?[bodInboxView,rewardSettingsView]:[]),'Checklist history',...(pulseAccess?['Needs attention']:[]),...operationsToolViews(data),...(pulseAccess?['Checklist Results','Guest Pulse']:[]),...(stockAccess?['86 Reports']:[]),...(inventoryAccess?['Inventory Recon']:[])];
   const hasLibraries=!!data?.masterAdmin||!!data?.units.some(u=>u.edit||u.assign);
   const canMaster=!!data?.masterAdmin;
   const load=useCallback(async(silent=false)=>{
@@ -83,7 +84,7 @@ export default function OperationsStation() {
   useEffect(()=>{const refresh=()=>{if(document.visibilityState==='visible')void load(true);};window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);return()=>{window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};},[load]);
   useEffect(()=>{if(!detailRun&&!['Today','Tasks','Progress','Team Progress'].includes(tab))return;const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void load(true);},detailRun||tab==='Team Progress'?15000:30000);return()=>window.clearInterval(timer);},[detailRun,tab,load]);
   useEffect(()=>{try {const linked=searchParams.get('unit');const saved=linked||localStorage.getItem(preferenceKey);if(saved)setUnit(saved);}catch{/* Preferences do not affect permissions. */}},[preferenceKey]);
-  const disposalLinkUnit=(tab==='Disposal Check'||tab===bodInboxView)?searchParams.get('unit'):null;
+  const disposalLinkUnit=(tab==='Disposal Check'||tab===bodInboxView||tab===rewardSettingsView)?searchParams.get('unit'):null;
   useEffect(()=>{if(disposalLinkUnit)setUnit(disposalLinkUnit);},[disposalLinkUnit]);
   function switchUnit(next:string){
     if(disposalLinkUnit){
@@ -139,7 +140,7 @@ export default function OperationsStation() {
           <div className="flex w-full min-w-0 items-end gap-3 xl:flex-1 xl:border-l xl:pl-5 dark:border-slate-700" ref={setInventoryHeader}>{!inventoryView&&<>{tab!=='Checklist Results'&&<UnitPicker units={data?.units||[]} value={unit} onChange={switchUnit}/>}<button className={buttonClass} disabled={loading||busy} onClick={()=>void load(tab==='Disposal Check'||tab===bodInboxView)}>Refresh</button></>}</div>
         </header>
         <nav aria-label="Operations workspaces" className="flex flex-wrap gap-2 border-b border-slate-200 bg-violet-50/60 px-4 py-4 sm:px-6 dark:border-slate-700 dark:bg-slate-800/40">
-          {workspaceLinks(pulseAccess,inventoryAccess||inventoryView,unit).map(link=>{
+          {workspaceLinks(pulseAccess,inventoryAccess||inventoryView,unit,boardAccess).map(link=>{
             const active=workspaceSelected(link.path,'/operations',searchParams.toString());
             const classes=(active?primaryClass:buttonClass)+' inline-flex items-center justify-center text-center';
             return link.view?<button key={link.name} type="button" className={classes} aria-current={active?'page':undefined} onClick={()=>navigate(link.view!)}>{link.name}</button>
@@ -152,10 +153,14 @@ export default function OperationsStation() {
           {!inventoryView&&message&&<p role="status" className="rounded-xl bg-violet-50 p-3 text-sm text-violet-800 dark:bg-violet-950/40 dark:text-violet-200">{message}</p>}
           {!inventoryView&&error&&<div role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800 dark:bg-red-950/30 dark:text-red-200"><p>{error}</p><button className="mt-2 underline" onClick={()=>unit?switchUnit(''):void load()}>Retry / reset workspace</button></div>}
           {inventoryView?<InventoryRecon key={user?.id} headerContainer={inventoryHeader}/>:loading?<p role="status" className="py-16 text-center text-slate-500">Loading your authorized workspace…</p>:data&&<>
-            <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-2xl font-bold">{knownTab?title:'Choose a workspace view'}</h2><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{selection?.name||'All authorized business units'} · {manilaDay(new Date())} · Manila time</p></div>{tab!=='Today'&&tab!=='Disposal Check'&&tab!==bodInboxView&&(canEdit||canAssign)&&<div className="flex flex-wrap gap-2">{canEdit&&<button className={buttonClass} onClick={()=>void openEditor('task')}>Create task</button>}{canAssign&&<button className={primaryClass} onClick={()=>void openAssign('')}>Assign work</button>}</div>}</div>
+            <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-2xl font-bold">{knownTab?title:'Choose a workspace view'}</h2><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{selection?.name||'All authorized business units'} · {manilaDay(new Date())} · Manila time</p></div>{tab!=='Today'&&tab!=='Disposal Check'&&tab!==bodInboxView&&tab!==rewardSettingsView&&(canEdit||canAssign)&&<div className="flex flex-wrap gap-2">{canEdit&&<button className={buttonClass} onClick={()=>void openEditor('task')}>Create task</button>}{canAssign&&<button className={primaryClass} onClick={()=>void openAssign('')}>Assign work</button>}</div>}</div>
             {!knownTab&&<button className={primaryClass} onClick={()=>navigate('Today')}>Open Today</button>}
             {['Scheduling','Coverage'].includes(tab)&&<AutomationWorkspace workspace={data} unit={unit} rulesView={tab==='Scheduling'} onNavigate={navigate} onOpen={openAssignment}/>}
             {['Needs attention','Checklist history'].includes(tab)&&<ChecklistAccountability key={unit+tab} unit={unit} history={tab==='Checklist history'} onOpen={openAssignment}/>}
+            {tab===rewardSettingsView&&boardAccess&&<div className="space-y-4">
+              <TheftRewardRates key={unit} unit={unit} expanded/>
+              <a className={buttonClass+' inline-flex'} href={'/report-theft/'+(unit?'?unit='+encodeURIComponent(unit):'')} referrerPolicy="no-referrer">Open anonymous reporting page</a>
+            </div>}
             {tab===bodInboxView&&boardAccess&&<TheftInbox key={[user?.id,unit,searchParams.get('report')].join('/')} unit={unit} reportId={searchParams.get('report')} refresh={updatedAt?.getTime()}/>}
             {tab==='Disposal Check'&&knownTab&&<DisposalCheck key={[user?.id,unit,searchParams.get('day'),searchParams.get('check')].join('/')} unit={unit} initialDay={searchParams.get('day')} checkId={searchParams.get('check')} refresh={updatedAt?.getTime()}/>}
             {tab==='Checklist Results'&&pulseAccess&&<ChecklistResults key={user?.id}/>}
@@ -198,7 +203,7 @@ export default function OperationsStation() {
     <nav data-mobile-footer aria-label="Operations bottom navigation" className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-4 border-t border-slate-200 bg-white lg:hidden dark:border-slate-700 dark:bg-slate-900" style={{paddingBottom:'env(safe-area-inset-bottom)'}}>
       {mainTabs.map(view=><button key={view} type="button" aria-current={tab===view?'page':undefined} onClick={()=>navigate(view)} className={`flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold ${tab===view?'text-violet-700 dark:text-violet-300':'text-slate-500 dark:text-slate-400'}`}><OpsIcon name={view} className="h-6 w-6"/>{view}</button>)}
     </nav>
-    {!inventoryView&&tab!=='Disposal Check'&&tab!==bodInboxView&&canEdit&&!loading&&<button aria-label="Create an operational task" title="Create task" className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-[#3d1952] text-3xl font-light text-white shadow-xl hover:bg-violet-800 lg:bottom-28" onClick={()=>void openEditor('task')}>+</button>}
+    {!inventoryView&&tab!=='Disposal Check'&&tab!==bodInboxView&&tab!==rewardSettingsView&&canEdit&&!loading&&<button aria-label="Create an operational task" title="Create task" className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-[#3d1952] text-3xl font-light text-white shadow-xl hover:bg-violet-800 lg:bottom-28" onClick={()=>void openEditor('task')}>+</button>}
     {data&&importing&&<ChecklistImport unit={unit} unitName={selection?.name||'TNG Master Library'} onClose={()=>setImporting(false)} onSaved={()=>load()}/>}
     {data&&editor&&<TemplateEditor workspace={resources||data} unit={editor.template?(editor.template.business_unit_id||''):unit} kind={editor.kind} template={editor.template} onClose={()=>{setEditor(null);setResources(null);}} onSaved={()=>load()}/>}
     {data&&assign!==null&&<AssignmentEditor allowTest={[user?.role,...(user?.roles||[])].some(r=>String(r)==='Admin')} workspace={resources||data} unit={unit} initialVersion={assign} onClose={()=>{setAssign(null);setResources(null);}} onSaved={()=>load()}/>}
