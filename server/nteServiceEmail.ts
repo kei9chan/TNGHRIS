@@ -42,7 +42,7 @@ export async function deliverServiceEmail(client:any, token:string, options:{ren
     else failure=`mail_provider_${response.status}`;
   }catch(e){
     const code=e instanceof Error?e.message:'';
-    failure=['mail_provider_unconfigured','pdf_invalid','pdf_render_failed','pdf_external_image','lease_expired','retry_window_ended','database_failed'].includes(code)?code:'delivery_unconfirmed';
+    failure=['mail_provider_unconfigured','pdf_invalid','pdf_render_failed','pdf_render_stylesheet','pdf_render_browser','pdf_render_document','pdf_render_images','pdf_render_print','pdf_external_image','lease_expired','retry_window_ended','database_failed'].includes(code)?code:'delivery_unconfirmed';
   }
   // If this write fails, the lease expiry handler records an unconfirmed send.
   // It never resets the provider-attempt timestamp or creates a new send key.
