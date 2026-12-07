@@ -79,7 +79,7 @@
   "functions": {
     "api/cron/approval-reminders.ts": {
       "maxDuration": 300,
-      "includeFiles": "node_modules/@sparticuz/chromium/bin/**"
+      "includeFiles": "node_modules/{@sparticuz/chromium/bin/**,tailwindcss/lib/css/preflight.css}"
     }
   }
 }

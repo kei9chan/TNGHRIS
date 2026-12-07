@@ -30,7 +30,7 @@ export default function NTEServiceEmail({nteId,refresh,onChanged}:{nteId:string;
    <p>Recorded service: {phTime(delivery.servedAt)}</p>
    {delivery.sentAt&&<p>Sent: {phTime(delivery.sentAt)}</p>}
    {delivery.attemptedAt&&!delivery.sentAt&&<p>Last attempt: {phTime(delivery.attemptedAt)}</p>}
-   {delivery.error&&<p className="text-amber-800 dark:text-amber-200">{delivery.error}</p>}
+   {delivery.error&&<p className="text-amber-800 dark:text-amber-200">{String(delivery.error).startsWith('pdf_') ? 'The served PDF could not be prepared. No email was submitted for this attempt. If a retry gives the same result, contact the HRIS administrator.' : delivery.error}</p>}
    <div className="flex flex-wrap gap-2">
     {delivery.hasPdf&&<Button variant="secondary" disabled={busy} onClick={download}>Download served PDF</Button>}
     {delivery.canRetry&&<Button disabled={busy} onClick={retry}>{busy?'Please wait…':'Retry service email'}</Button>}

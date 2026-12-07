@@ -97,3 +97,22 @@ assert.deepEqual((await q("select private.nte_service_report('2026-12-07',true) 
 assert.equal((await q("select has_function_privilege('authenticated','private.nte_service_report(date,boolean)','execute') ok"))[0].ok,false);
 console.log('Passed: 3 daily employee reminders, Monday digest, HR-only routing with Kay copied, fourth-day escalation, age, service cancellation, and closed-case filtering.');
 await db.close();
+
+const sample = {...item, id:'case/1', number:'NTE-01 (SAMPLE)', employee:'Sample', serviceDays:3};
+const report = buildEmail({kind:'weekly_report',day:'2026-12-07',cc:'hr@example.com',cases:[
+  sample, {...sample, id:'case/2', number:'NTE-02', employee:'A < B', serviceDays:7},
+  {...sample, id:'case/3', serve:false, action:'Review response & deadline'}
+]});
+assert.match(report.html,/2 awaiting personal service · 1 other open task</);
+assert.match(report.html,/Longest wait for personal service: 7 days/);
+assert.ok(report.html.indexOf('NTE-02') < report.html.indexOf('NTE-01'));
+assert.match(report.html,/A &lt; B/);
+assert.match(report.html,/case%2F1/);
+assert.doesNotMatch(report.html,/NTE-01 \(SAMPLE\)/);
+assert.match(report.html,/Review response &amp; deadline/);
+assert.match(report.text,/Longest wait for personal service: 7 days/);
+assert.deepEqual(report.cc,['hr@example.com']);
+const empty = buildEmail({kind:'service_report',cases:[],cc:'hr@example.com',day:'2026-12-07'});
+assert.match(empty.html,/0 awaiting personal service/);
+assert.doesNotMatch(empty.html,/Longest wait/);
+console.log('Passed: weekly and daily HTML overview, priority ordering, safe case links, plain text, and empty digest.');
