@@ -19,18 +19,18 @@ async function downloadOriginal(id:string){
  const url=URL.createObjectURL(new Blob([bytes],{type:data.filename.toLowerCase().endsWith('.xlsx')?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv'}));
  const anchor=document.createElement('a');anchor.href=url;anchor.download=data.filename;anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-export default function AttendanceImportApprovals({scope,from,to,onApplied}:{scope:string;from:string;to:string;onApplied:()=>void}){
+export default function AttendanceImportApprovals({scope,from,to,onApplied,onDecision,reviewId}:{scope:string;from:string;to:string;onApplied?:()=>void;onDecision?:(status:string)=>void;reviewId?:string}){
  const [items,setItems]=useState<Review[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[revision,setRevision]=useState(0);
  const [notes,setNotes]=useState<Record<string,string>>({}),[selected,setSelected]=useState<Record<string,boolean>>({});
  const deciding=useRef(false);
  useEffect(()=>{let active=true;if(!scope||!from||!to)return;setError('');
   supabase.rpc('get_actual_attendance_import_reviews',{p_scope:scope,p_from:from,p_to:to}).then(({data,error})=>{
-   if(!active)return;if(error)setError(error.message);else setItems(data||[]);
-  });return()=>{active=false;};},[scope,from,to,revision]);
+   if(!active)return;if(error)setError(error.message);else setItems((data||[]).filter((r:Review)=>!reviewId||r.id===reviewId));
+  });return()=>{active=false;};},[scope,from,to,revision,reviewId]);
  async function decide(id:string,action:'approve'|'reject'|'return'){
   if(deciding.current)return;deciding.current=true;setBusy(true);setError('');try{const {data,error}=await supabase.rpc('review_actual_attendance_import',{
    p_review:id,p_action:action,p_note:notes[id]?.trim()||null});if(error)throw error;
-   setRevision(v=>v+1);if(data?.status==='approved')onApplied();
+   setRevision(v=>v+1);if(data?.status==='approved')onApplied?.();onDecision?.(data?.status || action);
   }catch(e){setError((e as Error).message);}finally{deciding.current=false;setBusy(false);}
  }
  const pending=items.filter(item=>item.status==='pending_hr_manager'||item.status==='pending_bod');

@@ -1,4 +1,5 @@
 export type ApprovalRequestKind =
+  | 'attendance_fix'
   | 'attendance'
   | 'leave'
   | 'wfh'
@@ -15,6 +16,7 @@ export type ApprovalRequestKind =
   | 'account_deletion';
 
 const approvalPaths: Record<ApprovalRequestKind, string> = {
+  attendance_fix: '/approvals',
   attendance: '/payroll/attendance-requests',
   leave: '/payroll/leave',
   wfh: '/payroll/wfh-requests',
@@ -38,6 +40,7 @@ export const getApprovalReviewUrl = (kind: ApprovalRequestKind, requestId: strin
   if (kind === 'leave' || kind === 'wfh' || kind === 'overtime') {
     return `/approvals?type=${kind}&item=${encodedId}`;
   }
+  if (kind === 'attendance_fix') return `/approvals?type=attendance_fix&item=${encodedId}`;
   if (kind === 'manpower') return `/approvals?type=manpower&item=${encodedId}`;
   if (kind === 'offer') return `/approvals?type=offer&item=${encodedId}`;
   if (kind === 'asset') return `/approvals?type=asset&item=${encodedId}`;

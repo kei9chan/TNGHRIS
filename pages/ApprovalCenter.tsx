@@ -1,6 +1,8 @@
 import InventoryApprovalQueue from '../modules/inventory/InventoryApprovalQueue';
 import TimeApprovalHistory from '../components/approvals/TimeApprovalHistory';
 import LeaveApprovalSummary from '../components/approvals/LeaveApprovalSummary';
+import {useAttendanceFixBatches} from '../modules/payroll/useAttendanceFixBatches';
+import AttendanceImportApprovals from '../modules/payroll/AttendanceImportApprovals';
 import PayrollAttendanceInbox from '../modules/payroll/PayrollAttendanceInbox';
 import OvertimeWeekReview from '../components/overtime/OvertimeWeekReview';
 import OBApprovalQueue from '../modules/official-business/OBApprovalQueue';
@@ -67,6 +69,7 @@ const DEFAULT_FILTERS = { search: '', businessUnit: '', department: '', kind: ''
 
 const KIND_META: Record<Kind, { title: string; badge: string; rule: string }> = {
   account_deletion: {title:'Email Account Deletions',badge:'bg-rose-100 text-rose-800',rule:'Old HRIS email logins awaiting Kay Lacap’s BOD decision.'},
+  attendance_fix: {title:'Payroll attendance fixes',badge:'bg-violet-100 text-violet-800',rule:'Review attendance corrections for the selected business unit and cutoff.'},
   attendance: {title:'Attendance',badge:'bg-violet-100 text-violet-800',rule:'Attendance reports awaiting direct-manager or authorized HR action.'},
   nte: { title: 'NTE Approval', badge: 'bg-red-100 text-red-800', rule: 'Notices to Explain awaiting your assigned approval step.' },
   pan: { title: 'PAN', badge: 'bg-purple-100 text-purple-800', rule: 'Personnel Action Notices awaiting your assigned routing step.' },
@@ -82,7 +85,7 @@ const KIND_META: Record<Kind, { title: string; badge: string; rule: string }> = 
   pay_package: { title: 'Pay Packages', badge: 'bg-fuchsia-100 text-fuchsia-800', rule: 'Compensation packages awaiting your assigned independent approval.' },
 };
 
-const GROUP_ORDER: Kind[] = ['account_deletion','pay_package','attendance','nte', 'pan', 'benefit', 'award', 'offer', 'asset', 'wfh', 'leave', 'overtime', 'requisition', 'manpower'];
+const GROUP_ORDER: Kind[] = ['account_deletion','pay_package','attendance_fix','attendance','nte', 'pan', 'benefit', 'award', 'offer', 'asset', 'wfh', 'leave', 'overtime', 'requisition', 'manpower'];
 const CHANGE_KINDS = new Set<Kind>(['pan', 'requisition', 'pay_package']);
 const BULK_KINDS = new Set<Kind>(['leave', 'wfh', 'overtime', 'nte', 'manpower', ...CHANGE_KINDS]);
 const TIME_KINDS = new Set<Kind>(['leave', 'wfh', 'overtime']);
@@ -194,8 +197,10 @@ export default function ApprovalCenter() {
   const approvals = useApprovals({ user, isHR: roles.has(Role.HRStaff), reporteeIds, kind: queueKind });
   const additional = useAdditionalApprovals(user, queueKind, true);
   const attendance = useAttendanceIssues({enabled: !queueKind || queueKind === 'attendance'});
+  const fixes = useAttendanceFixBatches(!queueKind || queueKind === 'attendance_fix' ? user?.id : undefined);
   const requestedItem = getApprovalRequestId(searchParams);
   const requestedType = searchParams.get('type');
+  const requestedFix = queueKind === 'attendance_fix' ? fixes.batches.find(batch => batch.id === requestedItem) : undefined;
   const requestedLeave = requestedType === 'leave' ? approvals.pendingLeaveApprovals.find(request => request.id === requestedItem) || null : null;
   const requestedWfh = requestedType === 'wfh' ? approvals.pendingWfhApprovals.find(request => request.id === requestedItem) || null : null;
   const requestedOvertime = requestedType === 'overtime' ? approvals.pendingOtApprovals.find(request => request.id === requestedItem) || null : null;
@@ -419,11 +424,21 @@ export default function ApprovalCenter() {
       reviewUrl: getApprovalReviewUrl('pay_package', row.id),
     }));
     const accountDeletionItems: ApprovalItem[] = (additional.pendingAccountDeletionApprovals || []).map(row=>({id:row.id,canonicalKey:`account_deletion:${row.id}`,kind:'account_deletion',reference:`DEL-${row.id.slice(0,8).toUpperCase()}`,employeeId:row.targetId,employee:row.employeeName,businessUnit:'HRIS account',department:'Account access',start:new Date(row.createdAt),end:new Date(row.createdAt),duration:row.email,status:row.status,currentStep:'Kay Lacap · BOD approval',reason:row.reason,details:row.email,bulkSelectable:false,reviewUrl:getApprovalReviewUrl('account_deletion',row.id)}));
+    const fixItems: ApprovalItem[] = fixes.batches.map(batch => ({
+      id: batch.id, canonicalKey: 'attendance_fix:' + batch.id, kind: 'attendance_fix',
+      reference: batch.filename, employee: batch.scope_name, businessUnitId: batch.business_unit_id,
+      businessUnit: batch.scope_name, department: 'Payroll', start: new Date(batch.submitted_at),
+      end: new Date(batch.submitted_at), duration: batch.date_from + ' – ' + batch.date_to,
+      details: batch.eligible + ' eligible fixes · ' + batch.date_from + ' – ' + batch.date_to,
+      status: 'Pending approval', currentStep: batch.status === 'pending_bod' ? 'BOD approval' : 'HR Manager review',
+      route: batch.status === 'pending_bod' ? 'BOD_REQUIRED' : undefined,
+      bulkSelectable: false, reviewUrl: getApprovalReviewUrl('attendance_fix',batch.id),
+    }));
     const canonical = new Map<string, ApprovalItem>();
     attendance.pending.forEach(r=>canonical.set('attendance:'+r.id,{id:r.id,canonicalKey:'attendance:'+r.id,kind:'attendance',reference:'ATT-'+r.id.slice(0,8).toUpperCase(),employeeId:r.employee_id,employee:r.employeeName,employeeCode:r.employeeCode,businessUnit:r.businessUnit||'Not assigned',department:r.department||'Not assigned',start:new Date(r.submitted_at),end:new Date(r.due_at),duration:r.work_date,status:'Pending approval',currentStep:'Direct manager / HR review',details:issueLabels[r.kind]+' · '+shiftText(r.schedule),reason:r.category,exception:new Date(r.due_at).getTime()<Date.now()?'Overdue attendance response':undefined,bulkSelectable:false,reviewUrl:getApprovalReviewUrl('attendance',r.id)}));
-    [...accountDeletionItems, ...payPackageItems, ...ntes, ...pans, ...benefitItems, ...awardItems, ...offerItems, ...assetItems, ...wfh, ...leave, ...overtime, ...requisitions, ...manpower].forEach(item => { if (!canonical.has(item.canonicalKey)) canonical.set(item.canonicalKey, item); });
+    [...fixItems, ...accountDeletionItems, ...payPackageItems, ...ntes, ...pans, ...benefitItems, ...awardItems, ...offerItems, ...assetItems, ...wfh, ...leave, ...overtime, ...requisitions, ...manpower].forEach(item => { if (!canonical.has(item.canonicalKey)) canonical.set(item.canonicalKey, item); });
     return Array.from(canonical.values());
-  }, [approvals, additional, attendance.rows, employeeMeta, businessUnitLabels, departmentLabels]);
+  }, [approvals, additional, fixes.batches, attendance.rows, employeeMeta, businessUnitLabels, departmentLabels]);
 
   const filtered = useMemo(() => items.filter(item => {
     if (queueKind && item.kind !== queueKind) return false;
@@ -495,15 +510,15 @@ export default function ApprovalCenter() {
   };
 
   if (!user) return null;
-  const loading = approvals.approvalsLoading || additional.additionalApprovalsLoading || attendance.loading;
-  const error = approvals.approvalError || additional.additionalApprovalError || attendance.error || loadError;
+  const loading = approvals.approvalsLoading || additional.additionalApprovalsLoading || attendance.loading || fixes.loading;
+  const error = approvals.approvalError || additional.additionalApprovalError || attendance.error || fixes.error || loadError;
   const controlClasses = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm outline-none placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 dark:border-slate-500 dark:bg-slate-700 dark:text-white dark:placeholder:text-slate-300 dark:focus:border-indigo-400 dark:focus:ring-indigo-900';
   return <div ref={pendingSection} id="pending-approvals" className="scroll-mt-24 space-y-5 pb-12 text-slate-900 dark:text-slate-100" style={{overflowAnchor: 'none'}}>
     {disapproving&&<BulkDisapprovalDialog kind={disapproving.kind} items={disapproving.items} onClose={()=>setDisapproving(null)} onDone={async()=>{setSelected(new Set());await approvals.refreshApprovals();}} />}
     {decisionMessage && <ApprovalOutcome message={decisionMessage} onReturn={() => { setDecisionMessage(''); closeRequestedReview(); }} />}
     <div className="flex flex-wrap items-end justify-between gap-3"><div><h1 className="text-3xl font-bold text-slate-900 dark:text-white">{queueKind ? `${KIND_META[queueKind].title} · Pending` : 'Approval Center'}</h1>{!queueKind && <p className="mt-1 text-slate-500 dark:text-slate-300">The single queue for every approval requiring your action.</p>}</div><Link to="/dashboard" className="font-semibold text-indigo-600 dark:text-indigo-300">← Dashboard</Link></div>
     {loading && <p role="status" className="text-sm text-slate-500 dark:text-slate-300">Updating approval queues…</p>}
-    {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-800"><b>Some approval data could not be loaded.</b> {error} <button onClick={() => Promise.all([approvals.refreshApprovals(), additional.refreshAdditionalApprovals(), attendance.load()])} className="min-h-11 font-semibold underline">Retry loading approvals</button></div>}
+    {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-800"><b>Some approval data could not be loaded.</b> {error} <button onClick={() => Promise.all([approvals.refreshApprovals(), additional.refreshAdditionalApprovals(), attendance.load(), fixes.load()])} className="min-h-11 font-semibold underline">Retry loading approvals</button></div>}
     {requestedItem && !['offer', 'asset'].includes(requestedType || '') && !loading && !items.some(item => item.id === requestedItem) && !error && <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900"><b>This request is no longer awaiting your action.</b> It may already be processed, reassigned, or outside your authorized scope.</div>}
     {!approverConfigs.conditionalTimeApprovals.valid && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900"><b>Conditional approval routing needs an Admin.</b> {approverConfigs.conditionalTimeApprovals.invalid_reason || 'At least one active BOD approver must be selected.'}</div>}
     {!queueKind && <><div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">{[['Pending approvals', items.length + schedulePending.length + obPendingCount + inventoryPendingCount, 'bg-blue-50 text-blue-700'], ['Manager only', managerOnlyCount, 'bg-emerald-50 text-emerald-700'], ['BOD required', bodRequiredCount, 'bg-violet-50 text-violet-700'], ['Due today', dueTodayCount, 'bg-orange-50 text-orange-700'], ['Overdue', overdueCount, 'bg-red-50 text-red-700'], ['High risk / exceptions', exceptionCount, 'bg-amber-50 text-amber-700']].map(([label, value, color]) => <div key={String(label)} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-600 dark:bg-slate-800 sm:p-5"><div className={`inline-flex rounded-lg px-3 py-1 text-2xl font-bold ${color}`}>{value}</div><p className="mt-2 text-sm text-slate-600 dark:text-slate-200">{label}</p></div>)}</div>
@@ -517,6 +532,12 @@ export default function ApprovalCenter() {
       <ul className="mt-3 space-y-1 text-sm">{schedulePending.map(row => <li key={row.id}>{row.employeeName} · week of {row.week} · {row.reason || 'No note provided'}</li>)}</ul>
     </section>}
     <PayrollAttendanceInbox/></>}
+    {requestedFix && <section key={requestedFix.id} className="space-y-2">
+      <h2 className="text-lg font-bold">{requestedFix.scope_name} · {requestedFix.date_from} – {requestedFix.date_to}</h2>
+      <AttendanceImportApprovals scope={requestedFix.scope_id} from={requestedFix.date_from} to={requestedFix.date_to} reviewId={requestedFix.id}
+        onDecision={status=>{setDecisionMessage(status==='approved'?'Attendance fixes approved and applied.':status==='pending_bod'?'Attendance fixes sent for BOD approval.':'Attendance decision saved.');closeRequestedReview();void fixes.load();}}/>
+    </section>}
+    {queueKind==='attendance_fix' && requestedItem && !requestedFix && !fixes.loading && !fixes.error && <p role="status">This batch is no longer awaiting your approval.</p>}
     {(!queueKind || queueKind==='leave' || queueKind==='overtime') && <TimeApprovalHistory key={user.id} />}
     {queueKind && <button type="button" onClick={() => setFiltersOpen(open => !open)} aria-expanded={filtersOpen} aria-controls="approval-filters" className="min-h-11 rounded-lg border border-slate-300 px-4 text-sm font-semibold">{filtersOpen ? 'Hide filters' : 'Filter requests'}</button>}
     {(!queueKind || filtersOpen) && <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-600 dark:bg-slate-800">
@@ -535,6 +556,7 @@ export default function ApprovalCenter() {
       </div>
 
       <div className="space-y-3">{groups.map(group => {
+        if(group.kind==='attendance_fix' && requestedFix) return null;
         if(group.kind==='overtime') return <OvertimeWeekReview key="overtime" requestIds={group.items.map(item=>item.id)} initialRequestId={requestedItem||undefined} onChanged={()=>{setDecisionMessage('Your overtime decision was saved. Other required approvals remain pending.');void approvals.refreshApprovals();}} />;
         const selectableRequests = group.items.filter(item => item.bulkSelectable);
         const exceptions = group.items.filter(needsIndividualReview);

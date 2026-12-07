@@ -13,12 +13,13 @@ const noop=()=>{}, component=fn=>({__esModule:true,default:fn});
 let params=new URLSearchParams('type=nte'),states=[],cursor=0,effects=[],navigation=[];
 let timeScope,additionalScope,attendanceEnabled;
 const hooks={...React,useState:initial=>{const i=cursor++;if(!(i in states))states[i]=typeof initial==='function'?initial():initial;return[states[i],v=>{states[i]=typeof v==='function'?v(states[i]):v;}];},useMemo:fn=>fn(),useEffect:fn=>effects.push(fn),useLayoutEffect:noop,useRef:()=>({current:null}),lazy:()=>()=>React.createElement('div',null,'Exact request review dialog')};
-const queueValues={};
+const queueValues={leaveTypes:[]};
 const queues=new Proxy(queueValues,{get:(target,name)=>name in target?target[name]:String(name).startsWith('pending')?[]:false});
 const date=new Date('2026-10-14T00:00:00Z');
 queueValues.pendingNTEApprovals=[1,2].map(n=>({id:`nte-${n}`,canonicalKey:`nte:${n}`,employeeId:'employee',employeeName:`NTE employee ${n}`,reference:`NTE-${n}`,createdAt:date,status:'Pending',currentStep:'HR approval',category:'Attendance',assignedHandler:'HR',caseReference:'CASE'}));
 queueValues.pendingRequisitionApprovals=[{id:'job-one',canonicalKey:'requisition:one',title:'Other category job',reference:'JOB',createdAt:date,status:'Pending',currentStep:'HR'}];
 const dependencies={
+ '../modules/payroll/useAttendanceFixBatches':{useAttendanceFixBatches:()=>({batches:[],error:'',loading:false})},
  react:hooks,'react-router-dom':{Link:({to,children,...props})=>React.createElement('a',{href:to,...props},children),useLocation:()=>({key:params.toString()}),useNavigate:()=>url=>navigation.push(url),useSearchParams:()=>[params]},
  '../hooks/useAuth':{useAuth:()=>({user:{id:'fixture',role:'HR Staff',roles:[]}})},
  '../hooks/useApprovals':{useApprovals:options=>{timeScope=options.kind;return queues;}},'../hooks/useAdditionalApprovals':{useAdditionalApprovals:(_user,kind)=>{additionalScope=kind;return queues;}},
