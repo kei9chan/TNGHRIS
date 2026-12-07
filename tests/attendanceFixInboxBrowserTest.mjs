@@ -17,9 +17,14 @@ const client = {
         if(name==='get_pending_attendance_fix_batches')return {data:pending?[batch]:[]};
         if(name==='get_actual_attendance_import_reviews'){
           if(args.p_scope!==batch.scope_id||args.p_from!==batch.date_from||args.p_to!==batch.date_to)throw Error('Wrong cutoff');
-          return {data:[{...batch,canAct:true,preview:{rows:[],ready:60,duplicates:0}}]};
+          return {data:[{...batch,hr_approved_by_name:'Fixture HR',evidenceChanged:sessionStorage.getItem('stale')==='yes',canAct:true,preview:{rows:[],ready:60,duplicates:0}}]};
+        }
+        if(name==='refresh_actual_attendance_import'){
+          if(args.p_review!==batch.id)throw Error('Wrong refresh');
+          pending=false;return {data:{status:'pending_hr_manager'}};
         }
         if(name==='review_actual_attendance_import'){
+          if(sessionStorage.getItem('fail')==='yes') return {error:{message:'Fixture lock: reopen the batch.'}};
           if(args.p_review!==batch.id||args.p_action!=='approve')throw Error('Wrong decision');
           pending=false;return {data:{status:'approved'}};
         }
@@ -55,6 +60,17 @@ try {
     await page.goBack();
     await page.waitForFunction(()=>location.pathname==='/dashboard');
     assert.equal(await page.$(link),null);
+    await page.evaluate(()=>sessionStorage.setItem('fail','yes'));
+    await page.reload();await page.waitForSelector(link);await page.click(link);
+    const button=async label=>(await page.waitForFunction(name=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent===name),{timeout:5000},label)).asElement();
+    await (await button('Approve and apply 60 fixes')).click();
+    await page.waitForFunction(()=>document.querySelector('[role="alert"]')?.textContent.includes('Fixture lock'));
+    assert.ok(await page.$eval('[role="alert"]',el=>el.parentElement.textContent.includes('Approve and apply 60 fixes')));
+    await page.evaluate(()=>sessionStorage.setItem('stale','yes'));
+    await page.reload();
+    await (await button('Refresh and send to HR')).click();
+    await page.waitForFunction(()=>document.body.innerText.includes('sent to the HR Manager for a new review.'));
+
   } catch(error) {throw new Error([error.message,...errors,await page.$eval('body',el=>el.innerText.slice(0,400))].join('\n'));}
   assert.deepEqual(errors,[]);
   console.log('PASS: mobile dashboard counts one batch; direct review loads its cutoff, applies a fixture decision and removes the item.');
