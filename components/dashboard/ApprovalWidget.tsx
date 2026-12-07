@@ -1,3 +1,4 @@
+import {useAttendanceFixBatches} from '../../modules/payroll/useAttendanceFixBatches';
 import PayrollAttendanceInbox from '../../modules/payroll/PayrollAttendanceInbox';
 import React from 'react';
 import {useAttendanceIssues,issueLabels,shiftText} from '../../services/attendanceIssues';
@@ -10,15 +11,17 @@ import { PENDING_APPROVALS_LINK } from '../../services/approvalNavigation';
 import { warmApprovalPage } from '../../services/approvalPageLoader';
 
 type Item = { id: string; kind: ApprovalRequestKind; employee: string; details: string; submitted?: Date | string; relevantDate?: Date | string };
-const labels: Record<ApprovalRequestKind,string> = {attendance:'Attendance',leave:'Leave',wfh:'WFH',overtime:'Overtime',manpower:'On-call',nte:'NTE',pan:'PAN',requisition:'Job Requisition',award:'Award',offer:'Offer',asset:'Asset Requests',benefit:'Benefit',pay_package:'Pay Packages',account_deletion:'Email Account Deletions'};
+const labels: Record<ApprovalRequestKind,string> = {attendance_fix:'Payroll attendance fixes',attendance:'Attendance',leave:'Leave',wfh:'WFH',overtime:'Overtime',manpower:'On-call',nte:'NTE',pan:'PAN',requisition:'Job Requisition',award:'Award',offer:'Offer',asset:'Asset Requests',benefit:'Benefit',pay_package:'Pay Packages',account_deletion:'Email Account Deletions'};
 const dateText = (v?: Date | string) => v && Number.isFinite(new Date(v).getTime()) ? new Date(v).toLocaleDateString('en-PH',{timeZone:'Asia/Manila',month:'short',day:'numeric'}) : '';
 export default function ApprovalWidget() {
   const {user}=useAuth();
   const a=useApprovals({user});
   const b=useAdditionalApprovals(user);
   const attendance=useAttendanceIssues();
+  const fixes=useAttendanceFixBatches(user?.id);
   const items: Item[] = [
     ...(b.pendingAccountDeletionApprovals || []).map(r=>({id:r.id,kind:'account_deletion' as const,employee:r.employeeName,details:r.email+' · '+r.reason,submitted:r.createdAt})),
+    ...fixes.batches.map(r=>({id:r.id,kind:'attendance_fix' as const,employee:r.scope_name,details:r.eligible+' eligible fixes',submitted:r.submitted_at})),
     ...attendance.pending.map(r=>({id:r.id,kind:'attendance' as const,employee:r.employeeName,details:issueLabels[r.kind]+' · '+r.work_date+' · '+shiftText(r.schedule),submitted:r.submitted_at,relevantDate:r.due_at})),
     ...a.pendingLeaveApprovals.map(r=>({id:r.id,kind:'leave' as const,employee:r.employeeName,details:'Leave · '+dateText(r.startDate)+'–'+dateText(r.endDate)+' · '+r.durationDays+' days',submitted:r.createdAt,relevantDate:r.startDate})),
     ...a.pendingWfhApprovals.map(r=>({id:r.id,kind:'wfh' as const,employee:r.employeeName,details:'Work from home · '+dateText(r.date)+(r.endDate?'–'+dateText(r.endDate):''),submitted:r.createdAt,relevantDate:r.date})),
@@ -35,12 +38,12 @@ export default function ApprovalWidget() {
   ];
   const unique=[...new Map(items.map(r=>[r.kind+':'+r.id,r])).values()];
   const groups = (Object.keys(labels) as ApprovalRequestKind[]).map(kind => ({kind, requests: unique.filter(item => item.kind === kind)})).filter(group => group.requests.length);
-  const error=a.approvalError||b.additionalApprovalError||attendance.error;
+  const error=a.approvalError||b.additionalApprovalError||attendance.error||fixes.error;
   if(!user)return null;
   if(!items.length&&!error)return <PayrollAttendanceInbox/>;
   return <><PayrollAttendanceInbox/><section aria-labelledby="approval-inbox-title" className="mb-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800 sm:p-6">
     <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 id="approval-inbox-title" className="text-lg font-bold sm:text-xl text-slate-900 dark:text-white">Needs your approval <span className="ml-2 inline-flex rounded-full bg-violet-600 px-3 py-1 text-base text-white">{error ? (unique.length ? `${unique.length}+` : 'Unavailable') : unique.length}</span></h2><p className="mt-1 text-sm text-slate-500 dark:text-slate-300">Requests waiting for your decision</p></div><Link to={PENDING_APPROVALS_LINK} onPointerEnter={warmApprovalPage} onFocus={warmApprovalPage} className="hidden min-h-11 items-center rounded-lg border border-violet-500 px-4 font-semibold text-violet-700 dark:text-violet-300 sm:inline-flex">Open Approval Center →</Link></div>
-    {error&&<div role="alert" className="mt-4 text-amber-700 dark:text-amber-300">Approval count is incomplete because some requests could not be loaded. <button className="min-h-11 underline" onClick={()=>Promise.all([a.refreshApprovals(),b.refreshAdditionalApprovals(),attendance.load()])}>Retry</button></div>}
+    {error&&<div role="alert" className="mt-4 text-amber-700 dark:text-amber-300">Approval count is incomplete because some requests could not be loaded. <button className="min-h-11 underline" onClick={()=>Promise.all([a.refreshApprovals(),b.refreshAdditionalApprovals(),attendance.load(),fixes.load()])}>Retry</button></div>}
     <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{groups.map(({kind,requests}) => {
       const opensRequest = requests.length === 1;
       const href = opensRequest ? getApprovalReviewUrl(kind, requests[0].id) : `/approvals?type=${kind}#pending-approvals`;
