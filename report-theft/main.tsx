@@ -6,7 +6,7 @@ import {endpoint,privacy,preparePhoto} from './service';
 import {peso,manilaTime} from '../utils/theftClaim';
 import './style.css';
 
-type Unit = {id:string;name:string;standard_amount:number;live_amount:number};
+type Unit = {id:string;name:string;standard_amount:number;live_amount:number;live_enabled:boolean};
 const preselected = new URLSearchParams(location.search).get('unit') || '';
 function hex(bytes: Uint8Array) { return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join(''); }
 function makeClaimCode() { return hex(crypto.getRandomValues(new Uint8Array(16))).toUpperCase().match(/.{4}/g)!.join('-'); }
@@ -26,7 +26,7 @@ function UnitQr({unit}:{key?:React.Key;unit:Unit}) {
   return <section className="qr">
     <button className="text-button no-print" type="button" aria-expanded={open} onClick={()=>{setOpen(!open);setError('');}}>{open?'Hide QR code':'Get this BU’s QR code'}</button>
     {open && <div className="poster"><h2>Report Theft &amp; Get a Reward</h2><p>{unit.name}</p>
-      {qr && <><img width="218" height="218" src={qr} alt={'Anonymous reporting QR for '+unit.name}/><p>Even BOD cannot see your name or HRIS account through the form. We will check CCTV.</p><p><strong>{peso(unit.standard_amount)}</strong> for an earlier incident · <strong>{peso(unit.live_amount)} total</strong> for a live report.</p><p>The first qualifying report received gets the reward. After approval, choose any GCash recipient, including a friend or sibling.</p><p>Scan for current rates or to check a claim.</p>
+      {qr && <><img width="218" height="218" src={qr} alt={'Anonymous reporting QR for '+unit.name}/><p>Even BOD cannot see your name or HRIS account through the form. We will check CCTV.</p><p><strong>{peso(unit.standard_amount)}</strong> for an earlier incident{unit.live_enabled&&<> · <strong>{peso(unit.live_amount)} total</strong> for a live report</>}.</p><p>The first qualifying report received gets the reward. After approval, choose any GCash recipient, including a friend or sibling.</p><p>Scan for current rates or to check a claim.</p>
       <div className="actions no-print"><a href={qr} download={'Report-Theft-'+unit.name.replace(/[^A-Za-z0-9]+/g,'-')+'.png'}>Download QR</a><button type="button" onClick={()=>window.print()}>Print poster</button></div></>}
       {error && <p role="alert">{error}</p>}
     </div>}
@@ -50,7 +50,7 @@ function Report({onClaim,onReceipt,onNew}:{key?:React.Key;onClaim:(code:string)=
   const selected=units.find(u=>u.id===unit);
 
   async function submit(e:React.FormEvent) {
-    e.preventDefault(); if(busy||!loaded||!selected||!timing)return;
+    e.preventDefault(); if(busy||!loaded||!selected||!timing||(timing==='live'&&!selected.live_enabled))return;
     setBusy(true);setError('');
     try {
       const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code.replaceAll('-','')));
@@ -59,7 +59,7 @@ function Report({onClaim,onReceipt,onNew}:{key?:React.Key;onClaim:(code:string)=
         headers:{'Content-Type':'application/json'},body:JSON.stringify({unit,timing,location:where.trim(),observation:what.trim(),
           when:timing==='earlier'?when.trim():null,offered_amount:timing==='live'?selected.live_amount:selected.standard_amount,photo,claim_digest:hex(new Uint8Array(hash))})});
       const data=await response.json();
-      if(response.status===412){setLoaded(false);setRetry(n=>n+1);throw Error(data.error);}
+      if(response.status===412){setTiming('');setLoaded(false);setRetry(n=>n+1);throw Error(data.error);}
       if(response.status===409){setReceipt('previous');onReceipt(code);return;}
       if(!response.ok||!data.received_at)throw new Error(data.error||'Could not confirm receipt. Retry from this page.');
       setReceipt(data.received_at);onReceipt(code);
@@ -78,17 +78,17 @@ function Report({onClaim,onReceipt,onNew}:{key?:React.Key;onClaim:(code:string)=
   return <><section className="card no-print"><p className="brand">The Nextperience Group</p><h1>Report Theft &amp; Get a Reward</h1>
     <p><strong>Even BOD cannot see your name or HRIS account through this form.</strong> No sign-in is needed. Leave identifying details out of your description and photos.</p>
     <form onSubmit={submit}><fieldset disabled={busy}>
-      <label>Business unit<select required value={unit} onChange={e=>setUnit(e.target.value)}><option value="">Choose business unit</option>{units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
+      <label>Business unit<select required value={unit} onChange={e=>{setUnit(e.target.value);setTiming('');}}><option value="">Choose business unit</option>{units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
       {loadError&&<p role="alert">{loadError} <button type="button" onClick={()=>setRetry(n=>n+1)}>Retry</button></p>}
       {loaded&&preselected&&!units.some(u=>u.id===preselected)&&<p>This QR code’s unit is unavailable. Select the correct active unit above.</p>}
       {selected?<section className="offer" aria-label="Business unit rewards">
         <h2>Rewards for {selected.name}</h2><div className="offer-values"><div><strong>{peso(selected.standard_amount)}</strong><span>Earlier incident</span></div>
-        <div><strong>{peso(selected.live_amount)}</strong><span>Happening now · total</span></div></div>
+        {selected.live_enabled?<div><strong>{peso(selected.live_amount)}</strong><span>Happening now · total</span></div>:<div>Live reporting is off for this business unit.</div>}</div>
       </section>:<p className="hint">Choose a business unit to see its reward amounts.</p>}
       <div className="policy"><p><strong>We will check CCTV</strong> to verify what happened. If several people report the same theft, the first qualifying report we receive gets the reward. We use your original submission time, even if we ask you for more proof.</p>
       <p>Once verified and your reward approved, we will send it to <strong>any GCash recipient you choose</strong>. It can be you, a friend, or a sibling. After approval, open <strong>Check My Claim</strong> to enter the recipient’s number.</p></div>
       <fieldset className="timing"><legend>When did it happen?</legend>
-        {[['live','Happening Now'],['earlier','Earlier Incident']].map(([v,label])=><label key={v}><input required type="radio" name="timing" value={v} checked={timing===v} onChange={()=>setTiming(v)}/>{label}</label>)}
+        {[...(selected?.live_enabled?[['live','Happening Now']]:[]),['earlier','Earlier Incident']].map(([v,label])=><label key={v}><input required type="radio" name="timing" value={v} checked={timing===v} onChange={()=>setTiming(v)}/>{label}</label>)}
       </fieldset>
       {timing==='earlier'&&<label>Approximate date and time (Manila)<input value={when} maxLength={160} required onChange={e=>setWhen(e.target.value)} placeholder="For example, Saturday around closing"/></label>}
       <label>Where exactly?<input required value={where} maxLength={160} onChange={e=>setWhere(e.target.value)} placeholder="Station, room, or disposal point"/></label>
@@ -97,7 +97,8 @@ function Report({onClaim,onReceipt,onNew}:{key?:React.Key;onClaim:(code:string)=
       <p className="hint">Your safety comes first. You can report immediately without taking a photo or confronting anyone.</p>
       <button className="submit" disabled={busy||!loaded||!selected||!timing||!where.trim()||!what.trim()||(timing==='earlier'&&!when.trim())}>{busy?'Sending…':timing==='live'?'Send live alert':'Send private report'}</button>
     </fieldset>{error&&<p role="alert">{error}</p>}</form></section>
-    {selected&&<UnitQr key={selected.id} unit={selected}/>}</>;
+    {selected&&<UnitQr key={selected.id} unit={selected}/>}
+    <p className="no-print"><a href={'/operations?view=Theft%20reward%20settings'+(selected?'&unit='+encodeURIComponent(selected.id):'')} referrerPolicy="no-referrer">BOD reward settings (sign in)</a></p></>;
 }
 function Portal() {
   const [claim,setClaim]=useState(location.hash==='#claim'),[initialCode,setInitialCode]=useState('');
