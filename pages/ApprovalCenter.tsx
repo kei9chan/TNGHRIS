@@ -535,7 +535,7 @@ export default function ApprovalCenter() {
     {requestedFix && <section key={requestedFix.id} className="space-y-2">
       <h2 className="text-lg font-bold">{requestedFix.scope_name} · {requestedFix.date_from} – {requestedFix.date_to}</h2>
       <AttendanceImportApprovals scope={requestedFix.scope_id} from={requestedFix.date_from} to={requestedFix.date_to} reviewId={requestedFix.id}
-        onDecision={status=>{setDecisionMessage(status==='approved'?'Attendance fixes approved and applied.':status==='pending_bod'?'Attendance fixes sent for BOD approval.':'Attendance decision saved.');closeRequestedReview();void fixes.load();}}/>
+        onDecision={status=>{setDecisionMessage(status==='refreshed_pending_hr_manager'?'The saved batch was refreshed and sent to the HR Manager for a new review.':status==='refreshed_pending_bod'?'A refreshed batch is ready for BOD review.':status==='approved'?'Attendance fixes approved and applied.':status==='pending_bod'?'Attendance fixes sent for BOD approval.':'Attendance decision saved.');closeRequestedReview();void fixes.load();}}/>
     </section>}
     {queueKind==='attendance_fix' && requestedItem && !requestedFix && !fixes.loading && !fixes.error && <p role="status">This batch is no longer awaiting your approval.</p>}
     {(!queueKind || queueKind==='leave' || queueKind==='overtime') && <TimeApprovalHistory key={user.id} />}
