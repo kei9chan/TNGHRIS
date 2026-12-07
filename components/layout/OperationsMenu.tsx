@@ -1,5 +1,5 @@
 import {isBod} from '../../modules/employeeSnapshot/model';
-import {bodInboxView, workspaceSelected} from '../../modules/operations/navigation';
+import {bodInboxView} from '../../modules/operations/navigation';
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
@@ -12,7 +12,7 @@ export default function OperationsMenu({ onNavigate }: { key?: React.Key; onNavi
   const { user } = useAuth();
   const location = useLocation();
 
-  const active = workspaceSelected('/operations',location.pathname,location.search);
+  const active = location.pathname === '/operations';
   const [expanded, setExpanded] = useState(active);
   const [workspace, setWorkspace] = useState<OpsWorkspace | null>(null);
   const [error, setError] = useState('');
