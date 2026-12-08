@@ -1,11 +1,12 @@
 begin;
 do $test$
-declare h uuid:=gen_random_uuid(); e uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); p uuid:=gen_random_uuid(); x uuid; r public.pans; denied boolean:=false;
+declare h uuid:=gen_random_uuid(); e uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); b2 uuid:=gen_random_uuid(); p uuid:=gen_random_uuid(); bu uuid; x uuid; r public.pans; denied boolean:=false;
 begin
-foreach x in array array[h,e,b] loop
+select business_unit_id into strict bu from public.payroll_access_scopes where kind='business_unit' and business_unit_id is not null limit 1;
+foreach x in array array[h,e,b,b2] loop
  insert into auth.users(id,email) values(x,x||'@example.invalid');
- insert into public.hris_users(id,auth_user_id,email,first_name,last_name,full_name,role,status) values(x,x,x||'@example.invalid','Isolated','Fixture','Isolated PAN fixture',case when x=h then 'HR Staff' when x=b then 'Board of Director' else 'Employee' end,'Active');
- insert into public.user_roles(user_id,role_id,is_active,scope_type) values(x,case when x=h then 'HR Staff' when x=b then 'Board of Director' else 'Employee' end,true,'GLOBAL');
+ insert into public.hris_users(id,auth_user_id,email,first_name,last_name,full_name,role,status,business_unit_id) values(x,x,x||'@example.invalid','Isolated','Fixture','Isolated PAN fixture',case when x=h then 'HR Staff' when x in (b,b2) then 'Board of Director' else 'Employee' end,'Active',bu);
+ insert into public.user_roles(user_id,role_id,is_active,scope_type) values(x,case when x=h then 'HR Staff' when x in (b,b2) then 'Board of Director' else 'Employee' end,true,'GLOBAL');
 end loop;
 perform set_config('request.jwt.claim.sub',h::text,true);
 perform set_config('request.jwt.claims',jsonb_build_object('sub',h,'role','authenticated')::text,true);
@@ -29,7 +30,11 @@ perform set_config('request.jwt.claim.sub',h::text,true);perform set_config('req
 update public.pans set status='Draft',notes='Revised fixture' where id=p;
 r:=public.submit_pan(p);r:=public.approve_pan(p,'HR resubmission');
 perform set_config('request.jwt.claim.sub',b::text,true);perform set_config('request.jwt.claims',jsonb_build_object('sub',b,'role','authenticated')::text,true);
-r:=public.approve_pan(p,'BOD fixture approval');if r.status::text<>'Pending Employee' then raise exception 'Approval completion failed';end if;
+r:=public.approve_pan(p,'BOD fixture approval');if r.status::text<>'Pending Approval' then raise exception 'One BOD advanced the notice';end if;
+perform set_config('request.jwt.claim.sub',b2::text,true);perform set_config('request.jwt.claims',jsonb_build_object('sub',b2,'role','authenticated')::text,true);
+r:=public.approve_pan(p,'Second BOD fixture approval');if r.status::text<>'Pending Employee' then raise exception 'Approval completion failed';end if;
+execute 'reset role';
+if (select count(*) from public.payroll_pay_packages where source_pan_id=p and status='approved')<>1 then raise exception 'Expected exactly one approved salary package for this synthetic PAN';end if;
 perform set_config('pan_fixture.result','PASS: authenticated RLS draft save/reopen, failed-send draft retention, sequential HR/BOD queues, duplicate rejection, reject/revise/resubmit, approval completion. All fixtures rolled back.',true);
 end $test$;
 select current_setting('pan_fixture.result') result;

@@ -330,9 +330,10 @@ const PersonnelActionNotice: React.FC = () => {
       setPanForApproval(null);
       setIsModalOpen(false);
       setSelectedRecord(null);
-      decisionSaved(data.status === PANStatus.PendingEmployee
+      const employeeMessage = data.action_taken?.salaryIncrease
         ? 'PAN approved. Pay package and employee compensation profile were updated automatically.'
-        : 'Your PAN approval was recorded.');
+        : 'PAN approved. The employee can now acknowledge it.';
+      decisionSaved(data.status === PANStatus.PendingEmployee ? employeeMessage : 'Your PAN approval was recorded.');
       // Re-read backend eligibility: never advance using stale local routing steps.
       try {
         const tasks = await fetchActionableApprovalTasks(user.id);

@@ -28,7 +28,7 @@ assert.match(page, /supabase\.rpc\('reject_pan'/);
 assert.match(page, /supabase\.rpc\('cancel_pan'/);
 assert.match(page, /supabase\.rpc\('accept_pan'/);
 assert.match(page, /Are you sure you want to cancel this PAN request\?/);
-assert.match(modal, /Board of Director approval included/);
+assert.match(modal, /any two active BOD members can sign/i);
 assert.match(modal, /Business Unit \/ Company/);
 assert.match(modal, /Cancellation reason|Cancelled/);
 assert.match(printable, /Business Unit \/ Company/);

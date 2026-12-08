@@ -63,7 +63,7 @@ const PrintablePAN: React.FC<PrintablePANProps> = ({ pan, template, onClose }) =
   const displaySalary = sectionVisible('salary_package') && fieldVisible('salary') && shouldShowSalary(pan, snapshot || template);
 
   const approvers = useMemo(() => [...(pan.routingSteps || [])]
-    .filter(step => step.role !== PANRole.Acknowledger)
+    .filter(step => step.role !== PANRole.Acknowledger && (step.role !== PANRole.BOD || step.status === PANStepStatus.Approved))
     .sort((a, b) => a.order - b.order)
     .map(step => {
       const approver = users.find(user => user.id === step.userId);

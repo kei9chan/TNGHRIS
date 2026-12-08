@@ -49,7 +49,7 @@ assert.match(migration, /exists\(select 1 from jsonb_array_elements\(p\.routing_
 
 // 8. Editing a generated package creates a correction version that re-enters approval.
 assert.match(packagesPage, /Create correction/);
-assert.match(builder, /sourceKind:\s*correctionSource\s*\?\s*"correction"/);
+assert.match(builder, /sourceKind:\s*editingDraft\s*\?\s*editingDraft\.source_kind \|\| "direct_entry"\s*:\s*correctionSource\s*\?\s*"correction"/);
 assert.match(builder, /correctionOfId: correctionSource\?\.id/);
 assert.match(migration, /source_kind='correction'[\s\S]*correction_of_id is null/);
 assert.match(profile, /Compensation source: Approved PAN/);
