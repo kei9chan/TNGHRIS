@@ -135,7 +135,7 @@ function ServiceList({ data, refresh, assigned }: { key?: React.Key; data: Workl
     {data.mode==='staff'&&data.cases.some(c=>!c.receivedAt)&&<ul className="mt-3 divide-y">{data.cases.filter(c=>!c.receivedAt).map(c=><li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
       <div><strong>{c.employee} · {c.number}</strong><p>{c.unit} · {c.days==null?'Awaiting service':dayLabel(c.days)+' waiting'}</p></div>
       <Link className="font-semibold text-violet-700 underline" to={'/feedback/nte/'+c.id+'#nte-receipt'}>Record service</Link>
-    </li>)}</ul>
+    </li>)}</ul>}
     {groups.length ? <div className="mt-4 overflow-hidden rounded-lg border border-slate-300 dark:border-slate-600">
       <table className="w-full table-fixed text-left text-sm sm:table-auto">
         <caption className="sr-only">Personal service by business unit</caption>
