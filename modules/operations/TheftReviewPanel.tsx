@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {ClaimData,peso,priorityText,reviewStatuses,ReviewStatus} from '../../utils/theftClaim';
+import {ClaimData,peso,priorityText,reviewStatusLabel,reviewStatuses,ReviewStatus} from '../../utils/theftClaim';
 import {operationsRpc} from './service';
 import {formatDue,manilaDay} from './presentation';
 import {buttonClass,inputClass,primaryClass} from './ui';
@@ -47,7 +47,7 @@ export default function TheftReviewPanel({report,onUpdate}:{key?:React.Key;repor
   }
   async function refresh(){setBusy(true);try{onUpdate(await operationsRpc<BoardClaim>('theft_review_detail',{p_id:report.id,p_ack:false}));setError('');}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   return <div className="space-y-4 border-t border-slate-200 pt-4 dark:border-slate-700">
-    <p><strong>{reviewStatuses[report.status]}</strong> · {peso(report.amount)} offered at submission</p>
+    <p><strong>{reviewStatusLabel(report.status,report.incident_type)}</strong> · {peso(report.amount)} offered at submission</p>
     {!report.payout&&priorityText[report.priority]&&<p>{priorityText[report.priority]}</p>}
     <TheftPayoutPanel report={report} onUpdate={onUpdate}/>
     <TheftEvidenceFiles key={report.id} report={report.id} revision={report.revision}/>
@@ -56,11 +56,11 @@ export default function TheftReviewPanel({report,onUpdate}:{key?:React.Key;repor
       <li key={m.id} className="rounded-lg border border-slate-200 p-3 dark:border-slate-600"><strong>{m.kind==='reply'?'Anonymous reporter':'BOD'}</strong> · {formatDue(m.time)}
       {m.body&&<p className="whitespace-pre-wrap break-words">{m.body}</p>}{m.has_photo&&<Photo report={report.id} entry={m.id}/>}</li>)}</ol>}
     {!paying&&<>{paid?<h4 className="font-semibold">Match reports for the same incident</h4>:<label className="block">Review action<select className={inputClass} disabled={busy} value={mode} onChange={e=>{setMode(e.target.value as ReviewAction);setSaved('');setError('');}}>
-      <option value="question">Request more proof</option><option value="confirm">Confirm theft</option><option value="unconfirmed">Unable to confirm</option><option value="link">Match reports for the same incident</option></select></label>}
-    {mode==='link'?<div className="space-y-2"><p>{report.group_count} {report.group_count===1?'report':'reports'} in this incident. Link reports of the same theft so the earliest qualifying submission gets the reward.</p>
+      <option value="question">Request more proof</option><option value="confirm">Confirm incident</option><option value="unconfirmed">Unable to confirm</option><option value="link">Match reports for the same incident</option></select></label>}
+    {mode==='link'?<div className="space-y-2"><p>{report.group_count} {report.group_count===1?'report':'reports'} in this incident. Link reports of the same incident so the earliest qualifying submission gets the reward.</p>
       <label className="block">Find another report in this BU<input className={inputClass} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Filter by location or report ID"/></label>
       <label className="block">Matching report<select className={inputClass} value={related} onChange={e=>setRelated(e.target.value)}><option value="">Select a report</option>
-        {options.reports.map(r=><option key={r.id} value={r.id} disabled={r.linked}>{formatDue(r.received_at)} · {r.location} · {reviewStatuses[r.status]}{r.linked?' · already linked':''}</option>)}</select></label>
+        {options.reports.map(r=><option key={r.id} value={r.id} disabled={r.linked}>{formatDue(r.received_at)} · {r.location} · {r.status==='confirmed'?'Confirmed':reviewStatuses[r.status]}{r.linked?' · already linked':''}</option>)}</select></label>
       <button className={primaryClass} disabled={busy||!related} onClick={()=>act('link')}>Link same incident</button>
       {report.group_count>1&&<button className={buttonClass} disabled={busy} onClick={()=>act('unlink')}>Separate this report</button>}</div>:
     <form onSubmit={e=>{e.preventDefault();void act(mode);}}><fieldset className="space-y-3" disabled={busy}>
@@ -69,9 +69,9 @@ export default function TheftReviewPanel({report,onUpdate}:{key?:React.Key;repor
         <label className="block">Disposal Check date (Manila)<input className={inputClass} type="date" value={day} onChange={e=>setDay(e.target.value)}/></label>
         <label className="block">Related Disposal Check (optional)<select className={inputClass} value={check} onChange={e=>setCheck(e.target.value)}><option value="">No check selected</option>
         {options.checks.map(c=><option key={c.id} value={c.id}>{formatDue(c.time)} · {c.station}{c.found?' · item found':''}</option>)}</select></label>
-        {mode==='confirm'&&<label className="flex items-center gap-2"><input type="checkbox" required checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/>I reviewed the CCTV footage and verified the theft.</label>}</>}
+        {mode==='confirm'&&<label className="flex items-center gap-2"><input type="checkbox" required checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/>I reviewed the CCTV footage and verified {report.incident_type==='food_drink'?'the unauthorized eating or drinking':'the theft'}.</label>}</>}
       <button className={primaryClass} disabled={busy||!body.trim()||(decision&&!note.trim())||(mode==='confirm'&&!reviewed)}>
-        {mode==='question'?'Send proof request':mode==='confirm'?'Record confirmed theft':'Record unable to confirm'}</button>
+        {mode==='question'?'Send proof request':mode==='confirm'?'Record confirmed incident':'Record unable to confirm'}</button>
     </fieldset></form>}
     {optionsError&&<p role="alert">{optionsError} <button className={buttonClass} onClick={()=>setReload(n=>n+1)}>Reload matches</button></p>}</>}
     {saved&&<p role="status">{saved}</p>}{error&&<p role="alert">{error} <button className={buttonClass} onClick={refresh} disabled={busy}>Refresh report</button></p>}

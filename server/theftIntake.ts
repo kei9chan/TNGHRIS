@@ -13,6 +13,7 @@ function nonempty(value: unknown,max:number) {
 }
 function validReport(body:any) {
   return typeof body.unit==='string' && uuid.test(body.unit) && nonempty(body.location,160) && nonempty(body.observation,3000)
+    && (body.incident_type === undefined || body.incident_type === 'theft' || body.incident_type === 'food_drink')
     && ((body.timing==='live' && body.when===null) || (body.timing==='earlier' && nonempty(body.when,160)))
     && typeof body.claim_digest==='string' && /^[a-f0-9]{64}$/.test(body.claim_digest) && validPhoto(body.photo)
     && (body.offered_amount===undefined || (Number.isInteger(body.offered_amount) && body.offered_amount>0 && body.offered_amount<=2147483647));
@@ -58,7 +59,7 @@ export default async function theftIntake(req:any,res:any) {
   res.setHeader('Referrer-Policy','no-referrer');
   try {
     if(req.method==='GET') {
-      const {data,error}=await pushClient().rpc('theft_reporting_options');
+      const {data,error}=await pushClient().rpc('theft_reporting_offers');
       if(error)throw Error();
       return res.status(200).json({units:data});
     }
@@ -71,10 +72,11 @@ export default async function theftIntake(req:any,res:any) {
     if('action' in req.body)return await claim(req,res,time);
     if(!validReport(req.body))return res.status(400).json({error:'Check the unit, timing, location, description and photo.'});
     const {unit,timing,location,observation,when,photo,claim_digest,offered_amount}=req.body;
-    const fields={unit,timing,location:location.trim(),observation:observation.trim(),when:when?.trim()||null,photo,claim_digest,
+    const fields={unit,timing,...(req.body.incident_type === 'food_drink' ? { incident_type: 'food_drink' } : {}),location:location.trim(),observation:observation.trim(),when:when?.trim()||null,photo,claim_digest,
       ...(offered_amount===undefined?{}:{offered_amount}),bucket:rateBucket(req,time,'theft-rate')};
     const {data,error}=await pushClient().rpc('theft_intake_submit',signedArgs(time,'theft:intake',fields));
     if(error) {
+      if(error.code==='P0413')return res.status(412).json({error:'Food and drink reporting is unavailable for this business unit. Review the current options.'});
       if(error.code==='P0412')return res.status(412).json({error:'Live reporting has been turned off for this business unit. Earlier incidents can still be reported.'});
       if(error.code==='P0409')return res.status(412).json({error:'The reward changed. Review the updated amount and submit again.'});
       if(error.code==='P0429')return res.status(429).json({error:'Too many reports in a short period. Please try again shortly.'});

@@ -181,6 +181,7 @@ export const NAV_LINKS: NavLink[] = [
             { name: 'Tickets', path: '/helpdesk/tickets', requiredPermission: { resource: 'Helpdesk', permission: Permission.View } },
             { name: 'Announcements', path: '/helpdesk/announcements', requiredPermission: { resource: 'Announcements', permission: Permission.View } },
             { name: 'Knowledge Base', path: '/helpdesk/knowledge-base', requiredPermission: { resource: 'Helpdesk', permission: Permission.View } },
+            { name: 'FAQ Bot', path: '/helpdesk/knowledge-base?faq=open', requiredPermission: { resource: 'Helpdesk', permission: Permission.View } },
             { name: 'Calendar', path: '/helpdesk/calendar', requiredPermission: { resource: 'Helpdesk', permission: Permission.View } },
             { name: 'Organizational Chart', path: '/helpdesk/org-chart', requiredPermission: { resource: 'Employees', permission: Permission.View } },
         ]

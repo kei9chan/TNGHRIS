@@ -5,9 +5,9 @@ import { buttonClass, primaryClass } from './ui';
 
 import TheftRewardRates from './TheftRewardRates';
 import TheftReviewPanel, {type BoardClaim} from './TheftReviewPanel';
-import {reviewStatuses,payoutLabels,type PayoutState,type ReviewStatus} from '../../utils/theftClaim';
+import {reviewStatusLabel,incidentLabel,payoutLabels,type TheftIncidentType,type PayoutState,type ReviewStatus} from '../../utils/theftClaim';
 
-type Summary = {id:string;unit_name:string;timing:'live'|'earlier';location:string;received_at:string;acknowledged_at:string|null;escalated_at:string|null;last_activity_at:string;latest:string|null;payout_state?:PayoutState;status:ReviewStatus};
+type Summary = {incident_type:TheftIncidentType;id:string;unit_name:string;timing:'live'|'earlier';location:string;received_at:string;acknowledged_at:string|null;escalated_at:string|null;last_activity_at:string;latest:string|null;payout_state?:PayoutState;status:ReviewStatus};
 type Detail = BoardClaim & Summary & {observation:string;observed_when:string|null;acknowledged_by:string|null;photo:string|null};
 const panel='space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800';
 
@@ -52,7 +52,7 @@ export default function TheftInbox({unit,reportId,refresh}:{key?:React.Key;unit:
       <button className={buttonClass} disabled={busy} onClick={()=>setSelected(null)}>Close report</button>
       {detailError&&<p role="alert">{detailError}</p>}
       {!detail&&!detailError&&<p role="status">Opening report…</p>}
-      {detail&&<><h3 className="text-lg font-semibold">{detail.unit_name} · {detail.timing==='live'?'Live report':'Earlier incident'}</h3>
+      {detail&&<><h3 className="text-lg font-semibold">{detail.unit_name} · {incidentLabel(detail.incident_type)} · {detail.timing==='live'?'Live report':'Earlier incident'}</h3>
         <p>Received {formatDue(detail.received_at)} · Manila</p><p><strong>Location</strong> · {detail.location}</p>
         {detail.observed_when&&<p><strong>Reported time of incident</strong> · {detail.observed_when}</p>}
         <p className="whitespace-pre-wrap break-words">{detail.observation}</p>
@@ -68,7 +68,8 @@ export default function TheftInbox({unit,reportId,refresh}:{key?:React.Key;unit:
     {!loading&&!error&&!rows.length&&<p>No reports received for this selection.</p>}
     <div className="grid gap-2">{rows.map(row=><button disabled={busy} type="button" key={row.id} className={panel+' text-left'} onClick={()=>setSelected(row.id)}>
       <strong>{row.timing==='live'?'Live report':'Earlier incident'} · {row.unit_name}</strong>
-      <span className="block break-words">{row.location}</span><span className="block text-sm">{formatDue(row.last_activity_at)} · {reviewStatuses[row.status]}{row.payout_state?' · '+payoutLabels[row.payout_state]:''}{row.latest==='reply'?' · Reporter sent proof':''}</span>
+      <span className="block">{incidentLabel(row.incident_type)}</span>
+      <span className="block break-words">{row.location}</span><span className="block text-sm">{formatDue(row.last_activity_at)} · {reviewStatusLabel(row.status,row.incident_type)}{row.payout_state?' · '+payoutLabels[row.payout_state]:''}{row.latest==='reply'?' · Reporter sent proof':''}</span>
     </button>)}</div>
     {more&&<button disabled={busy||loading} className={buttonClass} onClick={()=>void nextPage()}>Load older reports</button>}
   </section>;

@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {ClaimData,manilaTime,peso,priorityText,reviewStatuses} from '../utils/theftClaim';
+import {ClaimData,manilaTime,peso,priorityText,reviewStatusLabel,incidentLabel} from '../utils/theftClaim';
 import {FileUploads} from './Files';
 import {claimRequest} from './service';
 import ClaimReward from './ClaimReward';
@@ -44,8 +44,9 @@ export default function Claim({initialCode}:{initialCode:string}) {
           placeholder="Enter your 32-character code" onChange={e=>setCode(e.target.value)}/></label>
         <button className="submit" disabled={busy||!code.trim()}>{busy?'Checking…':'Open my claim'}</button></fieldset></form>
       <p className="hint">Anyone with this code can open the claim. BOD cannot recover a lost code.</p></>:
-      <><p>{data.unit_name} · {data.location}</p><div className="claim-status"><strong>{reviewStatuses[data.status]}</strong>
+      <><p>{data.unit_name} · {data.location}</p><div className="claim-status"><strong>{reviewStatusLabel(data.status,data.incident_type)}</strong>
         <span>Received {manilaTime(data.received_at)} · Manila</span>
+        <span>{incidentLabel(data.incident_type)}</span>
         <span>{data.timing==='live'?'Live report':'Earlier incident'} · {peso(data.amount)} offered when you reported</span></div>
       {!data.payout&&priorityText[data.priority]&&<p>{priorityText[data.priority]}</p>}
       <ClaimReward claim={data} code={code} busy={busy} onBusy={setBusy} onUpdate={next=>{setData(next);setError('');setSent('');}}/>

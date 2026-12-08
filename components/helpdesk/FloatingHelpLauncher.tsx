@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
-import { helpWidgetEvent, helpWidgetKey } from '../../services/helpWidgetPreferences';
+import { helpWidgetKey } from '../../services/helpWidgetPreferences';
 
 type Position = { x: number; y: number };
 type Preference = { hidden: boolean; position: Position | null };
@@ -47,9 +47,6 @@ export default function FloatingHelpLauncher({ open, onOpen, children }: { open:
         const next = readPreference(key);
         setPreference(next);
         place(bounded(next.position));
-        const show = () => { setPreference({ hidden: false, position: null }); place(bounded(null)); };
-        window.addEventListener(helpWidgetEvent, show);
-        return () => window.removeEventListener(helpWidgetEvent, show);
     }, [key]);
 
     useEffect(() => {
