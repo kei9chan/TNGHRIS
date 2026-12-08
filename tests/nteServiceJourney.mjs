@@ -57,7 +57,8 @@ try{
    const message=sent.get('nte-service/'+email.id),n=31+i,first=n===34?'bea':'ana';
    assert.deepEqual(message.to,[first+'@example.test']);assert.deepEqual(message.cc,['director@example.test','head@example.test','hr@example.test']);
    assert.equal(message.subject,'NOTICE TO EXPLAIN: NTE-TEST-'+n+' | TEST, '+first.toUpperCase());
-   assert.match(Buffer.from(message.attachments[0].content,'base64').toString(),new RegExp('Synthetic case '+n+'\\n'));assert.equal(message.attachments.length,1);
+   const archive=(await db.query('select pdf from private.nte_document_archive where nte_id=$1',[email.nte_id])).rows[0].pdf;
+   assert.equal(message.attachments.length,1);assert.equal(message.attachments[0].content,archive);
  }
  assert.equal(sent.size,4);
  const resend=randomUUID(),args={p_nte_id:id(31),p_reason:'Requested by employee',p_command:resend};

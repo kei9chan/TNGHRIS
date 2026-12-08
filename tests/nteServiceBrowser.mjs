@@ -84,18 +84,18 @@ const server=createServer(async(req,res)=>{
 });
 server.listen(0,'127.0.0.1');await once(server,'listening');
 const base='http://127.0.0.1:'+server.address().port;
-const browser=await puppeteer.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage'],executablePath:process.env.TNG_TEST_CHROMIUM_PATH||await chromium.executablePath()});
+const browser=await puppeteer.launch({headless:true,protocolTimeout:30000,args:['--no-sandbox','--disable-dev-shm-usage','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows'],executablePath:process.env.TNG_TEST_CHROMIUM_PATH||await chromium.executablePath()});
 async function open(who,path='/dashboard'){
  const ctx=await browser.createBrowserContext();await ctx.setCookie({url:base,name:'fixture',value:String(who),httpOnly:true});
  const p=await ctx.newPage();p.setDefaultTimeout(12000);p.on('pageerror',e=>failures.push(e.message));await p.goto(base+path);return p;
 }
-async function has(p,phrase){await p.waitForFunction(t=>document.body.innerText.includes(t),{},phrase);}
+async function has(p,phrase){await p.waitForFunction(t=>document.body.innerText.includes(t),{polling:100},phrase);}
 async function click(p,selector,phrase){
- const handle=await p.waitForFunction((s,t)=>Array.from(document.querySelectorAll(s)).find(e=>e.textContent.trim()===t&&!e.disabled)||false,{},selector,phrase);
+ const handle=await p.waitForFunction((s,t)=>Array.from(document.querySelectorAll(s)).find(e=>e.textContent.trim()===t&&!e.disabled)||false,{polling:100},selector,phrase);
  await handle.asElement().click();
 }
 async function field(p,label,value){
- const handle=await p.waitForFunction(t=>Array.from(document.querySelectorAll('label')).find(e=>e.textContent.trim().startsWith(t))?.querySelector('select,input,textarea')||false,{},label);
+ const handle=await p.waitForFunction(t=>Array.from(document.querySelectorAll('label')).find(e=>e.textContent.trim().startsWith(t))?.querySelector('select,input,textarea')||false,{polling:100},label);
  const node=handle.asElement();const type=await node.evaluate(e=>e.tagName);
  if(type==='SELECT')await node.select(value);
  else if(value===true)await node.click();
@@ -121,13 +121,14 @@ try{
  assert.equal((await staff.cookies()).some(c=>c.name==='fixture'),false);
  const blocked=await staff.browserContext().newPage();await blocked.goto(base+'/dashboard');await has(blocked,'Sign in to HRIS');
  assert.equal(await blocked.$('#nte-personal-service'),null);
- const canvas=await staff.$('canvas');const box=await canvas.boundingBox();
+ await blocked.close();await staff.bringToFront();console.log('Handoff blocked HR dashboard and presented the correct issued PDF.');
+ const canvas=await staff.waitForSelector('canvas',{visible:true});const box=await canvas.boundingBox();
  await staff.mouse.move(box.x+20,box.y+30);await staff.mouse.down();await staff.mouse.move(box.x+135,box.y+62,{steps:8});await staff.mouse.up();
- await click(staff,'button','Sign and confirm receipt');await has(staff,'Receipt saved');await click(staff,'button','Return device to HR · sign in');await has(staff,'Sign in to HRIS');
+ console.log('Drew receipt signature.');await click(staff,'button','Sign and confirm receipt');await has(staff,'Receipt saved');await click(staff,'button','Return device to HR · sign in');await has(staff,'Sign in to HRIS');
  const staffState=await exclusive(()=>as(db,1,()=>rpc(db,'get_nte_response_workflow',{p_nte_id:id(31)})));
  assert.equal(staffState.attempts[0].source,'Signed in person on HR device');assert.equal(staffState.attempts[0].entered_by,id(2));
  for(const [n,outcome,label] of [[32,'refused_signature','Received a copy but declined to sign'],[33,'unavailable','Employee unavailable / service not completed']]){
-  current=manager;await manager.goto(base+'/feedback/nte/'+id(n));await click(manager,'button','Record personal service');
+  current=manager;await manager.bringToFront();await manager.goto(base+'/feedback/nte/'+id(n));await click(manager,'button','Record personal service');
   await field(manager,'Outcome',outcome);await field(manager,'Location or channel','HR office');await field(manager,'Service notes','Fixture witness recorded '+outcome);
   await click(manager,'button','Save record');await has(manager,label);await has(manager,'Formal service pending');
   assert(!(await manager.evaluate(()=>document.body.innerText)).includes('Employee Acknowledged'));

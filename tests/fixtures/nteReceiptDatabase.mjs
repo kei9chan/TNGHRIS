@@ -1,4 +1,5 @@
 import {readdir,readFile} from 'node:fs/promises';
+import {PDFDocument,StandardFonts} from 'pdf-lib';
 import {assignmentDatabase} from './nteAssignmentBase.mjs';
 export const id=i=>'00000000-0000-4000-8000-'+String(i).padStart(12,'0');
 export async function setup(){
@@ -48,7 +49,12 @@ export async function setup(){
  for(const i of [1,2,3])await db.query('insert into incident_reports(id,business_unit_id,involved_employee_ids) values($1,$2,$3)',[id(20+i),id(10),[id(3),id(4)]]);
  for(const [i,incident,employee] of [[31,21,3],[32,22,3],[33,23,3],[34,21,4],[35,22,4],[36,23,4]]){
   await db.query("insert into ntes(id,incident_report_id,recipient_employee_id,status,nte_number,nte_code,recipient_name_snapshot,body) values($1,$2,$3,'Issued',$4,$4,$5,$6)",[id(i),id(incident),id(employee),'NTE-TEST-'+i,employee===3?'Ana Test':'Bea Test','<p>Issued document '+i+'</p>']);
-  await db.query('select public.archive_nte_pdf($1,1,$2)',[id(i),Buffer.from('%PDF-1.4\nSynthetic case '+i+'\n%%EOF').toString('base64')]);
+  const pdf=await PDFDocument.create();
+  pdf.setTitle('Synthetic case '+i);
+  const page=pdf.addPage([400,540]),font=await pdf.embedFont(StandardFonts.Helvetica);
+  page.drawText('NTE-TEST-'+i+' | '+(employee===3?'Ana Test':'Bea Test'),{x:24,y:500,size:16,font});
+  page.drawText('Issued document '+i,{x:24,y:460,size:12,font});
+  await db.query('select public.archive_nte_pdf($1,1,$2)',[id(i),Buffer.from(await pdf.save()).toString('base64')]);
  }
  return db;
 }

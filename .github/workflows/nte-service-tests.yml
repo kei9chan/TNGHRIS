@@ -26,8 +26,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: node tests/ntePersonalServiceAssignmentsTest.mjs
       - run: node tests/nteServiceEmailTest.mjs
-      - run: node tests/nteRenderRegressionTest.mjs
       - run: node tests/nteServiceJourney.mjs
       - run: node tests/nteServiceBrowser.mjs
         env:
           TNG_TEST_CHROMIUM_PATH: /usr/bin/google-chrome
+      - run: node tests/nteRenderRegressionTest.mjs
