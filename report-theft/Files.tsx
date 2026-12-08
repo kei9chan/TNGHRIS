@@ -10,7 +10,7 @@ const mb=(n:number)=>new Intl.NumberFormat('en',{maximumFractionDigits:2}).forma
 export function FilePicker({files,change}:{files:File[];change:(files:File[])=>void}) {
   const [error,setError]=useState('');
   return <div><label>Evidence files (optional)<input type="file" multiple accept={accept} onChange={e=>{
-    const added=Array.from(e.target.files||[]);e.target.value='';
+    const added=Array.from((e.currentTarget as HTMLInputElement).files||[]);e.target.value='';
     if(added.some(f=>!fileType(f)||!f.size)){setError('Choose a nonempty JPG, PNG, WebP, MP4, MOV, WebM, or PDF file.');return;}
     const next=[...files,...added.filter(f=>!files.some(old=>old.name===f.name&&old.size===f.size&&old.lastModified===f.lastModified))];
     if(next.reduce((sum,f)=>sum+f.size,0)>LIMIT){setError('These files exceed 500 MB combined. Choose fewer or smaller files.');return;}
@@ -39,7 +39,7 @@ async function upload(code:string,source:File,progress:(message:string)=>void) {
   }
   await claimRequest(code,{action:'files-finish',id:plan.id});
 }
-export function FileUploads({code,initial=[],closed=false}:{code:string;initial?:File[];closed?:boolean}) {
+export function FileUploads({code,initial=[],closed=false}:{key?:React.Key;code:string;initial?:File[];closed?:boolean}) {
   const [files,setFiles]=useState<File[]>(initial),[stored,setStored]=useState<StoredFile[]>([]);
   const [busy,setBusy]=useState(false),[status,setStatus]=useState(''),[error,setError]=useState('');
   const running=useRef(false), started=useRef(false);

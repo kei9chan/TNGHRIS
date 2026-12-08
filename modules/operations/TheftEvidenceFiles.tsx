@@ -4,7 +4,7 @@ import {operationsRpc} from './service';
 import {buttonClass} from './ui';
 type Item={id:string;mime:string;bytes:number};
 const extensions:Record<string,string>={'image/jpeg':'jpg','video/mp4':'mp4','video/quicktime':'mov','video/webm':'webm','application/pdf':'pdf'};
-export default function TheftEvidenceFiles({report,revision}:{report:string;revision:number}){
+export default function TheftEvidenceFiles({report,revision}:{key?:React.Key;report:string;revision:number}){
   const [files,setFiles]=useState<Item[]>([]),[error,setError]=useState(''),[status,setStatus]=useState(''),[reload,setReload]=useState(0);
   useEffect(()=>{let active=true;setError('');
     operationsRpc<Item[]>('theft_board_files',{p_report:report}).then(rows=>{if(active)setFiles(rows);}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;};
