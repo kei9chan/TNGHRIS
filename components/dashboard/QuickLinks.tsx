@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { hasMyInventoryCharge } from '../../modules/inventory/charges';
+import { theftReportPath } from '../../utils/theftClaim';
 import { theftMenuLabel } from '../../modules/operations/navigation';
 import { useAuth } from '../../hooks/useAuth';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -128,7 +129,7 @@ const QuickLinks: React.FC<QuickLinksProps> = ({ hideCOE = false }) => {
         <div className="mb-6">
         <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-3">Quick Links</h2>
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
-            <a href="/report-theft/" referrerPolicy="no-referrer" rel="noreferrer"
+            <a href={theftReportPath(user.businessUnitId)} referrerPolicy="no-referrer" rel="noreferrer"
               className="flex flex-col items-center justify-center rounded-lg border-2 border-amber-500 bg-amber-50 p-3 text-center text-amber-950 shadow-sm hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 dark:border-amber-400 dark:bg-amber-950 dark:text-amber-100 dark:hover:bg-amber-900">
               <StarIcon /><h3 className="mt-2 text-sm font-bold">{theftMenuLabel}</h3>
               <span className="mt-1 text-xs">Report anonymously</span>

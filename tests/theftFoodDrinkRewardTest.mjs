@@ -58,4 +58,49 @@ export async function checkFoodDrink({db,role,actor,sql,make,submit,claim,review
   await assert.rejects(approve(laterId,(await detail(laterId)).revision),/first verified/);
   assert.equal((await approve(id,(await detail(id)).revision)).payout.amount,1000);
   console.log('Passed both eligible venues, other-unit rejection, live and earlier pricing, BOD edit scope, rate changes, legacy retries, claim snapshots and one approved payout.');
+  // Migrate from the original offer and retain claims that were already submitted.
+  await role('postgres');
+  const nextMigration=fs.readdirSync('supabase/migrations').find(n=>n.endsWith('_theft_caught_in_act_rewards.sql'));
+  await db.exec(fs.readFileSync('supabase/migrations/'+nextMigration,'utf8'));
+  await role('anon');
+  assert.ok((await db.query('select * from public.theft_reporting_offers()')).rows.every(r=>r.food_drink_amount===null));
+  assert.equal((await claim(first.claim_digest)).payout.amount,1000);
+  await assert.rejects(submit(food({offered_amount:1200})),/unavailable/);
+  await actor(primary);
+  const active=await settings(unit);
+  const priced=await settings(unit,active.revision,5000,10000,true,null);
+  const hot=make({timing:'live',offered_amount:10000,past_amount:5000});
+  const missed=make({timing:'live',offered_amount:10000,past_amount:5000});
+  await submit(hot);await submit(missed);
+  await actor(primary);await settings(unit,priced.revision,6000,10000,true,null);
+  await assert.rejects(submit(make({timing:'live',offered_amount:10000,past_amount:5000})),/Past incident reward changed/);
+  assert.ok((await submit(missed)).received_at);
+  for(const [report,caught,amount] of [[hot,true,10000],[missed,false,5000]]){
+    await role('postgres');const rid=await sql('select id v from theft.reports where claim_digest=$1',[report.claim_digest]);
+    await actor(primary);const before=await detail(rid);
+    assert.equal(before.live_offer,10000);assert.equal(before.past_offer,5000);
+    await assert.rejects(review(rid,'confirm',notes,before.revision),/caught the person/);
+    const payload={...notes,caught_in_act:caught}, request=randomUUID();
+    const after=await review(rid,'confirm',payload,before.revision,request);
+    assert.equal((await review(rid,'confirm',payload,before.revision,request)).revision,after.revision);
+    assert.equal(after.amount,amount);assert.equal(after.audit[0].caught_in_act,caught);
+    const visible=await claim(report.claim_digest);
+    assert.equal(visible.caught_in_act,caught);assert.equal(visible.amount,amount);
+    await actor(primary);assert.equal((await approve(rid,after.revision)).payout.amount,amount);
+    await assert.rejects(review(rid,'confirm',{...notes,caught_in_act:!caught},(await detail(rid)).revision),/locked/);
+  }
+  console.log('Passed retirement of food rewards, both caught-in-act outcomes, snapshot pricing, stale quotes, review retries, receipts and approved amounts.');
+
+  await role('postgres');
+  const scopedMigration=fs.readdirSync('supabase/migrations').find(name=>name.endsWith('_theft_unit_reporting_link.sql'));
+  await db.exec(fs.readFileSync('supabase/migrations/'+scopedMigration,'utf8'));
+  await role('anon');
+  const linked=id=>db.query('select * from public.theft_reporting_unit($1)',[id]);
+  assert.deepEqual((await linked(unit)).rows.map(r=>r.id),[unit]);
+  assert.deepEqual((await linked(otherUnit)).rows.map(r=>r.id),[otherUnit]);
+  assert.deepEqual((await linked(randomUUID())).rows,[]);
+  await role('postgres');await db.query('insert into private.closed_units(unit) values($1)',[outside]);
+  await role('anon');assert.deepEqual((await linked(outside)).rows,[]);
+  console.log('Passed individual venue links, unavailable venues.');
+
 }
