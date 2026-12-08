@@ -1,0 +1,33 @@
+name: NTE service and receipt checks
+on:
+  pull_request:
+    paths:
+      - 'modules/nte/**'
+      - 'components/dashboard/PersonalServiceAction.tsx'
+      - 'server/nte*'
+      - 'supabase/migrations/*nte*'
+      - 'tests/nteService*'
+      - 'tests/fixtures/nte*'
+      - '.github/workflows/nte-service-tests.yml'
+permissions:
+  contents: read
+jobs:
+  service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: node tests/ntePersonalServiceAssignmentsTest.mjs
+      - run: node tests/nteServiceEmailTest.mjs
+      - run: node tests/nteServiceJourney.mjs
+      - run: node tests/nteServiceBrowser.mjs
+        env:
+          TNG_TEST_CHROMIUM_PATH: /usr/bin/google-chrome
+      - run: node tests/nteRenderRegressionTest.mjs

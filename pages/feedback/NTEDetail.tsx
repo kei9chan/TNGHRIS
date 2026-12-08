@@ -31,6 +31,7 @@ import { formatExternalUrl } from '../../utils/urlUtils';
 import { supabase } from '../../services/supabaseClient';
 import { NTE_SIGNATURE_CSS } from '../../components/feedback/NTEPreview';
 import ResponsiveDocumentPreview from '../../components/ui/ResponsiveDocumentPreview';
+import { downloadIssued, issuedPdf, pdfUrl } from '../../modules/nte/serviceDocuments';
 import { downloadNtePdf } from '../../services/nteDocumentPdf';
 
 const PaperclipIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" /></svg>;
@@ -126,10 +127,6 @@ const NTEDetail: React.FC = () => {
                 setResolution(resForEmployee);
                 setUsers(usersData);
                 setDisciplineEntries(disciplineData.entries);
-                // Viewing is an audit event, never an acknowledgment or response.
-                void supabase.rpc('record_nte_opened', {p_nte_id:nteData.id}).then(({error}) => {
-                    if (error) console.warn('Notice view could not be recorded.');
-                });
             } catch (err) {
                 if (!active) return;
                 setLoadError(err instanceof Error?err.message:'Unable to load this NTE. Please retry.');
@@ -140,6 +137,13 @@ const NTEDetail: React.FC = () => {
         load();
         return () => { active = false; };
     }, [nteId,reload,user?.id]);
+
+    useEffect(() => {
+        if (isLoading || !nteDocumentRef.current || !nte?.body?.trim() || nte.employeeId!==user?.id) return;
+        void supabase.rpc('record_nte_opened',{p_nte_id:nte.id}).then(({error})=>{
+            if(error) console.warn('Notice view could not be recorded.');
+        });
+    },[isLoading,nte?.id,nte?.body,nte?.employeeId,user?.id]);
 
     const currentUserStep = useMemo(() => {
         if (!user || !nte || nte.status !== NTEStatus.PendingApproval) return null;
@@ -405,9 +409,15 @@ const NTEDetail: React.FC = () => {
                 ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200'
                 : 'bg-slate-100 text-slate-800 dark:bg-slate-700 dark:text-slate-100';
 
-    const printNteDocument = () => {
+    const isIssuedDocument = ['Issued','Response Submitted','Hearing Scheduled','Waiver','Closed'].includes(nte.status);
+    const printNteDocument = async () => {
         const printWindow = window.open('', '_blank');
         if (!printWindow) return;
+        if (isIssuedDocument) {
+            try { const doc = await issuedPdf(nte.id); const url = pdfUrl(doc.pdf); printWindow.location.replace(url);setTimeout(()=>URL.revokeObjectURL(url),120000); }
+            catch(e) { printWindow.close();setPdfError((e as Error).message); }
+            return;
+        }
         printWindow.document.write(`
             <html>
                 <head>
@@ -428,7 +438,8 @@ const NTEDetail: React.FC = () => {
         setIsPdfBusy(true);
         setPdfError('');
         try {
-            await downloadNtePdf(nteDocumentRef.current, formatNTEDisplayId(nte.nteNumber) || 'NTE', nte.employeeName || 'Employee');
+            if (isIssuedDocument) await downloadIssued(nte.id);
+            else await downloadNtePdf(nteDocumentRef.current, formatNTEDisplayId(nte.nteNumber) || 'NTE', nte.employeeName || 'Employee');
         } catch (error) {
             setPdfError(error instanceof Error ? error.message : 'The PDF could not be downloaded. Please retry.');
         } finally {

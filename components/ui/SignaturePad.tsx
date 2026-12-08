@@ -10,12 +10,13 @@ export interface SignaturePadRef {
 }
 
 interface SignaturePadProps {
+    initialMode?: SignatureMode;
     onEnd?: () => void;
 }
 
-const SignaturePad = forwardRef<SignaturePadRef, SignaturePadProps>(({ onEnd }, ref) => {
+const SignaturePad = forwardRef<SignaturePadRef, SignaturePadProps>(({ onEnd, initialMode = 'type' }, ref) => {
   const { theme } = useTheme();
-  const [mode, setMode] = useState<SignatureMode>('type');
+  const [mode, setMode] = useState<SignatureMode>(initialMode);
   const [typedSignature, setTypedSignature] = useState('');
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const isDrawingRef = useRef(false);

@@ -2,6 +2,20 @@ import {createHash} from 'node:crypto';
 
 export function serviceMessage(snapshot: any) {
   const date = new Intl.DateTimeFormat('en-PH', {timeZone:'Asia/Manila',year:'numeric',month:'long',day:'numeric'}).format(new Date(snapshot.servedAt));
+  if (snapshot.subject) {
+    const ref = snapshot.number || snapshot.nteId;
+    const unit = snapshot.businessUnit || 'TNG';
+    const intro = `Attached is your copy of the Notice to Explain served on ${date}, reference ${ref}. Please refer to the notice for the instructions and deadline for submitting your explanation.`;
+    const escape = (value: unknown) => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
+    return {
+      subject: snapshot.subject,
+      reply_to: snapshot.replyTo,
+      headers: {'X-Entity-Ref-ID': snapshot.nteId},
+      text: `Dear ${snapshot.firstName},\n\n${intro}\n\nHuman Resources\n${unit}`,
+      html: `<div style="max-width:560px;margin:auto;font:16px/1.55 Arial,sans-serif;color:#243244"><div style="background:#332451;color:white;padding:20px"><strong>Notice to Explain</strong><br>${escape(ref)}</div><div style="padding:20px"><p>Dear ${escape(snapshot.firstName)},</p><p>${escape(intro)}</p><p>Human Resources<br>${escape(unit)}</p></div></div>`,
+    };
+  }
+  // In-flight legacy messages retain their original subject and payload.
   return {
     subject: 'Confidential | Notice to Explain',
     text: `Dear ${snapshot.firstName},\n\nAttached is a copy of the Notice to Explain served to you on ${date}. Please refer to the notice for instructions and the deadline for submitting your written explanation.\n\nIf you fail to submit your written explanation within the period stated in the notice, you will be deemed to have waived your opportunity to submit a written explanation. The Company will then resolve the matter based on the incident report and available evidence.\n\nThank you,\n\nHuman Resources Department`,
@@ -23,12 +37,12 @@ export async function deliverServiceEmail(client:any, token:string, options:{ren
   const rpc=async(name:string,args:any)=>{const {data,error}=await client.rpc(name,args);if(error)throw Error('database_failed');return data;};
   const claim=await rpc('claim_nte_service_email',{p_token:token});
   if(!claim)return {status:'unavailable'};
-  let provider:string|null=null, failure:string|null=null;
+  let provider:string|null=null, failure:string|null=null, internetId:string|null=null;
   try {
     if(!options.from||!options.key)throw Error('mail_provider_unconfigured');
     let payload=claim.payload;
     if(!payload){
-      const frozen=servicePayload(claim.snapshot,await options.render(claim.snapshot.html),options.from);
+      const frozen=servicePayload(claim.snapshot,claim.archivedPdf ? Buffer.from(claim.archivedPdf,'base64') : await options.render(claim.snapshot.html),options.from);
       payload=await rpc('prepare_nte_service_email',{p_token:token,p_payload:frozen.payload,p_pdf_hash:frozen.hash});
       if(!payload)throw Error('lease_expired');
     }
@@ -38,7 +52,10 @@ export async function deliverServiceEmail(client:any, token:string, options:{ren
       body:JSON.stringify(payload),signal:AbortSignal.timeout(15000),
     });
     const result:any=await response.json().catch(()=>({}));
-    if(response.ok&&typeof result.id==='string')provider=result.id;
+    if(response.ok&&typeof result.id==='string'){
+      provider=result.id;
+      if(typeof result.message_id==='string') internetId=result.message_id;
+    }
     else failure=`mail_provider_${response.status}`;
   }catch(e){
     const code=e instanceof Error?e.message:'';
@@ -47,5 +64,6 @@ export async function deliverServiceEmail(client:any, token:string, options:{ren
   // If this write fails, the lease expiry handler records an unconfirmed send.
   // It never resets the provider-attempt timestamp or creates a new send key.
   if(!await rpc('finish_nte_service_email',{p_token:token,p_provider:provider,p_error:failure}))throw Error('delivery_state_not_saved');
+  if(provider&&internetId) await rpc('note_nte_email_message_id',{p_provider_id:provider,p_message_id:internetId}).catch(()=>{});
   return {status:provider?'sent':'failed'};
 }

@@ -61,7 +61,7 @@ export function telegramMessage(job: any): string {
   const templates: Record<string,string> = {
     hr_service_assigned:'You have HR notices to serve in person. Open your dashboard to see your assignments.',
     hr_service_reminder:'HR is following up on notices assigned to you for personal service. Review the outstanding list in HRIS.',
-    nte_service_link:'A confidential notice is available for you. Open it in HRIS to read it and acknowledge receipt.',
+    nte_service_link:'You have a confidential HR notice. Open HRIS to view it.',
     approval:'A request is awaiting your approval. Review your pending actions in HRIS.',
     request_update:'Your request has an update. Open HRIS to view its status and decision.',
     task_assigned:'A task or checklist has been assigned to you.',
@@ -83,7 +83,7 @@ export function telegramMessage(job: any): string {
     announcement:'You have a company announcement to read in HRIS. Check whether acknowledgment is required.',
     nte_approval:'An HR document requires your approval. Review it in HRIS.',
     nte_revision:'Your HR document draft requires revisions. Review the feedback in HRIS.',
-    nte_issued:'You have a confidential HR notice to review in HRIS.',
+    nte_issued:'You have a confidential HR notice. Open HRIS to view it.',
     nte_due:'A response to your confidential HR notice is due soon.',
     nte_response:'A response has been submitted for a case you handle. Review it in HRIS.',
     nte_overdue:'A case response deadline has passed. Please review its status in HRIS.',

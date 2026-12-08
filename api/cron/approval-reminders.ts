@@ -1,6 +1,10 @@
 import { cronAuthorized, runDigest } from '../../server/approvalEmail.js';
 export const config = { maxDuration: 300 };
 export default async function handler(req: any, res: any) {
+  if (req.method === 'POST' && ['nte-prepare-pdf','nte-check-delivery','nte-verify-contact'].includes(req.body?.kind)) {
+    const {default: nteCaseTools} = await import('../../server/nteCaseTools.js');
+    return nteCaseTools(req,res);
+  }
   if (req.method === 'POST' && req.body?.kind === 'nte-service') {
     const {default: serviceEmail} = await import('../../server/nteServiceEmailHandler.js');
     return serviceEmail(req, res);

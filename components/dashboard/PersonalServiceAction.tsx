@@ -26,15 +26,16 @@ const pageSize = 10;
 const sectionId = 'nte-personal-service';
 const title = 'NTEs to Serve in Person';
 const explanation = 'These employees haven’t acknowledged their notices in HRIS, so HR needs to serve them in person.';
-type UnitGroup = { id: string; name: string; pending: string[]; longest: number | null };
+type UnitGroup = { id: string; name: string; pending: string[]; longest: number | null; owners: Map<string,number> };
 
 function groupByUnit(cases: ServiceCase[]) {
   const groups = new Map<string, UnitGroup>();
   for (const c of cases) {
     const id = c.unitId ?? 'unknown';
-    const group: UnitGroup = groups.get(id) ?? { id, name: c.unit, pending: [], longest: null };
+    const group: UnitGroup = groups.get(id) ?? { id, name: c.unit, pending: [], longest: null, owners: new Map() };
     if (!c.receivedAt) {
       group.pending.push(c.id);
+      const name=c.owner || 'Unassigned';group.owners.set(name,(group.owners.get(name)||0)+1);
       if (c.days != null) group.longest = Math.max(group.longest ?? c.days, c.days);
     }
     groups.set(id, group);
@@ -51,7 +52,7 @@ function serviceMode(user: User | null | undefined): Worklist['mode'] {
   return 'none';
 }
 
-function ServiceList({ data, refresh }: { key?: React.Key; data: Worklist; refresh: () => void }) {
+function ServiceList({ data, refresh, assigned }: { key?: React.Key; data: Worklist; refresh: () => void; assigned:(ids:string[],person:string)=>void }) {
   const [unit, setUnit] = useState<string | null>(null);
   const [status, setStatus] = useState('open');
   const [page, setPage] = useState(0);
@@ -87,7 +88,7 @@ function ServiceList({ data, refresh }: { key?: React.Key; data: Worklist; refre
     resetView();
     setUnit(group.id);
     setStatus(group.pending.length ? 'open' : 'received');
-    if (manager) setSelected(group.pending);
+
     requestAnimationFrame(() => detailHeading.current?.focus());
   }
   function closeUnit() {
@@ -108,6 +109,7 @@ function ServiceList({ data, refresh }: { key?: React.Key; data: Worklist; refre
       if (action === 'employee_link') {
         setMessage('Employee notice queued for private Telegram delivery.'); setSending(null);
       } else {
+        if(action==='assign') assigned(items.map(c=>c.id),assignee);
         const label = action === 'assign' ? 'assigned' : 'included in the reminder';
         const alerts = result.notified + ' HRIS notification' + (result.notified === 1 ? '' : 's');
         const unavailable = result.notified - result.telegramQueued;
@@ -124,12 +126,16 @@ function ServiceList({ data, refresh }: { key?: React.Key; data: Worklist; refre
 
   return <>
     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-      <h3 className="flex flex-wrap items-center gap-2 text-lg font-bold sm:text-xl">{title}
+      <h3 className="flex flex-wrap items-center gap-2 text-lg font-bold sm:text-xl">{data.mode==='staff'?'My NTEs to Serve':title}
         <span className="rounded-full bg-violet-600 px-2.5 py-0.5 text-base text-white" aria-label={count + ' awaiting service'}>{count}</span>
       </h3>
       {longest >= 0 && <p className="text-sm font-medium">Longest wait {dayLabel(longest)}</p>}
     </div>
-    <p className="mt-1 text-sm text-slate-700 dark:text-slate-200">{explanation}</p>
+    <p className="mt-1 text-sm text-slate-700 dark:text-slate-200">{data.mode==='staff'?'Your assigned notices awaiting personal service.':explanation}</p>
+    {data.mode==='staff'&&data.cases.some(c=>!c.receivedAt)&&<ul className="mt-3 divide-y">{data.cases.filter(c=>!c.receivedAt).map(c=><li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+      <div><strong>{c.employee} · {c.number}</strong><p>{c.unit} · {c.days==null?'Awaiting service':dayLabel(c.days)+' waiting'}</p></div>
+      <Link className="font-semibold text-violet-700 underline" to={'/feedback/nte/'+c.id+'#nte-receipt'}>Record service</Link>
+    </li>)}</ul>}
     {groups.length ? <div className="mt-4 overflow-hidden rounded-lg border border-slate-300 dark:border-slate-600">
       <table className="w-full table-fixed text-left text-sm sm:table-auto">
         <caption className="sr-only">Personal service by business unit</caption>
@@ -144,6 +150,7 @@ function ServiceList({ data, refresh }: { key?: React.Key; data: Worklist; refre
           return <tr key={g.id} className={g.id === unit ? 'bg-violet-50 dark:bg-slate-700/50' : ''}>
             <th scope="row" className="break-words px-2 py-2 font-medium sm:px-4">
               {g.name}
+              {g.owners.size>0 && <span className="mt-1 block text-xs font-normal text-slate-600 dark:text-slate-300">{[...g.owners].map(([name,n])=>name+' · '+n).join(' | ')}</span>}
               {g.longest != null && <span className="mt-1 block text-xs font-normal text-slate-600 dark:text-slate-300 sm:hidden">Longest wait {dayLabel(g.longest)}</span>}
             </th>
             <td className="px-2 py-2 tabular-nums sm:px-4">{g.pending.length}</td>
@@ -210,7 +217,7 @@ function ServiceList({ data, refresh }: { key?: React.Key; data: Worklist; refre
           </div>
           {c.canRecord && !monitor && !c.receivedAt && (editing === c.id ?
             <ServiceReceiptForm nteId={c.id} method="personal" onCancel={() => setEditing(null)} onRecorded={() => {
-              setEditing(null); setMessage('Receipt recorded for ' + (c.employee || c.number) + '.'); refresh();
+              setEditing(null); setMessage('Service entry saved for ' + (c.employee || c.number) + '. Open the case to review proof or mark it served.'); refresh();
             }}/> : <div className="flex flex-wrap gap-2">
               <Button size="sm" disabled={busy} onClick={() => { setEditing(c.id); setSending(null); }}>Record personal service</Button>
               {sending !== c.id && <Button size="sm" variant="secondary" disabled={busy} onClick={() => setSending(c.id)}>Send notice via Telegram</Button>}
@@ -264,9 +271,15 @@ export function usePersonalServiceDashboard() {
   const displayMode = current?.data?.mode ?? mode;
   if (!owner || displayMode === 'none') return null;
   const refresh = () => setRetry(n => n+1);
+  const assigned=(ids:string[],person:string)=>setResult(prev=>{
+    if(prev?.owner!==owner||!prev.data)return prev;
+    const name=prev.data.staff.find(s=>s.id===person)?.name;
+    if(!name)return prev;
+    return {...prev,data:{...prev.data,cases:prev.data.cases.map(c=>ids.includes(c.id)&&c.assignee!==person?{...c,assignee:person,owner:name,revision:c.revision+1}:c)}};
+  });
   return <section id={sectionId} aria-label={title} ref={followDashboardLink}
     className="min-w-0 scroll-mt-24 rounded-xl border border-slate-300 bg-white p-3 text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 sm:p-5">
-    {current?.data ? <ServiceList key={owner} data={current.data} refresh={refresh}/> :
+    {current?.data ? <ServiceList key={owner} data={current.data} refresh={refresh} assigned={assigned}/> :
       <><h3 className="text-lg font-bold sm:text-xl">{title}</h3><p className="mt-1 text-sm">{explanation}</p></>}
     {!current && <p role="status" className="text-sm">Loading notices…</p>}
     {current?.failed && <p role="alert" className="mt-3 text-sm">
