@@ -50,7 +50,7 @@ try{
  for(const [i,email] of emails.entries()){
    const token=randomUUID();await db.query("update private.nte_service_emails set token=$1,lease_until=now()+interval '5 min' where id=$2",[token,email.id]);
    const options={from:'HR Test <test@example.test>',key:'synthetic',render:()=>{throw Error('Must reuse archive');},fetcher:async(_url,req)=>{
-     const payload=JSON.parse(req.body),key=req.headers['Idempotency-Key'];assert(!sent.has(key));sent.set(key,payload);return Response.json({id:'provider-'+i});
+     const payload=JSON.parse(req.body),key=req.headers['Idempotency-Key'];assert(!sent.has(key));sent.set(key,payload);return Response.json({id:'provider-'+i,message_id:'<fixture-'+i+'@example.test>'});
    }};
    assert.equal((await deliverServiceEmail(client,token,options)).status,'sent');
    assert.equal((await deliverServiceEmail(client,token,options)).status,'unavailable');
@@ -58,11 +58,13 @@ try{
    assert.deepEqual(message.to,[first+'@example.test']);assert.deepEqual(message.cc,['director@example.test','head@example.test','hr@example.test']);
    assert.equal(message.subject,'NOTICE TO EXPLAIN: NTE-TEST-'+n+' | TEST, '+first.toUpperCase());
    const archive=(await db.query('select pdf from private.nte_document_archive where nte_id=$1',[email.nte_id])).rows[0].pdf;
-   assert.equal(message.attachments.length,1);assert.equal(message.attachments[0].content,archive);
+   assert.equal(message.headers['In-Reply-To'],undefined);assert.equal(message.headers.References,undefined);assert.equal(message.attachments.length,1);assert.equal(message.attachments[0].content,archive);
  }
  assert.equal(sent.size,4);
  const resend=randomUUID(),args={p_nte_id:id(31),p_reason:'Requested by employee',p_command:resend};
  await invoke(1,'resend_nte_copy',args);await invoke(1,'resend_nte_copy',args);
+ const threaded=(await db.query('select payload from private.nte_service_emails where id=$1',[resend])).rows[0].payload;
+ assert.equal(threaded.headers['In-Reply-To'],'<fixture-0@example.test>');
  const history=await invoke(1,'get_nte_service_email',{p_nte_id:id(31)});
  assert.equal(history.history.length,2);assert.equal(history.history[0].sha256,history.history[1].sha256);
  await rpc(db,'update_nte_email_delivery',{p_provider_id:'provider-1',p_state:'bounced',p_reason:'Synthetic bounce'});

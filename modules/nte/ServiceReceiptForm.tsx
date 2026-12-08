@@ -3,7 +3,7 @@ import Button from '../../components/ui/Button';
 import {useAuth} from '../../hooks/useAuth';
 import {supabase} from '../../services/supabaseClient';
 import {workflowRpc} from './workflow';
-import {issuedPdf,uploadServiceProof} from './serviceDocuments';
+import {downloadIssued,issuedPdf,uploadServiceProof} from './serviceDocuments';
 
 export const outcomes:Record<string,string>={
   documented:'Documented service',signed:'Received and signed', refused_signature:'Received a copy but declined to sign',
@@ -37,6 +37,11 @@ export default function ServiceReceiptForm({nteId,method,onRecorded,onCancel,att
   }
   async function save(){
     if(requireFile&&!file)throw Error('Attach the supporting record.');
+    if(external && file?.name.toLowerCase().endsWith('.eml')){
+      const headers=(await file.slice(0,65536).text()).split(/\r?\n\r?\n/,1)[0].replace(/\r?\n[ \t]+/g,' ');
+      if(/^auto-submitted:\s*(?!no(?:[; \t]|$))[^\s]+|^x-auto(?:reply|respond):\s*(?!no\b|false\b)\S+/im.test(headers)) throw Error('This email identifies itself as an automatic reply. Attach the employee’s own response.');
+    }
+    if(['signed','refused_signature','refused_copy','courier','courier_received'].includes(outcome)) await issuedPdf(nteId);
     if(file && upload.current?.file!==file)upload.current={file,path:await uploadServiceProof(nteId,file)};
     await workflowRpc('record_nte_attempt',{p_nte_id:nteId,p_command:command.current,p_outcome:outcome,p_actual_at:time+'+08:00',
       p_details:{server,location,notes,witnesses,carrier:outcome==='courier'?carrier:null,tracking:outcome==='courier'?tracking:null,
@@ -64,6 +69,8 @@ export default function ServiceReceiptForm({nteId,method,onRecorded,onCancel,att
         <label>Location or channel<input className={field} required maxLength={250} placeholder="HR office, email, or delivery address" value={location} onChange={e=>setLocation(e.target.value)}/></label>
         <label>Witnesses and statements (if any)<input className={field} maxLength={1500} value={witnesses} onChange={e=>setWitnesses(e.target.value)}/></label>
       </div>
+      {!external&&outcome!=='correction'&&<div className="space-y-1"><Button type="button" size="sm" variant="secondary" onClick={()=>void run(()=>downloadIssued(nteId))}>Download exact NTE to serve</Button>
+        <p className="text-sm">Offer the employee a paper copy or help them download their individual copy from HRIS.</p></div>}
       {outcome==='signed'&&<div className="space-y-2 rounded-lg bg-violet-50 p-3 text-violet-950">
         <label className="block"><input type="checkbox" checked={identity} onChange={e=>setIdentity(e.target.checked)}/> I verified the employee’s identity and will witness their signature.</label>
         <Button type="button" size="sm" disabled={!identity||!location.trim()} onClick={()=>void run(present)}>Present NTE to employee</Button>

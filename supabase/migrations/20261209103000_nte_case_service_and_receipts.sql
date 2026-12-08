@@ -329,7 +329,7 @@ grant execute on function public.present_nte_for_signing(uuid,text) to anon,auth
 alter table private.nte_service_emails drop constraint nte_service_emails_nte_id_key,
  add column original_id uuid references private.nte_service_emails(id), add column requested_by uuid references public.hris_users(id),
  add column resend_reason text, add column provider_state text check(provider_state in ('delivered','bounced')),
- add column provider_reason text;
+ add column provider_reason text, add column internet_message_id text;
 create unique index nte_service_one_original on private.nte_service_emails(nte_id) where original_id is null;
 create index nte_service_mail_case on private.nte_service_emails(nte_id,created_at);
 drop trigger nte_service_email on private.nte_receipts;
@@ -503,11 +503,23 @@ begin
  if route->>'routingError' is not null then raise exception '%',route->>'routingError';end if;
  insert into private.nte_service_emails(id,nte_id,original_id,snapshot,payload,pdf_hash,requested_by,resend_reason)
  values(p_command,p_nte_id,orig.id,orig.snapshot||(route-'firstName'-'lastName'),
- orig.payload||jsonb_build_object('to',route->'to','cc',route->'cc','reply_to',route->>'replyTo'),
+ orig.payload||jsonb_build_object('to',route->'to','cc',route->'cc','reply_to',route->>'replyTo') ||
+ case when orig.internet_message_id is null then '{}'::jsonb else
+  jsonb_build_object('headers',coalesce(orig.payload->'headers','{}'::jsonb)||jsonb_build_object('In-Reply-To',orig.internet_message_id,'References',orig.internet_message_id)) end,
  orig.pdf_hash,actor,trim(p_reason)) returning * into d;
  perform private.nte_service_email_event(d,'HR requested resend of served PDF');
  return d.id;
 end $$;
+
+-- A provider delivery ID is not an RFC email Message-ID. Thread a resend only to a known original.
+create function public.note_nte_email_message_id(p_provider_id text,p_message_id text) returns void
+language sql security definer set search_path='' as $$
+ update private.nte_service_emails set internet_message_id=p_message_id
+ where provider_id=p_provider_id and status='sent' and internet_message_id is null
+ and length(p_message_id)<=255 and p_message_id ~ '^<[^[:space:]<>@]+@[^[:space:]<>@]+>$'
+$$;
+revoke all on function public.note_nte_email_message_id(text,text) from public,anon,authenticated;
+grant execute on function public.note_nte_email_message_id(text,text) to service_role;
 
 create function public.update_nte_email_delivery(p_provider_id text,p_state text,p_reason text default null) returns void
 language plpgsql security definer set search_path='' as $$

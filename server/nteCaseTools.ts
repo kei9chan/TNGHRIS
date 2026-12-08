@@ -47,6 +47,9 @@ export default async function nteCaseTools(req: any, res: any) {
           headers:{Authorization:'Bearer '+env('RESEND_API_KEY')},signal:AbortSignal.timeout(6000)});
         if (!response.ok) throw Error();
         const event:any = await response.json();
+        if(event.id===item.providerId && typeof event.message_id==='string'){
+          await service.rpc('note_nte_email_message_id',{p_provider_id:item.providerId,p_message_id:event.message_id});
+        }
         if (event.id===item.providerId && ['delivered','bounced'].includes(event.last_event)) {
           const updated=await service.rpc('update_nte_email_delivery',{p_provider_id:item.providerId,p_state:event.last_event,p_reason:event.bounce?.message||null});
           if (updated.error) throw Error();

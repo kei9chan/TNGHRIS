@@ -45,7 +45,7 @@ export default function NTEServiceEmail({nteId,refresh,onChanged}:{nteId:string;
     {delivery.hasPdf&&<Button variant="secondary" disabled={busy} onClick={download}>Download served PDF</Button>}
     {delivery.history?.some((m:any)=>m.providerId)&&<Button variant="secondary" disabled={busy} onClick={()=>action(()=>caseRequest('nte-check-delivery',nteId))}>Check delivery status</Button>}
     {delivery.canResend&&<Button variant="secondary" disabled={busy} onClick={()=>setShowResend(!showResend)}>Resend exact PDF</Button>}
-    {delivery.canRetry&&<a href="/employees/list" className="inline-block p-2 underline">Review employee and reporting contacts</a>}
+    {(delivery.canRetry||(delivery.status==='bounced'&&delivery.canResend))&&<a href="/employees/list" className="inline-block p-2 underline">Review employee and reporting contacts</a>}
     {delivery.canRetry&&<Button disabled={busy} onClick={retry}>{busy?'Please wait…':'Retry service email'}</Button>}
    </div>
    {showResend&&<div className="space-y-2"><label className="block">Reason for authorized resend<input className="block w-full rounded border p-2" value={reason} maxLength={1000} onChange={e=>setReason(e.target.value)}/></label>

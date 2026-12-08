@@ -37,7 +37,7 @@ export async function deliverServiceEmail(client:any, token:string, options:{ren
   const rpc=async(name:string,args:any)=>{const {data,error}=await client.rpc(name,args);if(error)throw Error('database_failed');return data;};
   const claim=await rpc('claim_nte_service_email',{p_token:token});
   if(!claim)return {status:'unavailable'};
-  let provider:string|null=null, failure:string|null=null;
+  let provider:string|null=null, failure:string|null=null, internetId:string|null=null;
   try {
     if(!options.from||!options.key)throw Error('mail_provider_unconfigured');
     let payload=claim.payload;
@@ -52,7 +52,10 @@ export async function deliverServiceEmail(client:any, token:string, options:{ren
       body:JSON.stringify(payload),signal:AbortSignal.timeout(15000),
     });
     const result:any=await response.json().catch(()=>({}));
-    if(response.ok&&typeof result.id==='string')provider=result.id;
+    if(response.ok&&typeof result.id==='string'){
+      provider=result.id;
+      if(typeof result.message_id==='string') internetId=result.message_id;
+    }
     else failure=`mail_provider_${response.status}`;
   }catch(e){
     const code=e instanceof Error?e.message:'';
@@ -61,5 +64,6 @@ export async function deliverServiceEmail(client:any, token:string, options:{ren
   // If this write fails, the lease expiry handler records an unconfirmed send.
   // It never resets the provider-attempt timestamp or creates a new send key.
   if(!await rpc('finish_nte_service_email',{p_token:token,p_provider:provider,p_error:failure}))throw Error('delivery_state_not_saved');
+  if(provider&&internetId) await rpc('note_nte_email_message_id',{p_provider_id:provider,p_message_id:internetId}).catch(()=>{});
   return {status:provider?'sent':'failed'};
 }

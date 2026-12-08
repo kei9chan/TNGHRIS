@@ -21,14 +21,15 @@ const scenarios=[
 ];
 for(const [name,component,state,expected] of scenarios){
  const rpc=component==='NoticeDecision'?'get_nod_workflow':'get_nte_response_workflow';
- const result=await build({stdin:{contents:`import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import {ThemeProvider} from './context/ThemeContext';import C from './modules/nte/${component}';export default renderToStaticMarkup(<ThemeProvider><C nte={{id:'test-case',body:'<p>Issued notice</p>',employeeResponse:''}} people={[]} nteId="test-case" refresh={0} onChanged={()=>{}}/></ThemeProvider>);`,resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,loader:{'.css':'empty','.woff':'dataurl','.woff2':'dataurl'},platform:'node',format:'esm',external:['react','react-dom/server','react/jsx-runtime'],plugins:[{name:'post-fetch-state',setup(b){
+ const result=await build({stdin:{contents:`import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import {ThemeProvider} from './context/ThemeContext';import C from './modules/nte/${component}';export default renderToStaticMarkup(<ThemeProvider><C nte={{id:'test-case',body:'<p>Issued notice</p>',employeeResponse:''}} people={[]} nteId="test-case" refresh={0} onChanged={()=>{}}/></ThemeProvider>);`,resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,loader:{'.css':'empty','.woff':'dataurl','.woff2':'dataurl'},platform:'node',format:'esm',external:['react','react-dom/server','react/jsx-runtime','jspdf','pdfmake','pdfmake/*'],plugins:[{name:'post-fetch-state',setup(b){
   b.onLoad({filter:new RegExp('modules/nte/'+component+'\\.tsx$')},async args=>({contents:`import {normalizeWorkflow} from './workflow';\n`+(await readFile(args.path,'utf8')).replace('useState<any>(null)',`useState<any>(normalizeWorkflow('${rpc}',${JSON.stringify(state)}))`),loader:'tsx'}));
+  b.onLoad({filter:/hooks\/useAuth\.tsx?$/},()=>({contents:"export const useAuth=()=>({user:null});",loader:'ts'}));
   if(name==='ATD') b.onLoad({filter:/NTEDeductionPanel\.tsx$/},async args=>({contents:(await readFile(args.path,'utf8')).replace('useState<NTEContext|null>(null)',`useState<NTEContext|null>(${JSON.stringify({resolutionType:'Salary Deduction',isEmployee:true,nodAcknowledged:true,debt:{authorityStatus:'Awaiting Employee Signature',generatedDocumentPath:'test/atd.pdf',atdVersion:1}})})`),loader:'tsx'}));
-  b.onLoad({filter:/services\/supabaseClient.ts$/},()=>({contents:'export const supabase={};',loader:'ts'}));
+  b.onLoad({filter:/services\/supabaseClient.ts$/},()=>({contents:'export const supabase={},boundedAuthRead=fn=>fn(),isTransientNetworkError=()=>false,retryTransientSupabaseRead=fn=>fn();',loader:'ts'}));
  }}]});
  // Resolve external React relative to this repository, not a data URL.
  const {createRequire}=await import('node:module');const require=createRequire(import.meta.url);
- const code=result.outputFiles[0].text.replace(/from "(react(?:-dom\/server|\/jsx-runtime)?)"/g,(_,pkg)=>`from ${JSON.stringify('file://'+require.resolve(pkg))}`);
+ const code=result.outputFiles[0].text.replace(/from "(react(?:-dom\/server|\/jsx-runtime)?|jspdf|pdfmake(?:\/[^"]+)?)"/g,(_,pkg)=>`from ${JSON.stringify('file://'+require.resolve(pkg))}`);
  let html;try{html=(await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))).default;}catch(error){console.error(name,error.message.slice(0,300));process.exit(1);}
  assert.match(html,expected,name);
  if(name==='awaiting receipt'||name==='HR follow-up')assert.doesNotMatch(html,/Written explanation due|Submit written explanation/);console.log('PASS render:',name);
