@@ -28,7 +28,7 @@ const Login: React.FC = () => {
   const location = useLocation();
   const requestedReturn = typeof location.state?.from === 'string' ? location.state.from : '';
   // Phone alerts keep their task destination through sign-in; only local HRIS routes are accepted.
-  const afterLogin = /^\/operations(?:[?]|$)/.test(requestedReturn) || requestedReturn === '/notifications'
+  const afterLogin = /^\/operations(?:[?]|$)/.test(requestedReturn) || requestedReturn === '/notifications' || /^\/feedback\/nte\/[a-f\d-]{36}$/i.test(requestedReturn)
     ? requestedReturn : '/dashboard';
   const [successMessage, setSuccessMessage] = useState(location.state?.message || '');
   const formatSupabaseError = (err: SupabaseAuthError) => {
@@ -141,7 +141,7 @@ const Login: React.FC = () => {
     try {
       const loggedInUser = await loginWithGoogle();
       if (loggedInUser) {
-        navigate('/dashboard');
+        navigate(afterLogin,{replace:true});
       } else {
         setError('Google Sign-In failed. Please try again or use email/password.');
       }

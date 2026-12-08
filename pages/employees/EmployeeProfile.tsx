@@ -1,3 +1,4 @@
+import NoticeEmailContact from '../../components/notifications/NoticeEmailContact';
 import TelegramSetup from '../../components/notifications/TelegramSetup';
 // Phase E: mockDataCompat removed from EmployeeProfile
 
@@ -490,7 +491,7 @@ const EmployeeProfile: React.FC = () => {
                 canEdit={canEditProfile}
             />
 
-            {isMyProfile && <TelegramSetup key={userToView.id} />}
+            {isMyProfile && <><NoticeEmailContact key={'notice-'+userToView.id}/><TelegramSetup key={userToView.id} /></>}
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="lg:col-span-2 space-y-6">

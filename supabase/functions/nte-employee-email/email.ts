@@ -2,7 +2,8 @@ import {acknowledgmentReminder,hrReport} from './followups.ts';
 export function buildEmail(p: any) {
  if(p.kind==='ack_reminder') return acknowledgmentReminder(p);
  if(p.kind==='service_report'||p.kind==='weekly_report') return hrReport(p);
- const url = `https://tnghris-omega.vercel.app/feedback/nte/${p.nteId}`;
+ const url = `https://hris.thenextperience.com/feedback/nte/${encodeURIComponent(p.nteId)}`;
+ if(p.kind==='issued') return {subject:'Confidential HR notice',text:'You have a confidential HR notice. Open HRIS to view it.\n\n'+url};
  const reminder=p.kind==='reminder';
  const deadline=reminder ? new Intl.DateTimeFormat('en-PH',{timeZone:'Asia/Manila',dateStyle:'full',timeStyle:'short'}).format(new Date(p.deadline)) : '';
  const subject=reminder ? '[TNG HRIS] Reminder: your NTE response is due soon' : '[TNG HRIS] Notice to Explain issued';
