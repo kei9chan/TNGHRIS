@@ -21,7 +21,10 @@
 
 .file-list{padding-left:1.25rem}.file-list li{margin:.5rem 0;overflow-wrap:anywhere}.file-list button{margin:.25rem 0}
 
-.food-offer{margin:.75rem 0 0;padding-top:.65rem;border-top:1px solid #d5c1dd}
-.food-offer strong,.reward-total strong{color:#492560}
-.incident-type .hint{flex-basis:100%;margin:0;font-weight:400}
+.reward-total strong{color:#492560}
 .reward-total{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.3rem .75rem;border:1px solid #d5c1dd;border-radius:.5rem;padding:.65rem .85rem}
+.language-switch{display:flex;gap:.4rem;justify-content:flex-end;margin:.5rem 0}
+.language-switch button{min-height:44px;padding:.4rem .85rem}
+.language-switch [aria-pressed=true]{background:#492560;color:white}
+.reward-total .fallback{flex-basis:100%}
+@media print{.language-switch.no-print{display:none}}

@@ -1,3 +1,4 @@
+import {theftReportPath} from '../utils/theftClaim';
 import InventoryRecon from '../modules/inventory/InventoryRecon';
 import {useInventoryAccess} from '../modules/inventory/useInventoryAccess';
 import Stock86 from './Stock86';
@@ -140,7 +141,7 @@ export default function OperationsStation() {
           <div className="flex w-full min-w-0 items-end gap-3 xl:flex-1 xl:border-l xl:pl-5 dark:border-slate-700" ref={setInventoryHeader}>{!inventoryView&&<>{tab!=='Checklist Results'&&<UnitPicker units={data?.units||[]} value={unit} onChange={switchUnit}/>}<button className={buttonClass} disabled={loading||busy} onClick={()=>void load(tab==='Disposal Check'||tab===bodInboxView)}>Refresh</button></>}</div>
         </header>
         <nav aria-label="Operations workspaces" className="flex flex-wrap gap-2 border-b border-slate-200 bg-violet-50/60 px-4 py-4 sm:px-6 dark:border-slate-700 dark:bg-slate-800/40">
-          {workspaceLinks(pulseAccess,inventoryAccess||inventoryView,unit,boardAccess).map(link=>{
+          {workspaceLinks(pulseAccess,inventoryAccess||inventoryView,unit||user?.businessUnitId,boardAccess).map(link=>{
             const active=workspaceSelected(link.path,'/operations',searchParams.toString());
             const classes=(active?primaryClass:buttonClass)+' inline-flex items-center justify-center text-center';
             return link.view?<button key={link.name} type="button" className={classes} aria-current={active?'page':undefined} onClick={()=>navigate(link.view!)}>{link.name}</button>
@@ -159,7 +160,10 @@ export default function OperationsStation() {
             {['Needs attention','Checklist history'].includes(tab)&&<ChecklistAccountability key={unit+tab} unit={unit} history={tab==='Checklist history'} onOpen={openAssignment}/>}
             {tab===rewardSettingsView&&boardAccess&&<div className="space-y-4">
               <TheftRewardRates key={unit} unit={unit} expanded/>
-              <a className={buttonClass+' inline-flex'} href={'/report-theft/'+(unit?'?unit='+encodeURIComponent(unit):'')} referrerPolicy="no-referrer">Open anonymous reporting page</a>
+              {selection&&<div className="flex flex-wrap gap-2">
+                <a className={buttonClass} href={theftReportPath(selection.id)} referrerPolicy="no-referrer">Open reporting link for {selection.name}</a>
+                <a className={buttonClass} href={theftReportPath(selection.id)+'#qr'} referrerPolicy="no-referrer">View or print venue QR code</a>
+              </div>}
             </div>}
             {tab===bodInboxView&&boardAccess&&<TheftInbox key={[user?.id,unit,searchParams.get('report')].join('/')} unit={unit} reportId={searchParams.get('report')} refresh={updatedAt?.getTime()}/>}
             {tab==='Disposal Check'&&knownTab&&<DisposalCheck key={[user?.id,unit,searchParams.get('day'),searchParams.get('check')].join('/')} unit={unit} initialDay={searchParams.get('day')} checkId={searchParams.get('check')} refresh={updatedAt?.getTime()}/>}

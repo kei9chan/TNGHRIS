@@ -38,7 +38,7 @@ export default function TheftPayoutPanel({report,onUpdate}:{report:BoardClaim;on
   return <section aria-label="Reward payment" className="space-y-3 rounded-xl border border-violet-200 bg-violet-50/60 p-4 dark:border-violet-800 dark:bg-slate-900">
     <h4 className="text-base font-semibold">Reward payment</h4>
     {state&&<p><strong>{payoutLabels[state]}</strong>{payout?.amount?' · '+amount:''}</p>}
-    {state==='awaiting_approval'&&<><p>Check for other reports of this incident before approving the original offer of <strong>{amount}</strong>.</p>
+    {state==='awaiting_approval'&&<><p>Check for other reports of this incident before approving the verified reward of <strong>{amount}</strong>.</p>
       <button className={primaryClass} disabled={busy} onClick={()=>act('approve')}>Approve {amount} reward</button></>}
     {state==='awaiting_recipient'&&<p>The reporter can now nominate any GCash recipient through Check My Claim.</p>}
     {state==='ready'&&<><p>GCash ending in <strong>{payout?.last_four}</strong>. Start the payout to reserve it and open the full number.</p>

@@ -1,3 +1,4 @@
+import {theftReportPath} from '../../utils/theftClaim';
 import type { OpsWorkspace } from './types';
 
 export const operationsMainViews = ['Today', 'Progress', 'Tasks', 'Settings'];
@@ -33,7 +34,7 @@ export function workspaceLinks(pulse: boolean, inventory: boolean, unit = '', bo
   return [
     {name:'Operations Station', path:'/operations', view:'Today'},
     {name:'Disposal Check', path:'/operations?view=Disposal%20Check', view:'Disposal Check'},
-    board ? {name:theftMenuLabel,path:'/operations?view='+encodeURIComponent(rewardSettingsView),view:rewardSettingsView} : {name:theftMenuLabel, path:'/report-theft/' + (unit ? '?unit=' + encodeURIComponent(unit) : ''), view:null},
+    board ? {name:theftMenuLabel,path:'/operations?view='+encodeURIComponent(rewardSettingsView),view:rewardSettingsView} : {name:theftMenuLabel, path:theftReportPath(unit), view:null},
     ...(pulse ? [{name:'Guest Pulse', path:'/operations?view=Guest%20Pulse', view:'Guest Pulse'}] : []),
     ...(inventory ? [{name:'Inventory Recon', path:'/operations?view=Inventory%20Recon', view:'Inventory Recon'}] : []),
   ];
