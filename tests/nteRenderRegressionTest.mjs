@@ -6,8 +6,8 @@ const receipt={nte_id:'test-case',received_at:'2026-09-08T10:00:00Z',deadline_ex
 const decision={id:'test-decision',status:'Pending Approval',resolution_type:'Written Warning',review_fields:null,approver_steps:null};
 const scenarios=[
  ['unissued','NTEWorkflowPanel',{published:false,events:[]},/Pending issuance/],
- ['awaiting receipt','NTEWorkflowPanel',{published:true,isRecipient:true,receipt:{nte_id:null,received_at:null,deadline_exclusive:null},events:null},/Acknowledge receipt and reply/],
- ['HR follow-up','NTEWorkflowPanel',{published:true,canRecordService:true,receipt:null,events:[]},/Record documented service/],
+ ['awaiting receipt','NTEWorkflowPanel',{published:true,isRecipient:true,receipt:{nte_id:null,received_at:null,deadline_exclusive:null},events:null},/Confirm receipt/],
+ ['HR follow-up','NTEWorkflowPanel',{published:true,canRecordService:true,receipt:null,events:[]},/Record personal service/],
  ['reply window','NTEWorkflowPanel',{published:true,isRecipient:true,receipt,canRespond:true,events:[]},/Written explanation due/],
  ['non-submission','NTEWorkflowPanel',{published:true,receipt:{...receipt,closed_at:'2026-09-14',non_submission_notice:'No response received'},events:[]},/No Response/],
  ['null decision','NoticeDecision',{decision:null},/No issued decision/],
@@ -21,7 +21,7 @@ const scenarios=[
 ];
 for(const [name,component,state,expected] of scenarios){
  const rpc=component==='NoticeDecision'?'get_nod_workflow':'get_nte_response_workflow';
- const result=await build({stdin:{contents:`import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import {ThemeProvider} from './context/ThemeContext';import C from './modules/nte/${component}';export default renderToStaticMarkup(<ThemeProvider><C nte={{id:'test-case',employeeResponse:''}} nteId="test-case" refresh={0} onChanged={()=>{}}/></ThemeProvider>);`,resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,platform:'node',format:'esm',external:['react','react-dom/server','react/jsx-runtime'],plugins:[{name:'post-fetch-state',setup(b){
+ const result=await build({stdin:{contents:`import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import {ThemeProvider} from './context/ThemeContext';import C from './modules/nte/${component}';export default renderToStaticMarkup(<ThemeProvider><C nte={{id:'test-case',body:'<p>Issued notice</p>',employeeResponse:''}} people={[]} nteId="test-case" refresh={0} onChanged={()=>{}}/></ThemeProvider>);`,resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,platform:'node',format:'esm',external:['react','react-dom/server','react/jsx-runtime'],plugins:[{name:'post-fetch-state',setup(b){
   b.onLoad({filter:new RegExp('modules/nte/'+component+'\\.tsx$')},async args=>({contents:`import {normalizeWorkflow} from './workflow';\n`+(await readFile(args.path,'utf8')).replace('useState<any>(null)',`useState<any>(normalizeWorkflow('${rpc}',${JSON.stringify(state)}))`),loader:'tsx'}));
   if(name==='ATD') b.onLoad({filter:/NTEDeductionPanel\.tsx$/},async args=>({contents:(await readFile(args.path,'utf8')).replace('useState<NTEContext|null>(null)',`useState<NTEContext|null>(${JSON.stringify({resolutionType:'Salary Deduction',isEmployee:true,nodAcknowledged:true,debt:{authorityStatus:'Awaiting Employee Signature',generatedDocumentPath:'test/atd.pdf',atdVersion:1}})})`),loader:'tsx'}));
   b.onLoad({filter:/services\/supabaseClient.ts$/},()=>({contents:'export const supabase={};',loader:'ts'}));

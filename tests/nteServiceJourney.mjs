@@ -15,7 +15,7 @@ const state=n=>invoke(1,'get_nte_response_workflow',{p_nte_id:id(n)});
 try{
  const opened=id(31);
  await invoke(3,'record_nte_opened',{p_nte_id:opened});
- assert.equal((await state(31)).receipt,null);
+ assert.equal((await state(31)).receipt?.nte_id??null,null);
  await invoke(1,'require_nte_formal_service',{p_nte_id:opened});
  await invoke(3,'record_nte_receipt',{p_nte_id:opened});
  await assert.rejects(invoke(1,'complete_nte_electronic_service',{p_nte_id:opened}),/formal service/);

@@ -127,10 +127,6 @@ const NTEDetail: React.FC = () => {
                 setResolution(resForEmployee);
                 setUsers(usersData);
                 setDisciplineEntries(disciplineData.entries);
-                // Viewing is an audit event, never an acknowledgment or response.
-                void supabase.rpc('record_nte_opened', {p_nte_id:nteData.id}).then(({error}) => {
-                    if (error) console.warn('Notice view could not be recorded.');
-                });
             } catch (err) {
                 if (!active) return;
                 setLoadError(err instanceof Error?err.message:'Unable to load this NTE. Please retry.');
@@ -141,6 +137,13 @@ const NTEDetail: React.FC = () => {
         load();
         return () => { active = false; };
     }, [nteId,reload,user?.id]);
+
+    useEffect(() => {
+        if (isLoading || !nteDocumentRef.current || !nte?.body?.trim() || nte.employeeId!==user?.id) return;
+        void supabase.rpc('record_nte_opened',{p_nte_id:nte.id}).then(({error})=>{
+            if(error) console.warn('Notice view could not be recorded.');
+        });
+    },[isLoading,nte?.id,nte?.body,nte?.employeeId,user?.id]);
 
     const currentUserStep = useMemo(() => {
         if (!user || !nte || nte.status !== NTEStatus.PendingApproval) return null;

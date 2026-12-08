@@ -205,7 +205,7 @@ begin
  insert into telegram_private.jobs(user_id,chat_id,kind,category,event_key,entity_id,path,payload)
  select a.user_id,a.chat_id,'notification',p_category,p_key,p_entity,p_path,p_payload
  from telegram_private.accounts a join public.hris_users h on h.id=a.user_id
- where a.user_id=p_user and lower(h.status)='active'
+ where a.user_id=p_user and lower(h.status)='active' and (p_category<>'nte_issued' or a.chat_id>0)
  on conflict(user_id,event_key) do nothing;
 end $function$
 ;
@@ -228,7 +228,7 @@ begin
       return exists(select from private.nte_followup_cases f join private.nte_service_assignments a on a.nte_id=f.id and a.version=f.version
         where f.id=j.entity_id and f.recipient_employee_id=j.user_id and f.awaiting and 'nte-service-link:'||a.employee_command=j.event_key);
     end if;
-    return exists(select from private.nte_service_assignments a join private.nte_followup_cases f on f.id=a.nte_id and f.version=a.version and f.awaiting
+    return exists(select from private.nte_service_assignments a join private.nte_followup_cases f on f.id=a.nte_id and f.version=a.version and (f.awaiting or exists(select from private.nte_formal_service r where r.nte_id=f.id and r.version=f.version and r.completed_at is null))
       where a.staff_command=j.entity_id and a.assignee=j.user_id and private.nte_service_eligible(j.user_id,a.nte_id));
   end if;
   return telegram_private.deliverable_before_nte_service(j);

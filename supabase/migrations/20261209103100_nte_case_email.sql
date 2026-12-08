@@ -52,7 +52,7 @@ begin
   if f.completed_attempt=p_attempt then return;end if;
   raise exception 'This case was already marked served';
  end if;
- if a.outcome not in ('signed','refused_signature','refused_copy','courier_received') and not
+ if a.outcome not in ('documented','signed','refused_signature','refused_copy','courier_received') and not
  (a.outcome='external_ack' and a.source='Electronic receipt reviewed by HR' and f.required_at=a.entered_at) then raise exception 'Record delivery or review the tender and refusal before marking served';end if;
  if a.outcome in ('refused_signature','refused_copy') and private.nte_service_mode(actor)<>'manager' then raise exception 'An HR manager must review this refusal';end if;
  perform private.establish_nte_receipt(n,a.actual_at,actor,'Documented service','Recorded by HR: '||a.outcome);
@@ -143,6 +143,9 @@ begin
   if nullif(recipients->>'routingError','') is not null then raise exception '%',recipients->>'routingError';end if;
   -- Routing corrections are allowed before any provider attempt; preserve the
   -- original service date/document and any already rendered PDF bytes.
+  if d.snapshot ? 'subject' and d.payload is null and (nullif(d.snapshot->>'firstName','') is null or nullif(d.snapshot->>'lastName','') is null) then
+   update private.nte_service_emails set snapshot=snapshot||jsonb_build_object('firstName',recipients->'firstName','lastName',recipients->'lastName','subject','NOTICE TO EXPLAIN: '||(snapshot->>'number')||' | '||upper(recipients->>'lastName')||', '||upper(recipients->>'firstName')) where id=d.id;
+  end if;
   update private.nte_service_emails set snapshot=snapshot||(recipients-'firstName'-'lastName'),
    payload=case when payload is null then null else payload||jsonb_build_object('to',recipients->'to','cc',recipients->'cc') || case when snapshot ? 'subject' then jsonb_build_object('reply_to',recipients->'replyTo') else '{}'::jsonb end end
   where id=d.id;

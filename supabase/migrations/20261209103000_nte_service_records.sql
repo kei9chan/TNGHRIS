@@ -7,7 +7,7 @@ create table private.nte_formal_service (
 create table private.nte_service_attempts (
  id uuid primary key, nte_id uuid not null references public.ntes(id), version integer not null,
  employee_id uuid not null references public.hris_users(id), outcome text not null check(outcome in
- ('signed','refused_signature','refused_copy','unavailable','courier','courier_received','external_ack','correction')),
+ ('documented','signed','refused_signature','refused_copy','unavailable','courier','courier_received','external_ack','correction')),
  actual_at timestamptz not null, entered_at timestamptz not null default clock_timestamp(),
  entered_by uuid not null references public.hris_users(id), server_name text not null,
  location text not null, notes text, witnesses text, carrier text, tracking text,
@@ -68,7 +68,15 @@ on conflict do nothing;
 create function private.nte_require_service(n public.ntes,actor uuid) returns void language plpgsql set search_path='' as $$
 begin
  insert into private.nte_formal_service(nte_id,version,required_by) values(n.id,coalesce(n.approval_version,1),actor) on conflict do nothing;
- if found then perform private.nte_event(n.id,'Formal service required',jsonb_build_object('version',coalesce(n.approval_version,1)));end if;
+ if found then
+  perform private.nte_event(n.id,'Formal service required',jsonb_build_object('version',coalesce(n.approval_version,1)));
+  if private.nte_service_mode(actor)='staff' and private.nte_service_eligible(actor,n.id) then
+   insert into private.nte_service_assignments as a(nte_id,version,assignee,assigned_by,assigned_at,revision)
+   values(n.id,coalesce(n.approval_version,1),actor,actor,now(),1)
+   on conflict(nte_id,version) do update set assignee=excluded.assignee,assigned_by=actor,assigned_at=now(),revision=a.revision+1 where a.assignee is null;
+   if found then perform private.nte_event(n.id,'Personal service assigned',jsonb_build_object('assignee',actor,'assigneeName',(select full_name from public.hris_users where id=actor),'assignedBy',(select full_name from public.hris_users where id=actor)));end if;
+  end if;
+ end if;
 end $$;
 create function private.nte_staff_case(p_id uuid) returns public.ntes language plpgsql security definer set search_path='' as $$
 declare n public.ntes;
@@ -270,7 +278,7 @@ begin
  if auth.uid() is null or not private.can_view_nte(p_nte_id) then raise exception 'NTE unavailable' using errcode='42501';end if;
  select jsonb_build_object('receipt',to_jsonb(r),'canRecordService',private.nte_service_can_record(n.id),
  'number',private.nte_reference(n),'wording',private.nte_receipt_wording(n),
- 'employeeConfirmed',exists(select from private.nte_case_events e where e.nte_id=n.id and e.event in ('Employee confirmed receipt','Signed in person on HR device','Employee acknowledgment recorded by HR')) or r.method='Employee acknowledgment',
+ 'employeeConfirmed',exists(select from private.nte_case_events e where e.nte_id=n.id and e.event in ('Employee confirmed receipt','Signed in person on HR device','Employee acknowledgment recorded by HR')) or coalesce(r.method='Employee acknowledgment',false) or exists(select from private.nte_service_attempts a where a.nte_id=n.id and a.outcome='signed'),
  'canReviewRefusal',private.nte_service_mode(public.current_hris_user_id())='manager',
  'formalRequired',exists(select from private.nte_formal_service f where f.nte_id=n.id and f.completed_at is null),
  'formalCompleted',(select f.completed_at from private.nte_formal_service f where f.nte_id=n.id),
@@ -297,7 +305,11 @@ begin
   -- Earlier staff clients used this action as their explicit confirmation of documented service.
   perform private.nte_staff_case(n.id);
   if exists(select from private.nte_receipts where nte_id=n.id) then return;end if;
-  entry:=public.record_nte_attempt(n.id,gen_random_uuid(),'signed',p_received_at,jsonb_build_object('server',(select full_name from public.hris_users where id=actor),'location','See original service report','notes',p_proof,'method','Legacy documented service'));
+  if nullif(trim(p_proof),'') is null or p_received_at is null or p_received_at>clock_timestamp() or p_received_at<n.created_at then raise exception 'Enter the actual service time and proof';end if;
+  perform private.nte_require_service(n,actor);
+  insert into private.nte_service_attempts(id,nte_id,version,employee_id,outcome,actual_at,entered_by,server_name,location,notes,source)
+  values(gen_random_uuid(),n.id,coalesce(n.approval_version,1),n.recipient_employee_id,'documented',p_received_at,actor,(select full_name from public.hris_users where id=actor),'See original service report',p_proof,'Legacy documented service') returning id into entry;
+  perform private.nte_event(n.id,'Service report recorded',jsonb_build_object('attemptId',entry,'outcome','documented','actualAt',p_received_at));
   perform public.complete_nte_service(n.id,entry);
  end if;
 end $$;

@@ -6,7 +6,7 @@ import {workflowRpc} from './workflow';
 import {issuedPdf,uploadServiceProof} from './serviceDocuments';
 
 export const outcomes:Record<string,string>={
-  signed:'Received and signed', refused_signature:'Received a copy but declined to sign',
+  documented:'Documented service',signed:'Received and signed', refused_signature:'Received a copy but declined to sign',
   refused_copy:'Declined to receive the copy',unavailable:'Employee unavailable / service not completed',
   courier:'Sent through delivery service',courier_received:'Courier delivery documented',
   external_ack:'Employee acknowledgment received outside HRIS',correction:'Dated correction',
@@ -15,7 +15,7 @@ const field='mt-1 block w-full min-w-0 rounded-lg border border-slate-300 bg-whi
 type Entry={id:string;outcome:string;tracking?:string;actual_at:string};
 type Props={nteId:string;method:'personal'|'other';onRecorded:()=>void;onCancel:()=>void;attempts?:Entry[];completed?:boolean};
 function manilaNow(){
-  return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date()).replace(' ','T');
+  return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(new Date()).replace(' ','T');
 }
 
 export default function ServiceReceiptForm({nteId,method,onRecorded,onCancel,attempts=[],completed=false}:Props){
@@ -55,10 +55,10 @@ export default function ServiceReceiptForm({nteId,method,onRecorded,onCancel,att
   return <form className="my-3 space-y-3 rounded-lg border p-3" aria-label="Record service" onSubmit={e=>{e.preventDefault();void run(save);}}>
     <fieldset disabled={busy} className="space-y-3">
       <label className="block">Outcome<select className={field} value={outcome} onChange={e=>{setOutcome(e.target.value);setPrior('');}}>
-        {Object.entries(outcomes).filter(([k])=>(!completed||['correction','external_ack'].includes(k)) && (k!=='correction'||attempts.length) && (k!=='courier_received'||attempts.some(a=>a.outcome==='courier'))).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+        {Object.entries(outcomes).filter(([k])=>k!=='documented' && (!completed||['correction','external_ack'].includes(k)) && (k!=='correction'||attempts.length) && (k!=='courier_received'||attempts.some(a=>a.outcome==='courier'))).map(([k,v])=><option key={k} value={k}>{v}</option>)}
       </select></label>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label>Actual date and time (Manila)<input className={field} type="datetime-local" value={time} required onChange={e=>setTime(e.target.value)}/></label>
+        <label>Actual date and time (Manila)<input className={field} type="datetime-local" step="1" value={time} required onChange={e=>setTime(e.target.value)}/></label>
         <label>Person who served or verified the record<input className={field} required maxLength={180} value={server} onChange={e=>setServer(e.target.value)}/></label>
         <label>Location or channel<input className={field} required maxLength={250} placeholder="HR office, email, or delivery address" value={location} onChange={e=>setLocation(e.target.value)}/></label>
         <label>Witnesses and statements (if any)<input className={field} maxLength={1500} value={witnesses} onChange={e=>setWitnesses(e.target.value)}/></label>
