@@ -59,6 +59,9 @@ export function telegramMessage(job: any): string {
     return [`TNG HRIS — ${heading[job.category]}`,clean(p.title,100)||'Assigned task or checklist',p.reference?`Ref: ${clean(p.reference,8)}`:'',job.category==='task_escalation'&&p.assignee?`Assigned to: ${clean(p.assignee,80)}`:'',due?`Due: ${due}`:'','',warning,'','Complete and submit your work in HRIS. Opening this message does not mark the task complete.'].filter(x=>x!=='').join('\n');
   }
   const templates: Record<string,string> = {
+    hr_service_assigned:'You have HR notices to serve in person. Open your dashboard to see your assignments.',
+    hr_service_reminder:'HR is following up on notices assigned to you for personal service. Review the outstanding list in HRIS.',
+    nte_service_link:'A confidential notice is available for you. Open it in HRIS to read it and acknowledge receipt.',
     approval:'A request is awaiting your approval. Review your pending actions in HRIS.',
     request_update:'Your request has an update. Open HRIS to view its status and decision.',
     task_assigned:'A task or checklist has been assigned to you.',

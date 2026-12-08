@@ -109,6 +109,7 @@ export enum WFHRequestStatus {
   ForTimekeeping = 'WFH_FOR_TIMEKEEPING',
   Approved = 'WFH_APPROVED',
   Rejected = 'WFH_REJECTED',
+  Cancelled = 'Cancelled',
 }
 
 export interface WFHRequest {
