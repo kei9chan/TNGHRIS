@@ -28,6 +28,9 @@ try{
  create function private.payroll_debt_view(p_id uuid) returns jsonb language sql as $$select to_jsonb(d) from public.payroll_debts d where id=p_id$$;`);
  await db.exec(fs.readFileSync('supabase/migrations/20261202102933_inventory_reconciliation_phase1.sql','utf8'));
  await db.exec(fs.readFileSync('supabase/migrations/20261202112135_inventory_charges_manual_recovery_phase2.sql','utf8'));
+ const quickLinkMigration=fs.readdirSync('supabase/migrations').find(n=>n.endsWith('_own_inventory_charge_quick_link.sql'));
+ await db.exec(fs.readFileSync('supabase/migrations/'+quickLinkMigration,'utf8'));
+ await db.exec('set role anon');await assert.rejects(rpc('has_my_inventory_charge'),/permission denied/);await db.exec('reset role');
  await test('Migration installs restricted endpoints and active Jed / Kay routing',async()=>{const r=(await db.query('select * from inventory_recon.routing')).rows;assert.ok(r.every(x=>x.hr_id===id(9)&&x.kay_id===id(10)));await actor(2);assert.equal((await rpc('inventory_charge_workspace',[null,true,'2026-11-01','2026-12-31'])).cases.length,0);await assert.rejects(db.query('select * from inventory_recon.charge_cases'),/permission denied/);});
  await test('HR must approve first, then both Kay and Regine; one final approval is insufficient',async()=>{
   await actor(1);await rpc('inventory_recon_action',['save',rid,0,randomUUID(),{unit:id(11),entity:'Fixture Entity',location:'Fixture stockroom',period_start:'2026-11-01',period_end:'2026-11-07',count_date:'2026-11-07',due_date:'2026-11-08',company_absorbed:12000,explanation:'Documented inventory test only',items:[{code:'B1',name:'Bottle',uom:'bottle',book:'100',counted:'3',cost:'500',correction:'6500',reason:'Documented transfer correction'}],charges:[{employee_id:id(2),amount:30000,basis:'Documented individual custody responsibility',item_codes:['B1']}]}]);
@@ -40,7 +43,10 @@ try{
   await actor(4);await recon('approve_charges',rid,{reason:'Regine approves supported proposed liability'});assert.equal((await rpc('inventory_recon_detail',[rid])).charge_status,'Approved');
  });
  await test('One canonical debt opens paused, duplicate / cross-unit / employee access blocked',async()=>{
+  await actor(2);assert.equal(await rpc('has_my_inventory_charge'),false,'A proposed allocation has no issued charge');
   await actor(9);const req=randomUUID();const payload={report_id:rid,employee_id:id(2)};const result=await act('create_case',cid,payload,req);assert.deepEqual(await act('create_case',cid,payload,req),result);await assert.rejects(act('create_case',id(202),payload),/unique constraint/);
+  assert.equal(await rpc('has_my_inventory_charge'),false,'Reviewing someone else’s charge does not qualify');
+  await actor(2);assert.equal(await rpc('has_my_inventory_charge'),true);await actor(9);
   const c=await detail(cid);assert.equal(c.balance,30000);assert.equal(c.recovered,0);assert.equal(c.authority_status,'Missing');
   await actor(5);await assert.rejects(detail(cid),/unavailable/);await actor(2);assert.equal((await detail(cid)).own,true);await assert.rejects(rpc('inventory_recon_detail',[rid]),/unavailable/);
   await actor(9);await assert.rejects(rpc('act_on_payroll_debt',[c.debt_id,'mark_paid','Fixture bypass',{}]),/Mark paid/);

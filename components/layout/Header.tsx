@@ -14,7 +14,6 @@ import { disconnectGmail } from '../../services/gmailConnectionService';
 import OperationsMenu from './OperationsMenu';
 import TelegramSetup from '../notifications/TelegramSetup';
 import { OpsIcon } from '../../modules/operations/ui';
-import { restoreHelpWidget } from '../../services/helpWidgetPreferences';
 import { isBod } from '../../modules/employeeSnapshot/model';
 
 const UserIcon = () => (
@@ -246,8 +245,6 @@ const Header: React.FC = () => {
                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
                                         My Profile
                                     </RouterNavLink>
-                                    <RouterNavLink to="/my-inventory-charges" onClick={() => setProfileMenuOpen(false)} className="flex min-h-11 w-full items-center px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-slate-100 dark:hover:bg-slate-700">My inventory charges</RouterNavLink>
-                                    <button type="button" onClick={()=>{restoreHelpWidget(user?.id);setProfileMenuOpen(false);}} className="flex min-h-11 w-full items-center px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-slate-100 dark:hover:bg-slate-700">Show help button</button>
                                     {gmailConnection.connected ? (
                                         <button
                                             type="button"

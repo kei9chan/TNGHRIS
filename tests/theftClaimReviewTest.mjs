@@ -1,3 +1,4 @@
+import {checkFoodDrink} from './theftFoodDrinkRewardTest.mjs';
 import {checkPayouts} from './theftPayoutTest.mjs';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
@@ -114,6 +115,7 @@ export async function checkClaims({db,role,actor,sql,make,submit,hash,jpeg,secre
   assert.equal((await claim(early.claim_digest)).amount,7000);
   await actor(primary);const latest=await settings(unit);await settings(unit,latest.revision,8000,18000,true);
   assert.ok((await submit(blocked)).received_at);
+  await checkFoodDrink({db,role,actor,sql,make,submit,claim,review,detail,notes,unit,otherUnit,primary,otherBoard,admin,early});
   console.log('Passed BU switch, concurrent edits, closed live intake, earlier reports, preserved offers and reopening.');
   console.log('Passed claim privacy, scoped BU pricing, offer snapshots, receipts, evidence, CCTV review, duplicate priority, reopening and concurrency checks.');
 }

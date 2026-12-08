@@ -20,3 +20,8 @@
 .receipt-ref{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.save-recipient{background:#492560;color:white}
 
 .file-list{padding-left:1.25rem}.file-list li{margin:.5rem 0;overflow-wrap:anywhere}.file-list button{margin:.25rem 0}
+
+.food-offer{margin:.75rem 0 0;padding-top:.65rem;border-top:1px solid #d5c1dd}
+.food-offer strong,.reward-total strong{color:#492560}
+.incident-type .hint{flex-basis:100%;margin:0;font-weight:400}
+.reward-total{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.3rem .75rem;border:1px solid #d5c1dd;border-radius:.5rem;padding:.65rem .85rem}
