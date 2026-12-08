@@ -8,6 +8,7 @@ import Button from '../ui/Button';
 
 interface CaseListTableProps {
   reports: IncidentReport[];
+  showBusinessUnit?: boolean;
   onRowClick: (report: IncidentReport) => void;
   ntes?: { id: string; incidentReportId?: string; status?: string; hearingDetails?: any }[];
   resolutions?: { id: string; incidentReportId?: string; status: string }[];
@@ -61,6 +62,7 @@ const getTag = (report: IncidentReport, resolutions: CaseListTableProps['resolut
 
 const CaseListTable: React.FC<CaseListTableProps> = ({
     reports,
+    showBusinessUnit = false,
     onRowClick,
     ntes = [],
     resolutions = [],
@@ -76,6 +78,7 @@ const CaseListTable: React.FC<CaseListTableProps> = ({
                     <thead className="bg-gray-50 dark:bg-gray-700">
                         <tr>
                             <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Case ID</th>
+                            {showBusinessUnit && <th scope="col" className="px-6 py-3 text-left text-xs font-medium uppercase">Business unit</th>}
                             <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Employee(s)</th>
                             <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Category</th>
                             <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Handler</th>
@@ -95,7 +98,8 @@ const CaseListTable: React.FC<CaseListTableProps> = ({
 
                             return (
                                 <tr key={report.id} onClick={() => onRowClick(report)} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer">
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm font-mono text-gray-500 dark:text-gray-400">{displayId}</td>
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm font-mono text-gray-500 dark:text-gray-400"><button type="button" className="underline" onClick={event => { event.stopPropagation(); onRowClick(report); }}>{displayId}</button></td>
+                                    {showBusinessUnit && <td className="px-6 py-4 text-sm">{report.businessUnitName || '—'}</td>}
                                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">{report.involvedEmployeeNames.join(', ')}</td>
                                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">{report.category}</td>
                                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">{report.assignedToName || 'Unassigned'}</td>
@@ -136,7 +140,7 @@ const CaseListTable: React.FC<CaseListTableProps> = ({
                         })}
                         {reports.length === 0 && (
                             <tr>
-                                <td colSpan={showActions ? 7 : 6} className="text-center py-10 text-gray-500 dark:text-gray-400">
+                                <td colSpan={6 + Number(showActions) + Number(showBusinessUnit)} className="text-center py-10 text-gray-500 dark:text-gray-400">
                                     No cases match the current filters.
                                 </td>
                             </tr>

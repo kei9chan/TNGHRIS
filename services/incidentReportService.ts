@@ -230,6 +230,40 @@ export const fetchIncidentReports = async (): Promise<IncidentReport[]> => {
   return (data as IncidentReportRow[]).map(mapRow);
 };
 
+export async function fetchFiledIncidentPage(user: Pick<User, 'id' | 'authUserId'>, checkOversight: boolean, page: number, pageSize: number) {
+  let oversight = false;
+  if (checkOversight) {
+    // The account setting selects the default list. Report access still comes from row policies.
+    const { data, error } = await supabase.auth.getUser();
+    if (error || !data.user || data.user.id !== user.authUserId) throw new Error('Refresh your session to load incident reports.');
+    oversight = data.user.app_metadata?.filed_incident_oversight === true;
+  }
+  let query = supabase.from('incident_reports').select('*', { count: 'exact' })
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false });
+  if (!oversight) {
+    if (!isUuid(user.id)) throw new Error('A valid employee account is required.');
+    query = query.or(`reported_by.eq.${user.id},involved_employee_ids.cs.{${user.id}}`);
+  }
+  const { data, count, error } = await query.range(page * pageSize, (page + 1) * pageSize - 1);
+  if (error) throw new Error(error.message);
+  const reports = (data || []).map((row: IncidentReportRow) => mapRow(row));
+  const reportIds = reports.map(report => report.id);
+  const nteIds = reports.flatMap(report => report.nteIds.slice(0, 1));
+  const [notices, decisions] = await Promise.all([
+    nteIds.length ? supabase.from('ntes').select('id,nte_number').in('id', nteIds) : { data: [], error: null },
+    reportIds.length ? supabase.from('resolutions').select('id,incident_report_id,status').in('incident_report_id', reportIds) : { data: [], error: null },
+  ]);
+  return {
+    reports,
+    oversight,
+    total: count ?? 0,
+    ntes: (notices.data || []).map(row => ({ id: row.id, nteNumber: row.nte_number })),
+    resolutions: (decisions.data || []).map(row => ({ id: row.id, incidentReportId: row.incident_report_id, status: row.status })),
+    statusDetailsUnavailable: Boolean(notices.error || decisions.error),
+  };
+}
+
 export const followUpIncidentReport = async (incidentReportId: string): Promise<IncidentReport> => {
   const { data, error } = await supabase.rpc('follow_up_incident_report', {
     p_incident_report_id: incidentReportId,
