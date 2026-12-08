@@ -19,23 +19,24 @@ import AttendancePulse from '../components/dashboard/AttendancePulse';
 import QuickLinks from '../components/dashboard/QuickLinks';
 import PhoneNotificationSetup from '../components/notifications/PhoneNotificationSetup';
 import PersonalNTECard from '../components/dashboard/PersonalNTECard';
-import PersonalServiceMonitor from '../components/dashboard/PersonalServiceAction';
+import { usePersonalServiceDashboard } from '../components/dashboard/PersonalServiceAction';
 
 const Dashboard: React.FC = () => {
   const { user } = useAuth();
+  const personalService = usePersonalServiceDashboard();
   const greetingName = (user?.name?.includes(',') ? user.name.split(',')[1] : user?.name)?.trim().split(/\s+/)[0];
 
   const renderDashboard = () => {
     switch (user?.dashboardType) {
       case 'hr':
-        return <HRDashboard />;
+        return <HRDashboard personalServiceAction={personalService.actionLink} />;
       case 'executive':
       case 'admin':
       case 'admin_it':
       case 'manager':
-        return <ManagerDashboard />;
+        return <ManagerDashboard personalServiceAction={personalService.actionLink} />;
       case 'employee':
-        return <EmployeeDashboard />;
+        return <EmployeeDashboard personalServiceAction={personalService.actionLink} />;
     }
     return <div>Welcome! Your authorized dashboard configuration is being prepared.</div>;
   };
@@ -43,6 +44,7 @@ const Dashboard: React.FC = () => {
   return (
     <div className="mx-auto w-full max-w-7xl">
         <h1 className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-white mb-3">Welcome back{greetingName ? `, ${greetingName}` : ''}!</h1>
+        {personalService.panel}
         <AttendanceMission />
         {user?.id&&<OperationsTasksCard key={user.id} userId={user.id}/>}
         <PersonalNTECard />
@@ -57,7 +59,6 @@ const Dashboard: React.FC = () => {
         <AlertBanner />
         <PayrollApprovalNotice />
         <ApprovalFollowupCard />
-        <PersonalServiceMonitor />
         <React.Suspense fallback={<p role="status" className="p-4">Loading your dashboard…</p>}>
           {renderDashboard()}
         </React.Suspense>

@@ -1,4 +1,3 @@
-import {usePersonalServiceAction} from './PersonalServiceAction';
 import {parseLocalCalendarDate} from '../../utils/calendarDate';
 import ApprovalWidget from './ApprovalWidget';
 import ShiftVarianceInbox from './ShiftVarianceInbox';
@@ -153,8 +152,7 @@ const mapMemoRow = (row: any): Memo => ({
     status: row.status || 'Draft',
 });
 
-const ManagerDashboard: React.FC = () => {
-    const personalServiceAction = usePersonalServiceAction();
+const ManagerDashboard: React.FC<{ personalServiceAction?: React.ReactNode }> = ({ personalServiceAction }) => {
     const { user } = useAuth();
     const { getVisibleEmployeeIds, isUserEligibleEvaluator, getCoeAccess } = usePermissions();
     const location = useLocation();

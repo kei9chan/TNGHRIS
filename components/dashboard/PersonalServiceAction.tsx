@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { phTime, workflowRpc } from '../../modules/nte/workflow';
 import ServiceReceiptForm from '../../modules/nte/ServiceReceiptForm';
-import { Role } from '../../types';
+import { Role, type User } from '../../types';
 import Button from '../ui/Button';
 
 type ServiceCase = {
@@ -22,8 +22,23 @@ type Result = { affected: number; notified: number; telegramQueued: number };
 const field = 'mt-1 block w-full min-w-0 rounded-lg border border-slate-300 bg-white p-2 text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-white';
 const dayLabel = (days: number) => days === 1 ? '1 day' : days + ' days';
 const pageSize = 10;
+const sectionId = 'nte-personal-service';
+const titles = {
+  manager: 'NTEs awaiting personal service',
+  staff: 'My personal service assignments',
+  monitor: 'NTE personal service monitoring',
+};
 
-function ServiceList({ data, refresh }: { key?: React.Key; data: Worklist; refresh: () => void }) {
+function serviceMode(user: User | null | undefined): Worklist['mode'] {
+  const roles = [user?.role, ...(user?.roles || [])];
+  if (roles.includes(Role.BOD)) return 'monitor';
+  if (roles.includes(Role.HRManager)) return 'manager';
+  if (roles.includes(Role.HRStaff)) return 'staff';
+  if (roles.includes(Role.Admin)) return 'monitor';
+  return 'none';
+}
+
+function ServiceList({ data, title, refresh }: { key?: React.Key; data: Worklist; title: string; refresh: () => void }) {
   const [unit, setUnit] = useState('all');
   const [status, setStatus] = useState('open');
   const [page, setPage] = useState(0);
@@ -34,7 +49,7 @@ function ServiceList({ data, refresh }: { key?: React.Key; data: Worklist; refre
   const [sending, setSending] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(''), [error, setError] = useState('');
-  const [open, setOpen] = useState(() => window.location.hash === '#nte-personal-service');
+  const [open, setOpen] = useState(() => window.location.hash === '#' + sectionId);
   const pending = useRef<{ key: string; id: string } | null>(null);
   const lock = useRef(false);
   const manager = data.mode === 'manager', monitor = data.mode === 'monitor';
@@ -55,9 +70,9 @@ function ServiceList({ data, refresh }: { key?: React.Key; data: Worklist; refre
   }
   useEffect(() => {
     function followLink() {
-      if (window.location.hash === '#nte-personal-service') {
+      if (window.location.hash === '#' + sectionId) {
         setOpen(true);
-        document.getElementById('nte-personal-service')?.scrollIntoView({ block: 'start' });
+        document.getElementById(sectionId)?.scrollIntoView({ block: 'start' });
       }
     }
     followLink(); window.addEventListener('hashchange', followLink);
@@ -90,11 +105,13 @@ function ServiceList({ data, refresh }: { key?: React.Key; data: Worklist; refre
     } finally { lock.current = false; setBusy(false); }
   }
 
-  return <details id="nte-personal-service" open={open} onToggle={e => setOpen(e.currentTarget.open)}
-    className="scroll-mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-slate-900 dark:border-amber-700 dark:bg-slate-900 dark:text-slate-100">
+  return <details open={open} onToggle={e => setOpen(e.currentTarget.open)}>
     <summary className="cursor-pointer font-semibold">
-      {monitor ? 'NTE personal service monitoring' : manager ? 'NTEs awaiting personal service' : 'My personal service assignments'} ({count})
-      <span className="mt-1 block text-sm font-normal">{longest != null ? 'Longest wait ' + dayLabel(longest) + ' · ' : ''}{monitor ? 'View progress by business unit' : 'View worklist'}</span>
+      {title} ({count})
+      <span className="mt-1 block text-sm font-normal">
+        {longest != null && <>Longest wait {dayLabel(longest)} · </>}
+        <span className="font-medium underline">{open ? 'Hide list' : monitor ? 'View progress by business unit' : manager ? 'Open assignment list' : 'View my assignments'}</span>
+      </span>
     </summary>
     <div className="mt-4 space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
@@ -170,12 +187,10 @@ function ServiceList({ data, refresh }: { key?: React.Key; data: Worklist; refre
   </details>;
 }
 
-export function usePersonalServiceAction(monitorOnly = false) {
+export function usePersonalServiceDashboard() {
   const { user } = useAuth();
-  const roles = [user?.role,...(user?.roles || [])];
-  const hr = roles.includes(Role.HRManager) || roles.includes(Role.HRStaff);
-  const monitor = roles.includes(Role.BOD) || (!hr && roles.includes(Role.Admin));
-  const owner = (monitorOnly ? monitor : hr && !monitor) ? user?.id : null;
+  const mode = serviceMode(user);
+  const owner = user?.id && mode !== 'none' ? user.id + '/' + mode : null;
   const [result, setResult] = useState<{ owner: string; data: Worklist | null; failed: boolean } | null>(null);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -186,7 +201,8 @@ export function usePersonalServiceAction(monitorOnly = false) {
       loading = true;
       try {
         const data = await workflowRpc<Worklist>('get_nte_service_worklist');
-        if (!data || !Array.isArray(data.cases) || !Array.isArray(data.staff)) throw Error();
+        if (!data || !(data.mode === 'none' || Object.hasOwn(titles, data.mode)) ||
+          !Array.isArray(data.cases) || !Array.isArray(data.staff)) throw Error();
         if (active) setResult({ owner, data, failed: false });
       } catch {
         if (active) setResult(prev => ({ owner, data: prev?.owner === owner ? prev.data : null, failed: true }));
@@ -195,17 +211,23 @@ export function usePersonalServiceAction(monitorOnly = false) {
     void load(); window.addEventListener('focus', load);
     return () => { active = false; window.removeEventListener('focus', load); };
   }, [owner,retry]);
-  if (!owner || result?.owner !== owner) return null;
-  if (!result.failed && (!result.data || result.data.mode === 'none' ||
-    (!result.data.cases.length && !monitorOnly && window.location.hash !== '#nte-personal-service'))) return null;
+  const current = result?.owner === owner ? result : null;
+  const displayMode = current?.data?.mode ?? mode;
+  if (!owner || displayMode === 'none') return { panel: null, actionLink: null };
+  const title = titles[displayMode];
   const refresh = () => setRetry(n => n+1);
-  return <div className="space-y-2">
-    {result.failed && <p role="alert">Could not refresh personal service. <button className="underline" onClick={refresh}>Retry</button></p>}
-    {result.data && result.data.mode !== 'none' && (result.data.cases.length > 0 || monitorOnly || window.location.hash === '#nte-personal-service') &&
-      <ServiceList key={owner} data={result.data} refresh={refresh}/>}
-  </div>;
-}
-
-export default function PersonalServiceMonitor() {
-  return usePersonalServiceAction(true);
+  const panel = <section id={sectionId} aria-label={title}
+    className="mb-4 scroll-mt-24 space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-4 text-slate-900 dark:border-amber-700 dark:bg-slate-900 dark:text-slate-100">
+    {current?.data ? <ServiceList key={owner} data={current.data} title={title} refresh={refresh}/> :
+      <h2 className="font-semibold">{title}</h2>}
+    {!current && <p role="status" className="text-sm">Loading notices…</p>}
+    {current?.failed && <p role="alert" className="text-sm">Could not refresh personal service. <button type="button" className="underline" onClick={refresh}>Retry</button></p>}
+  </section>;
+  const actionLink = displayMode !== 'monitor' && current?.data?.cases.some(c => !c.receivedAt) ?
+    <a href={'#' + sectionId} className="block font-semibold text-violet-800 underline dark:text-violet-300"
+      onClick={() => {
+        const list = document.getElementById(sectionId)?.querySelector('details');
+        if (list) list.open = true;
+      }}>{title} →</a> : null;
+  return { panel, actionLink };
 }
