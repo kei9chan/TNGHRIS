@@ -14,6 +14,7 @@ const src={rows:[{employeeId:emp,employeeName:'Employee A',date:'2026-09-01',bre
 await db.query('insert into fixture values($1)',[JSON.stringify(src)]);await db.exec(fs.readFileSync('supabase/migrations/20260930034839_attendance_break_batch_decisions.sql','utf8'));
 await db.exec(fs.readFileSync('supabase/migrations/20260930042837_payroll_break_inbox_and_standing_defaults.sql','utf8'));
 await db.exec(fs.readFileSync('supabase/migrations/20261012221507_hide_resolved_break_batches.sql','utf8'));
+await db.exec(fs.readFileSync('supabase/migrations/20261208040155_dashboard_payroll_and_service_tasks.sql','utf8'));
 const inbox=async()=> (await db.query('select public.get_payroll_break_review_inbox() v')).rows[0].v;
 const actor=async(n,roles)=>{await db.query("select set_config('test.actor',$1,false),set_config('test.roles',$2,false)",[id(n),roles]);};
 const workspace=async()=> (await db.query('select public.get_payroll_break_review($1,$2,$3) v',[scope,'2026-08-26','2026-09-10'])).rows[0].v;

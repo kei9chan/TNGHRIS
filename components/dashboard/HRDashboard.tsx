@@ -1,3 +1,4 @@
+import {usePersonalServiceAction} from './PersonalServiceAction';
 import {parseLocalCalendarDate} from '../../utils/calendarDate';
 import ApprovalWidget from './ApprovalWidget';
 import ShiftVarianceInbox from './ShiftVarianceInbox';
@@ -149,6 +150,7 @@ const mapMemoRow = (row: any): Memo => ({
 });
 
 const HRDashboard: React.FC = () => {
+    const personalServiceAction = usePersonalServiceAction();
     const { user } = useAuth();
     const { isUserEligibleEvaluator, getCoeAccess } = usePermissions(); // Added hook
     const isHR = user && [Role.Admin, Role.HRManager, Role.HRStaff].includes(user.role);
@@ -1521,9 +1523,10 @@ const HRDashboard: React.FC = () => {
             <ShiftVarianceInbox />
             <ApprovalWidget />
 
-            {actionItems.length > 0 ? (
+            {(personalServiceAction || actionItems.length > 0) ? (
                 <Card title="Action Items">
                     <div className="space-y-4">
+                        {personalServiceAction}
                         {actionItems.map(itemProps => (
                             <ActionItemCard
                                 key={itemProps.id}

@@ -1,3 +1,4 @@
+import {usePersonalServiceAction} from './PersonalServiceAction';
 import {parseLocalCalendarDate} from '../../utils/calendarDate';
 import ApprovalWidget from './ApprovalWidget';
 
@@ -239,6 +240,7 @@ const AnniversaryBanner: React.FC = () => {
 
 
 const EmployeeDashboard: React.FC = () => {
+    const personalServiceAction = usePersonalServiceAction();
     const { user } = useAuth();
     const { isUserEligibleEvaluator, getCoeAccess } = usePermissions();
     const location = useLocation();
@@ -1793,6 +1795,7 @@ const EmployeeDashboard: React.FC = () => {
 
             <Card title="My Action Items">
                 <div className="space-y-4">
+                    {personalServiceAction}
                     {actionItems.length > 0 ? (
                         actionItems.map(itemProps => (
                             <ActionItemCard
@@ -1802,7 +1805,7 @@ const EmployeeDashboard: React.FC = () => {
                                 date={itemProps.date}
                             />
                         ))
-                    ) : (
+                    ) : personalServiceAction ? null : (
                         <p className="text-gray-500 dark:text-gray-400 text-center py-4">No other action items. Approval requests are shown in the queue above.</p>
                     )}
                 </div>
