@@ -69,5 +69,13 @@ try{
  await invoke(4,'submit_nte_explanation',{p_nte_id:id(35),p_explanation:'My explanation',p_signature:'data:image/png;base64,fixture'});
  assert.equal((await state(35)).receipt.method,'Employee explanation');
  assert.equal((await state(35)).employeeConfirmed||false,false);
+ const replyFile=id(36)+'/'+id(1)+'/reply.eml';
+ await db.query("insert into storage.objects values('nte-service-proof',$1,'{}')",[replyFile]);
+ await assert.rejects(attempt(36,'external_ack',{method:'Employee email reply',attachment:replyFile,humanVerified:false}),/verify/);
+ await attempt(36,'external_reply',{method:'Employee email reply',attachment:replyFile,humanVerified:true});
+ assert.equal((await state(36)).employeeConfirmed,false);
+ assert.equal((await state(36)).attempts[0].outcome,'external_reply');
+ await attempt(36,'external_ack',{method:'Employee email reply',attachment:replyFile,humanVerified:true});
+ assert.equal((await state(36)).employeeConfirmed,true);
  console.log('Passed: four isolated PDF deliveries, three distinct cases for one employee, shared incident, duplicate sends, refusal review, courier proof, signing handoff, formal service after acknowledgment, provider bounce, resend and explanation without acknowledgment.');
 } finally {await db.close();await rm(temp,{recursive:true,force:true});}

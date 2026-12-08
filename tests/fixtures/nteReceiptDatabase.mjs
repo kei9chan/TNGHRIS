@@ -1,4 +1,4 @@
-import {readFile} from 'node:fs/promises';
+import {readdir,readFile} from 'node:fs/promises';
 import {assignmentDatabase} from './nteAssignmentBase.mjs';
 export const id=i=>'00000000-0000-4000-8000-'+String(i).padStart(12,'0');
 export async function setup(){
@@ -35,7 +35,9 @@ export async function setup(){
  alter function private.claim_nte_employee_email(uuid) rename to claim_original_nte_employee_email;`);
  await migrations('20261203204657_nte_service_email_pdf.sql');
  await migrations('20261203220431_nte_service_email_existing_worker.sql');
- for(const name of ['20261209103000_nte_service_records','20261209103100_nte_case_email','20261209103200_nte_worklist_and_release'])await migrations(name+'.sql');
+ const serviceMigration=(await readdir('supabase/migrations')).find(name=>name.endsWith('_nte_case_service_and_receipts.sql'));
+ if(!serviceMigration)throw Error('NTE service migration missing');
+ await migrations(serviceMigration);
  for(const [i,name,role] of [[1,'manager','HR Manager'],[2,'staff','HR Staff'],[3,'ana','Employee'],[4,'bea','Employee'],[5,'director','Board of Director'],[6,'head','Employee'],[7,'manager2','HR Manager']]){
   await db.query("insert into hris_users(id,auth_user_id,first_name,last_name,full_name,email,status,reports_to)values($1,$1,$2,'Test',$3,$4,'Active',$5)",[id(i),name,name+' Test',name+'@example.test',id(6)]);
   await db.query('insert into auth.users(id,email,email_confirmed_at)values($1,$2,now())',[id(i),name+'@example.test']);

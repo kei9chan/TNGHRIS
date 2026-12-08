@@ -9,7 +9,7 @@ export const outcomes:Record<string,string>={
   documented:'Documented service',signed:'Received and signed', refused_signature:'Received a copy but declined to sign',
   refused_copy:'Declined to receive the copy',unavailable:'Employee unavailable / service not completed',
   courier:'Sent through delivery service',courier_received:'Courier delivery documented',
-  external_ack:'Employee acknowledgment received outside HRIS',correction:'Dated correction',
+  external_reply:'Employee reply or explanation received outside HRIS',external_ack:'Explicit employee acknowledgment received outside HRIS',correction:'Dated correction',
 };
 const field='mt-1 block w-full min-w-0 rounded-lg border border-slate-300 bg-white p-2 text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-white';
 type Entry={id:string;outcome:string;tracking?:string;actual_at:string};
@@ -20,7 +20,7 @@ function manilaNow(){
 
 export default function ServiceReceiptForm({nteId,method,onRecorded,onCancel,attempts=[],completed=false}:Props){
   const {user}=useAuth();
-  const [outcome,setOutcome]=useState(method==='other'?'external_ack':completed?'correction':'signed');
+  const [outcome,setOutcome]=useState(method==='other'?'external_reply':completed?'correction':'signed');
   const [server,setServer]=useState(user?.name||''),[location,setLocation]=useState(''),[time,setTime]=useState(manilaNow);
   const [notes,setNotes]=useState(''),[witnesses,setWitnesses]=useState(''),[carrier,setCarrier]=useState(''),[tracking,setTracking]=useState('');
   const [prior,setPrior]=useState(''),[source,setSource]=useState('Employee email reply'),[verified,setVerified]=useState(false);
@@ -28,7 +28,8 @@ export default function ServiceReceiptForm({nteId,method,onRecorded,onCancel,att
   const [error,setError]=useState(''),[busy,setBusy]=useState(false);
   const lock=useRef(false),command=useRef(crypto.randomUUID()),upload=useRef<{file:File;path:string}|null>(null);
   const choices=attempts.filter(a=>outcome==='correction'||a.outcome==='courier');
-  const requireFile=['courier','courier_received','external_ack'].includes(outcome);
+  const external=outcome==='external_ack'||outcome==='external_reply';
+  const requireFile=external||['courier','courier_received'].includes(outcome);
   async function run(action:()=>Promise<void>){
     if(lock.current)return;lock.current=true;setBusy(true);setError('');
     try {await action();} catch(e){setError(e instanceof Error?e.message:'Could not save. Your entries are still here.');}
@@ -40,7 +41,7 @@ export default function ServiceReceiptForm({nteId,method,onRecorded,onCancel,att
     await workflowRpc('record_nte_attempt',{p_nte_id:nteId,p_command:command.current,p_outcome:outcome,p_actual_at:time+'+08:00',
       p_details:{server,location,notes,witnesses,carrier:outcome==='courier'?carrier:null,tracking:outcome==='courier'?tracking:null,
         prior:['correction','courier_received'].includes(outcome)?prior:null,attachment:file?upload.current?.path:null,
-        method:outcome==='external_ack'?source:null,humanVerified:outcome==='external_ack'&&verified}});
+        method:external?source:null,humanVerified:external&&verified}});
     onRecorded();
   }
   async function present(){
@@ -55,7 +56,7 @@ export default function ServiceReceiptForm({nteId,method,onRecorded,onCancel,att
   return <form className="my-3 space-y-3 rounded-lg border p-3" aria-label="Record service" onSubmit={e=>{e.preventDefault();void run(save);}}>
     <fieldset disabled={busy} className="space-y-3">
       <label className="block">Outcome<select className={field} value={outcome} onChange={e=>{setOutcome(e.target.value);setPrior('');}}>
-        {Object.entries(outcomes).filter(([k])=>k!=='documented' && (!completed||['correction','external_ack'].includes(k)) && (k!=='correction'||attempts.length) && (k!=='courier_received'||attempts.some(a=>a.outcome==='courier'))).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+        {Object.entries(outcomes).filter(([k])=>k!=='documented' && (!completed||['correction','external_ack','external_reply'].includes(k)) && (k!=='correction'||attempts.length) && (k!=='courier_received'||attempts.some(a=>a.outcome==='courier'))).map(([k,v])=><option key={k} value={k}>{v}</option>)}
       </select></label>
       <div className="grid gap-3 sm:grid-cols-2">
         <label>Actual date and time (Manila)<input className={field} type="datetime-local" step="1" value={time} required onChange={e=>setTime(e.target.value)}/></label>
@@ -71,9 +72,9 @@ export default function ServiceReceiptForm({nteId,method,onRecorded,onCancel,att
       {outcome==='courier'&&<div className="grid gap-3 sm:grid-cols-2"><label>Delivery service<input className={field} required value={carrier} onChange={e=>setCarrier(e.target.value)}/></label>
         <label>Tracking number<input className={field} required value={tracking} onChange={e=>setTracking(e.target.value)}/></label></div>}
       {['courier_received','correction'].includes(outcome)&&<label className="block">Related entry<select className={field} required value={prior} onChange={e=>setPrior(e.target.value)}><option value="">Select an entry</option>{choices.map(a=><option key={a.id} value={a.id}>{outcomes[a.outcome]} · {a.tracking||new Date(a.actual_at).toLocaleString('en-PH',{timeZone:'Asia/Manila'})}</option>)}</select></label>}
-      {outcome==='external_ack'&&<><label className="block">Receipt method<select className={field} value={source} onChange={e=>setSource(e.target.value)}>
-        {['Employee email reply','Employee written explanation','Other explicit acknowledgment'].map(v=><option key={v}>{v}</option>)}</select></label>
-        <label className="block"><input type="checkbox" required checked={verified} onChange={e=>setVerified(e.target.checked)}/> I verified that the employee personally responded about this NTE.</label></>}
+      {external&&<><label className="block">Receipt method<select className={field} value={source} onChange={e=>setSource(e.target.value)}>
+        {['Employee email reply','Employee written explanation','Other explicit acknowledgment'].filter(v=>outcome==='external_ack'||v!=='Other explicit acknowledgment').map(v=><option key={v}>{v}</option>)}</select></label>
+        <label className="block"><input type="checkbox" required checked={verified} onChange={e=>setVerified(e.target.checked)}/> {outcome==='external_ack'?'I verified that the employee explicitly confirmed receipt of this NTE.':'I verified that the employee personally responded about this NTE.'}</label></>}
       <label className="block">Service notes<textarea className={field} rows={3} required={outcome!=='courier'} maxLength={5000} value={notes} onChange={e=>setNotes(e.target.value)}
         placeholder={outcome==='refused_signature'?'Describe when the employee took the copy, declined to sign, and who witnessed it.':'Record what happened and identify any supporting evidence.'}/></label>
       <label className="block">Supporting file {requireFile?'(required)':'(optional)'}<input className="block max-w-full py-2" type="file" accept=".pdf,.jpg,.jpeg,.png,.docx,.eml" required={requireFile} onChange={e=>setFile(e.target.files?.[0]||null)}/></label>
