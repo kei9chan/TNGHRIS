@@ -92,15 +92,20 @@ export async function checkFoodDrink({db,role,actor,sql,make,submit,claim,review
   console.log('Passed retirement of food rewards, both caught-in-act outcomes, snapshot pricing, stale quotes, review retries, receipts and approved amounts.');
 
   await role('postgres');
-  const scopedMigration=fs.readdirSync('supabase/migrations').find(name=>name.endsWith('_theft_unit_reporting_link.sql'));
-  await db.exec(fs.readFileSync('supabase/migrations/'+scopedMigration,'utf8'));
+  for(const suffix of ['_theft_unit_reporting_link.sql','_retire_theft_unit_directory.sql']){
+    const filename=fs.readdirSync('supabase/migrations').find(name=>name.endsWith(suffix));
+    await db.exec(fs.readFileSync('supabase/migrations/'+filename,'utf8'));
+  }
   await role('anon');
   const linked=id=>db.query('select * from public.theft_reporting_unit($1)',[id]);
   assert.deepEqual((await linked(unit)).rows.map(r=>r.id),[unit]);
   assert.deepEqual((await linked(otherUnit)).rows.map(r=>r.id),[otherUnit]);
   assert.deepEqual((await linked(randomUUID())).rows,[]);
+  for(const f of ['theft_intake_units','theft_reporting_units','theft_reporting_options','theft_reporting_offers']){
+    await assert.rejects(db.query('select * from public.'+f+'()'),/permission denied/);
+  }
   await role('postgres');await db.query('insert into private.closed_units(unit) values($1)',[outside]);
   await role('anon');assert.deepEqual((await linked(outside)).rows,[]);
-  console.log('Passed individual venue links, unavailable venues.');
+  console.log('Passed individual venue links, unavailable venues and retired anonymous venue directories.');
 
 }
