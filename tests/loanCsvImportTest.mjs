@@ -20,6 +20,9 @@ try{
  const template=previewLoan({...a,type:'previous_debt',name:'Vehicle advance',original_date:'2026-05-01',signed_date:''},roster);
  assert.equal(template.values.kind,'previous_debt');assert.equal(template.values.source,'Vehicle advance');
  assert(loanDraftIssues({...first.values,amountPaid:'400'}).some(m=>m.includes('equal')));
+ const pastDeduction={...first.values,balanceAsOf:'2026-06-01',lastDeductionDate:'2026-07-01',lastDeductionAmount:'600'};
+ assert(loanDraftIssues(pastDeduction).some(m=>m.includes('exceeds')));
+ assert(loanDraftIssues(pastDeduction).some(m=>m.includes('on or before')));
  const save=(actor,rows)=>invoke(db,actor,'import_loan_csv_drafts',{p_rows:rows});
  const entry=(row,raw,p)=>({row,raw,employeeId:p.employee.id,values:p.values,ready:!p.review,manualMatch:false});
  const rows=[entry(2,a,first),entry(3,b,second)];
@@ -29,11 +32,15 @@ try{
  assert.equal((await save(1,[...rows].reverse())).skipped,2);
  let q=await invoke(db,1,'get_loan_csv_review');assert.equal(q.length,1);assert.deepEqual(q[0].raw,b);
  assert.equal((await invoke(db,2,'get_loan_csv_review')).length,0);
+ assert.equal(await invoke(db,1,'count_loan_csv_review'),1);
+ assert.equal(await invoke(db,2,'count_loan_csv_review'),0);
+ assert.equal(await invoke(db,1,'count_loan_csv_review',{p_scope:id(10)}),0);
  const original=q[0];const corrected={...original.values,issuedOn:'2026-06-01',openingBalance:'2500',amountPaid:'500',deductionBasis:'fixed_per_month'};
  const update=(actor,revision,values,finish)=>invoke(db,actor,'update_loan_csv_review',{p_id:original.id,p_revision:revision,p_values:values,p_finish:finish});
  await assert.rejects(update(2,1,corrected,true),/unavailable/);await update(1,1,corrected,false);
  await assert.rejects(update(1,1,corrected,true),/changed/);await update(1,2,corrected,true);await update(1,2,corrected,true);
  assert.equal((await invoke(db,1,'get_loan_csv_review')).length,0);
+ assert.equal(await invoke(db,1,'count_loan_csv_review'),0);
  assert.deepEqual((await db.query('select status,count(*)::int n from payroll_debts group by status')).rows,[{status:'Draft',n:2}]);
  console.log('Passed mixed units, identity collisions, human-readable loan labels, formatted values, incomplete rows, authority checks, original evidence, atomic imports, corrections and retry deduplication.');
 }finally{await db.close();}

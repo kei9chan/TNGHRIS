@@ -96,12 +96,23 @@ begin
  return jsonb_build_object('created',created,'review',review,'skipped',skipped,'rows',result);
 end $$;
 
+create function private.pending_loan_csv_rows(p_scope uuid) returns setof private.loan_csv_drafts
+language sql stable set search_path='' as $$
+ select d.* from private.loan_csv_drafts d
+ where d.debt_id is null and (p_scope is null or p_scope=d.scope_id)
+ and private.payroll_debt_creator(d.scope_id) and private.loan_csv_allowed(d.employee_id)
+$$;
+create function public.count_loan_csv_review(p_scope uuid default null) returns integer
+language sql stable security definer set search_path='' as $$
+ select count(*)::integer from private.pending_loan_csv_rows(p_scope)
+$$;
+
 create function public.get_loan_csv_review(p_scope uuid default null) returns jsonb
 language sql stable security definer set search_path='' as $$
  select coalesce(jsonb_agg(jsonb_build_object('id',d.id,'revision',d.revision,'employee',h.full_name,'code',h.employee_id,'unit',s.name,
  'raw',d.source_row,'values',d.draft_values,'createdAt',d.created_at) order by d.created_at,h.full_name,d.id),'[]'::jsonb)
- from private.loan_csv_drafts d join public.hris_users h on h.id=d.employee_id join public.payroll_access_scopes s on s.id=d.scope_id
- where d.debt_id is null and (p_scope is null or p_scope=s.id) and private.payroll_debt_creator(d.scope_id) and private.loan_csv_allowed(d.employee_id)
+ from private.pending_loan_csv_rows(p_scope) d join public.hris_users h on h.id=d.employee_id
+ join public.payroll_access_scopes s on s.id=d.scope_id
 $$;
 create function public.update_loan_csv_review(p_id uuid,p_revision integer,p_values jsonb,p_finish boolean) returns uuid
 language plpgsql security definer set search_path='' as $$
@@ -115,6 +126,6 @@ begin
  update private.loan_csv_drafts set draft_values=p_values,revision=revision+1,updated_at=now(),updated_by=public.current_hris_user_id() where id=d.id;
  if p_finish then return private.loan_csv_finish(d,p_values);end if;return d.id;
 end $$;
-revoke all on function private.loan_csv_allowed(uuid),private.loan_csv_finish(private.loan_csv_drafts,jsonb), public.get_loan_import_employees(),public.import_loan_csv_drafts(jsonb),public.get_loan_csv_review(uuid),public.update_loan_csv_review(uuid,integer,jsonb,boolean) from public,anon,authenticated;
-grant execute on function public.get_loan_import_employees(),public.import_loan_csv_drafts(jsonb),public.get_loan_csv_review(uuid),public.update_loan_csv_review(uuid,integer,jsonb,boolean) to authenticated;
+revoke all on function private.pending_loan_csv_rows(uuid),public.count_loan_csv_review(uuid),private.loan_csv_allowed(uuid),private.loan_csv_finish(private.loan_csv_drafts,jsonb), public.get_loan_import_employees(),public.import_loan_csv_drafts(jsonb),public.get_loan_csv_review(uuid),public.update_loan_csv_review(uuid,integer,jsonb,boolean) from public,anon,authenticated;
+grant execute on function public.count_loan_csv_review(uuid),public.get_loan_import_employees(),public.import_loan_csv_drafts(jsonb),public.get_loan_csv_review(uuid),public.update_loan_csv_review(uuid,integer,jsonb,boolean) to authenticated;
 notify pgrst,'reload schema';

@@ -7,7 +7,7 @@ import {parseLoanCsv,previewLoan,type CsvRow,type LoanEmployee} from './loanImpo
 const field='mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-900';
 function message(e:unknown){return e instanceof Error?e.message:String((e as any)?.message||'Could not save. Please retry.');}
 type Saved={row:number;status:string};
-export default function LoanCsvImport({scope,onClose,onSaved}:{scope:string;onClose:()=>void;onSaved:()=>void}){
+export default function LoanCsvImport({scope,onClose,onSaved}:{scope:string;onClose:()=>void;onSaved:(acrossUnits:boolean)=>void}){
   const [rows,setRows]=useState<CsvRow[]>([]),[people,setPeople]=useState<LoanEmployee[]>([]);
   const [loadState,setLoadState]=useState<'loading'|'ready'|'error'>('loading'),[retry,setRetry]=useState(0);
   const [scopeFilter,setScopeFilter]=useState('all'),[choices,setChoices]=useState<Record<number,string>>({});
@@ -42,7 +42,7 @@ export default function LoanCsvImport({scope,onClose,onSaved}:{scope:string;onCl
       if(error)throw error;
       setSaved(prev=>({...prev,...Object.fromEntries((data.rows as Saved[]).map(r=>[r.row,r.status]))}));
       setResult(data.created+' payroll drafts created · '+data.review+' saved for review · '+data.skipped+' already saved.');
-      onSaved();
+      onSaved(scopeFilter==='all');
     }catch(e){setError(message(e));}finally{lock.current=false;setBusy(false);}
   }
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 sm:p-5" role="dialog" aria-modal="true" aria-labelledby="loan-import-heading">

@@ -11,8 +11,8 @@ import {id,setup,invoke} from './fixtures/loanCsvDatabase.mjs';
 const dir=await mkdtemp(join(tmpdir(),'loan-csv-test-')),db=await setup();
 const file=join(dir,'mixed.csv');
 await writeFile(file,'employee_id,type,name,original_amount,current_balance,amount_paid,installments_paid,repayment_option,deduction_amount,remaining_term,deduction_start_date,original_date\nTNG-010,Company Loan,Ana Cruz,"2,000.00","1,500.00",500,2.00,remaining_cutoffs,500,3,2026-12-20,2026-05-01\nTNG-020,SSS Salary Loan,Ben Diaz,"3,000.00",–,-,-,,250,12,2026-12-20,\nTNG-099,HDMF Salary Loan,Cam Reyes,1000,900,100,1,,100,9,2026-12-20,\n');
-const harness=`import React,{useState} from 'react';import {createRoot} from 'react-dom/client';import Import from './modules/payroll/LoanCsvImport';import Review from './modules/payroll/LoanCsvReview';
-function App(){const [open,set]=useState(true),[revision,refresh]=useState(0);return <><button onClick={()=>set(true)}>Import existing records</button>{open&&<Import scope="${id(10)}" onClose={()=>set(false)} onSaved={()=>refresh(v=>v+1)}/>}<Review scope="${id(10)}" revision={revision} onChanged={()=>refresh(v=>v+1)}/></>;}createRoot(document.querySelector('#root')).render(<App/>);`;
+const harness=`import React,{useState} from 'react';import {createRoot} from 'react-dom/client';import Import from './modules/payroll/LoanCsvImport';import Review,{useLoanCsvReviewCount} from './modules/payroll/LoanCsvReview';
+function App(){const [open,set]=useState(true),[revision,refresh]=useState(0),[all,setAll]=useState(false);const count=useLoanCsvReviewCount(all?null:'${id(10)}',revision,true);return <><output>Review count {count}</output><button onClick={()=>set(true)}>Import existing records</button>{open&&<Import scope="${id(10)}" onClose={()=>set(false)} onSaved={wide=>{setAll(wide);refresh(v=>v+1)}}/>}<Review all={all} onAll={setAll} scope="${id(10)}" revision={revision} onChanged={()=>refresh(v=>v+1)}/></>;}createRoot(document.querySelector('#root')).render(<App/>);`;
 const src=await build({stdin:{contents:harness,resolveDir:process.cwd(),loader:'tsx'},bundle:true,platform:'browser',format:'iife',write:false,define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'fixture',setup(b){
  b.onLoad({filter:/services\/supabaseClient\.ts$/},()=>({contents:"export const supabase={rpc:async(name,args={})=>(await fetch('/rpc',{method:'POST',body:JSON.stringify({name,args})})).json()};",loader:'ts'}));
 }}]});
@@ -38,7 +38,7 @@ try{
  await click('Match employee');
  const match=await p.waitForFunction(()=>[...document.querySelectorAll('label')].find(e=>e.textContent.startsWith('Employee for row 4'))?.querySelector('select')||false,{polling:75});
  await match.asElement().select(id(8));await click('Save 1 matched row as drafts');await text('0 payroll drafts created · 1 saved for review · 0 already saved.');
- await click('Done');await p.click('input[type=checkbox]');await text('SSS Salary Loan');await text('HDMF Salary Loan');
+ await click('Done');await text('Review count 2');await p.click('input[type=checkbox]');await text('Review count 0');await p.click('input[type=checkbox]');await text('SSS Salary Loan');await text('HDMF Salary Loan');
  await click('Review loan details');await text('Complete imported loan');assert(await p.evaluate(()=>[...document.querySelectorAll('button')].find(x=>x.textContent==='Create payroll draft').disabled));
  await click('Save corrections');await p.waitForFunction(()=>!document.querySelector('[aria-label="Complete imported loan"]'));
  await click('Import existing records');await (await p.waitForSelector('input[type=file]')).uploadFile(file);

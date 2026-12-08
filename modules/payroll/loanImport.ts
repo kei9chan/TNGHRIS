@@ -76,6 +76,12 @@ export function loanDraftIssues(v:LoanDraft){
   if(v.balanceAsOf&&!validDate(v.balanceAsOf))out.push('Enter a valid balance-as-of date.');
   if(v.lastDeductionDate&&!validDate(v.lastDeductionDate))out.push('Enter a valid last deduction date.');
   if(!!v.lastDeductionDate!==!!v.lastDeductionAmount||(v.lastDeductionAmount&&(cents(v.lastDeductionAmount)??0)<=0))out.push('Enter both prior deduction fields or leave both blank.');
+  const prior=cents(v.lastDeductionAmount);
+  if(prior!==null&&paid!==null&&prior>paid)out.push('Last deduction amount exceeds the amount already paid.');
+  if(v.lastDeductionDate&&validDate(v.lastDeductionDate)){
+    const asOf=v.balanceAsOf||new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    if(validDate(asOf)&&v.lastDeductionDate>asOf)out.push('Last deduction date must be on or before the balance-as-of date.');
+  }
   if(v.kind==='external_nte_deduction'&&(v.authorityReference||'').trim().length<3)out.push('Enter the signed authority-to-deduct reference.');
   return out;
 }
