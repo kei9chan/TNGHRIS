@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { phTime, workflowRpc } from '../../modules/nte/workflow';
 import ServiceReceiptForm from '../../modules/nte/ServiceReceiptForm';
+import { retryTransientSupabaseRead, supabase } from '../../services/supabaseClient';
 import { Role, type User } from '../../types';
 import Button from '../ui/Button';
 
@@ -23,11 +24,23 @@ const field = 'mt-1 block w-full min-w-0 rounded-lg border border-slate-300 bg-w
 const dayLabel = (days: number) => days === 1 ? '1 day' : days + ' days';
 const pageSize = 10;
 const sectionId = 'nte-personal-service';
-const titles = {
-  manager: 'NTEs awaiting personal service',
-  staff: 'My personal service assignments',
-  monitor: 'NTE personal service monitoring',
-};
+const title = 'NTEs to Serve in Person';
+const explanation = 'These employees haven’t acknowledged their notices in HRIS, so HR needs to serve them in person.';
+type UnitGroup = { id: string; name: string; pending: string[]; longest: number | null };
+
+function groupByUnit(cases: ServiceCase[]) {
+  const groups = new Map<string, UnitGroup>();
+  for (const c of cases) {
+    const id = c.unitId ?? 'unknown';
+    const group: UnitGroup = groups.get(id) ?? { id, name: c.unit, pending: [], longest: null };
+    if (!c.receivedAt) {
+      group.pending.push(c.id);
+      if (c.days != null) group.longest = Math.max(group.longest ?? c.days, c.days);
+    }
+    groups.set(id, group);
+  }
+  return [...groups.values()].sort((a, b) => b.pending.length - a.pending.length || a.name.localeCompare(b.name));
+}
 
 function serviceMode(user: User | null | undefined): Worklist['mode'] {
   const roles = [user?.role, ...(user?.roles || [])];
@@ -38,8 +51,8 @@ function serviceMode(user: User | null | undefined): Worklist['mode'] {
   return 'none';
 }
 
-function ServiceList({ data, title, refresh }: { key?: React.Key; data: Worklist; title: string; refresh: () => void }) {
-  const [unit, setUnit] = useState('all');
+function ServiceList({ data, refresh }: { key?: React.Key; data: Worklist; refresh: () => void }) {
+  const [unit, setUnit] = useState<string | null>(null);
   const [status, setStatus] = useState('open');
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<string[]>([]);
@@ -49,12 +62,14 @@ function ServiceList({ data, title, refresh }: { key?: React.Key; data: Worklist
   const [sending, setSending] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(''), [error, setError] = useState('');
-  const [open, setOpen] = useState(() => window.location.hash === '#' + sectionId);
+  const detailHeading = useRef<HTMLHeadingElement>(null);
+  const unitButtons = useRef(new Map<string, HTMLButtonElement>());
   const pending = useRef<{ key: string; id: string } | null>(null);
   const lock = useRef(false);
   const manager = data.mode === 'manager', monitor = data.mode === 'monitor';
-  const units = new Map(data.cases.map(c => [c.unitId || 'unknown', c.unit]));
-  const inUnit = data.cases.filter(c => unit === 'all' || (c.unitId || 'unknown') === unit);
+  const groups = groupByUnit(data.cases);
+  const activeGroup = groups.find(g => g.id === unit);
+  const inUnit = data.cases.filter(c => (c.unitId ?? 'unknown') === unit);
   const outstanding = inUnit.filter(c => !c.receivedAt);
   const unassigned = outstanding.filter(c => !c.assignee).length;
   const rows = inUnit.filter(c => status === 'received' ? !!c.receivedAt : !c.receivedAt &&
@@ -63,21 +78,23 @@ function ServiceList({ data, title, refresh }: { key?: React.Key; data: Worklist
   const selection = rows.filter(c => selected.includes(c.id) && !c.receivedAt);
   const selectedAll = rows.length > 0 && selection.length === rows.length;
   const staff = data.staff.filter(person => selection.every(c => person.eligible.includes(c.id)));
-  const count = data.cases.filter(c => !c.receivedAt).length;
-  const longest = data.cases.find(c => !c.receivedAt && c.days != null)?.days;
+  const count = groups.reduce((n, g) => n + g.pending.length, 0);
+  const longest = groups.reduce((days, g) => Math.max(days, g.longest ?? -1), -1);
   function resetView() {
-    setPage(0); setSelected([]); setAssignee(''); setEditing(null); setSending(null); setError('');
+    setPage(0); setSelected([]); setAssignee(''); setEditing(null); setSending(null); setError(''); setMessage('');
   }
-  useEffect(() => {
-    function followLink() {
-      if (window.location.hash === '#' + sectionId) {
-        setOpen(true);
-        document.getElementById(sectionId)?.scrollIntoView({ block: 'start' });
-      }
-    }
-    followLink(); window.addEventListener('hashchange', followLink);
-    return () => window.removeEventListener('hashchange', followLink);
-  }, []);
+  function openUnit(group: UnitGroup) {
+    resetView();
+    setUnit(group.id);
+    setStatus(group.pending.length ? 'open' : 'received');
+    if (manager) setSelected(group.pending);
+    requestAnimationFrame(() => detailHeading.current?.focus());
+  }
+  function closeUnit() {
+    if (unit) unitButtons.current.get(unit)?.focus();
+    setUnit(null);
+    resetView();
+  }
 
   async function act(action: Action, items: ServiceCase[]) {
     if (lock.current || !items.length) return;
@@ -105,23 +122,49 @@ function ServiceList({ data, title, refresh }: { key?: React.Key; data: Worklist
     } finally { lock.current = false; setBusy(false); }
   }
 
-  return <details open={open} onToggle={e => setOpen(e.currentTarget.open)}>
-    <summary className="cursor-pointer font-semibold">
-      {title} ({count})
-      <span className="mt-1 block text-sm font-normal">
-        {longest != null && <>Longest wait {dayLabel(longest)} · </>}
-        <span className="font-medium underline">{open ? 'Hide list' : monitor ? 'View progress by business unit' : manager ? 'Open assignment list' : 'View my assignments'}</span>
-      </span>
-    </summary>
-    <div className="mt-4 space-y-3">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-sm font-medium">Business unit
-          <select className={field} value={unit} disabled={busy} onChange={e => { setUnit(e.target.value); resetView(); }}>
-            <option value="all">All business units</option>
-            {[...units].sort((a,b) => a[1].localeCompare(b[1])).map(([id,label]) =>
-              <option key={id} value={id}>{label} ({data.cases.filter(c => !c.receivedAt && (c.unitId || 'unknown') === id).length} awaiting)</option>)}
-          </select>
-        </label>
+  return <>
+    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <h3 className="flex flex-wrap items-center gap-2 text-lg font-bold sm:text-xl">{title}
+        <span className="rounded-full bg-violet-600 px-2.5 py-0.5 text-base text-white" aria-label={count + ' awaiting service'}>{count}</span>
+      </h3>
+      {longest >= 0 && <p className="text-sm font-medium">Longest wait {dayLabel(longest)}</p>}
+    </div>
+    <p className="mt-1 text-sm text-slate-700 dark:text-slate-200">{explanation}</p>
+    {groups.length ? <div className="mt-4 overflow-hidden rounded-lg border border-slate-300 dark:border-slate-600">
+      <table className="w-full table-fixed text-left text-sm sm:table-auto">
+        <caption className="sr-only">Personal service by business unit</caption>
+        <thead className="bg-slate-100 dark:bg-slate-700">
+          <tr><th scope="col" className="w-2/5 px-2 py-2 sm:w-auto sm:px-4">Business unit</th>
+            <th scope="col" className="w-1/4 px-2 py-2 sm:w-auto sm:px-4">Awaiting service</th>
+            <th scope="col" className="hidden px-4 py-2 sm:table-cell">Longest wait</th>
+            <th scope="col" className="px-2 py-2 sm:px-4">Action</th></tr>
+        </thead>
+        <tbody className="divide-y divide-slate-300 dark:divide-slate-600">{groups.map(g => {
+          const action = manager && g.pending.length ? 'Assign staff' : 'View notices';
+          return <tr key={g.id} className={g.id === unit ? 'bg-violet-50 dark:bg-slate-700/50' : ''}>
+            <th scope="row" className="break-words px-2 py-2 font-medium sm:px-4">
+              {g.name}
+              {g.longest != null && <span className="mt-1 block text-xs font-normal text-slate-600 dark:text-slate-300 sm:hidden">Longest wait {dayLabel(g.longest)}</span>}
+            </th>
+            <td className="px-2 py-2 tabular-nums sm:px-4">{g.pending.length}</td>
+            <td className="hidden px-4 py-2 sm:table-cell">{g.longest == null ? '—' : dayLabel(g.longest)}</td>
+            <td className="px-2 sm:px-4"><button type="button" disabled={busy}
+              ref={button => { if (button) unitButtons.current.set(g.id, button); else unitButtons.current.delete(g.id); }}
+              aria-label={action + ' for ' + g.name} aria-expanded={g.id === unit}
+              className="min-h-11 text-left font-semibold text-violet-800 hover:underline dark:text-violet-300"
+              onClick={() => openUnit(g)}>{action} <span aria-hidden="true">→</span></button></td>
+          </tr>;
+        })}</tbody>
+      </table>
+    </div> : <p className="mt-4 text-sm">No notices awaiting personal service.</p>}
+    {message && <p role="status" className="mt-3 text-sm font-medium">{message}</p>}
+    {error && <p role="alert" className="mt-3 text-sm text-red-800 dark:text-red-300">{error}</p>}
+    {activeGroup && <section aria-labelledby="nte-service-unit-heading" className="mt-5 space-y-3 border-t border-slate-300 pt-4 dark:border-slate-600">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 id="nte-service-unit-heading" tabIndex={-1} ref={detailHeading} className="scroll-mt-24 text-base font-semibold">{activeGroup.name}</h4>
+        <button className="min-h-10 text-sm underline" type="button" disabled={busy} onClick={closeUnit}>Close list</button>
+      </div>
+      <div className="max-w-md">
         <label className="text-sm font-medium">Show
           <select className={field} value={status} disabled={busy} onChange={e => { setStatus(e.target.value); resetView(); }}>
             <option value="open">Awaiting service ({outstanding.length})</option>
@@ -135,13 +178,15 @@ function ServiceList({ data, title, refresh }: { key?: React.Key; data: Worklist
         <label className="flex min-h-10 items-center gap-2 font-medium"><input type="checkbox" checked={selectedAll}
           ref={node => { if (node) node.indeterminate = !!selection.length && !selectedAll; }}
           onChange={() => setSelected(selectedAll ? [] : rows.map(c => c.id))}/>
-          Select all {rows.length} in {unit === 'all' ? 'this view' : units.get(unit)}</label>
+          Select all {rows.length} in {activeGroup.name}</label>
         {selection.length > 0 && <>
           <label className="block text-sm font-medium">Assign {selection.length} selected to
             <select className={field} value={staff.some(p => p.id === assignee) ? assignee : ''} onChange={e => setAssignee(e.target.value)}>
               <option value="">Choose HR staff</option>{staff.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </label>
+          {!staff.length && <p className="text-sm">No HR staff member has access to every selected notice. Select fewer notices to assign them separately.</p>}
+          {selection.some(c => c.assignee) && <p className="text-sm">Assigning these notices will update the staff member responsible for any already assigned.</p>}
           <label className="flex min-h-8 items-center gap-2 text-sm"><input type="checkbox" checked={telegram} onChange={e => setTelegram(e.target.checked)}/>Also notify staff on Telegram</label>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={busy || !staff.some(p => p.id === assignee)} onClick={() => act('assign',selection)}>Assign selected</Button>
@@ -149,8 +194,6 @@ function ServiceList({ data, title, refresh }: { key?: React.Key; data: Worklist
           </div>
         </>}
       </fieldset>}
-      {message && <p role="status" className="text-sm font-medium">{message}</p>}
-      {error && <p role="alert" className="text-sm text-red-800 dark:text-red-300">{error}</p>}
       {!rows.length && <p className="text-sm">No notices in this view.</p>}
       <ul className="divide-y divide-slate-300 dark:divide-slate-700">{rows.slice(current*pageSize,(current+1)*pageSize).map(c =>
         <li className="space-y-2 py-3" key={c.id}>
@@ -183,8 +226,8 @@ function ServiceList({ data, title, refresh }: { key?: React.Key; data: Worklist
         <span>{current*pageSize+1}–{Math.min((current+1)*pageSize,rows.length)} of {rows.length}</span>
         <button className="min-h-11 underline disabled:opacity-40" disabled={busy || (current+1)*pageSize>=rows.length} onClick={() => setPage(current+1)}>Next</button>
       </div>}
-    </div>
-  </details>;
+    </section>}
+  </>;
 }
 
 export function usePersonalServiceDashboard() {
@@ -193,41 +236,42 @@ export function usePersonalServiceDashboard() {
   const owner = user?.id && mode !== 'none' ? user.id + '/' + mode : null;
   const [result, setResult] = useState<{ owner: string; data: Worklist | null; failed: boolean } | null>(null);
   const [retry, setRetry] = useState(0);
+  const followDashboardLink = useCallback((section: HTMLElement | null) => {
+    if (section && window.location.hash === '#' + sectionId) section.scrollIntoView({ block: 'start' });
+  }, []);
   useEffect(() => {
     if (!owner) return;
-    let active = true, loading = false;
+    const controller = new AbortController();
+    let loading = false, lastFinished = 0;
     async function load() {
       if (loading) return;
       loading = true;
       try {
-        const data = await workflowRpc<Worklist>('get_nte_service_worklist');
-        if (!data || !(data.mode === 'none' || Object.hasOwn(titles, data.mode)) ||
+        const { data, error } = await retryTransientSupabaseRead(
+          () => supabase.rpc('get_nte_service_worklist').abortSignal(controller.signal), controller.signal);
+        if (error || !data || !['manager','staff','monitor','none'].includes(data.mode) ||
           !Array.isArray(data.cases) || !Array.isArray(data.staff)) throw Error();
-        if (active) setResult({ owner, data, failed: false });
+        if (!controller.signal.aborted) setResult({ owner, data, failed: false });
       } catch {
-        if (active) setResult(prev => ({ owner, data: prev?.owner === owner ? prev.data : null, failed: true }));
-      } finally { loading = false; }
+        if (!controller.signal.aborted) setResult(prev => ({ owner, data: prev?.owner === owner ? prev.data : null, failed: true }));
+      } finally { loading = false; lastFinished = Date.now(); }
     }
-    void load(); window.addEventListener('focus', load);
-    return () => { active = false; window.removeEventListener('focus', load); };
+    const onFocus = () => { if (Date.now() - lastFinished >= 15_000) void load(); };
+    void load(); window.addEventListener('focus', onFocus);
+    return () => { controller.abort(); window.removeEventListener('focus', onFocus); };
   }, [owner,retry]);
   const current = result?.owner === owner ? result : null;
   const displayMode = current?.data?.mode ?? mode;
-  if (!owner || displayMode === 'none') return { panel: null, actionLink: null };
-  const title = titles[displayMode];
+  if (!owner || displayMode === 'none') return null;
   const refresh = () => setRetry(n => n+1);
-  const panel = <section id={sectionId} aria-label={title}
-    className="mb-4 scroll-mt-24 space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-4 text-slate-900 dark:border-amber-700 dark:bg-slate-900 dark:text-slate-100">
-    {current?.data ? <ServiceList key={owner} data={current.data} title={title} refresh={refresh}/> :
-      <h2 className="font-semibold">{title}</h2>}
+  return <section id={sectionId} aria-label={title} ref={followDashboardLink}
+    className="min-w-0 scroll-mt-24 rounded-xl border border-slate-300 bg-white p-3 text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 sm:p-5">
+    {current?.data ? <ServiceList key={owner} data={current.data} refresh={refresh}/> :
+      <><h3 className="text-lg font-bold sm:text-xl">{title}</h3><p className="mt-1 text-sm">{explanation}</p></>}
     {!current && <p role="status" className="text-sm">Loading notices…</p>}
-    {current?.failed && <p role="alert" className="text-sm">Could not refresh personal service. <button type="button" className="underline" onClick={refresh}>Retry</button></p>}
+    {current?.failed && <p role="alert" className="mt-3 text-sm">
+      {current.data ? 'Showing the last loaded notices. The update could not be completed.' : 'The service list could not load.'}{' '}
+      <button type="button" className="min-h-10 font-semibold underline" onClick={refresh}>Retry</button>
+    </p>}
   </section>;
-  const actionLink = displayMode !== 'monitor' && current?.data?.cases.some(c => !c.receivedAt) ?
-    <a href={'#' + sectionId} className="block font-semibold text-violet-800 underline dark:text-violet-300"
-      onClick={() => {
-        const list = document.getElementById(sectionId)?.querySelector('details');
-        if (list) list.open = true;
-      }}>{title} →</a> : null;
-  return { panel, actionLink };
 }

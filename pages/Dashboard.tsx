@@ -29,14 +29,14 @@ const Dashboard: React.FC = () => {
   const renderDashboard = () => {
     switch (user?.dashboardType) {
       case 'hr':
-        return <HRDashboard personalServiceAction={personalService.actionLink} />;
+        return <HRDashboard personalServiceAction={personalService} />;
       case 'executive':
       case 'admin':
       case 'admin_it':
       case 'manager':
-        return <ManagerDashboard personalServiceAction={personalService.actionLink} />;
+        return <ManagerDashboard personalServiceAction={personalService} />;
       case 'employee':
-        return <EmployeeDashboard personalServiceAction={personalService.actionLink} />;
+        return <EmployeeDashboard personalServiceAction={personalService} />;
     }
     return <div>Welcome! Your authorized dashboard configuration is being prepared.</div>;
   };
@@ -44,7 +44,6 @@ const Dashboard: React.FC = () => {
   return (
     <div className="mx-auto w-full max-w-7xl">
         <h1 className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-white mb-3">Welcome back{greetingName ? `, ${greetingName}` : ''}!</h1>
-        {personalService.panel}
         <AttendanceMission />
         {user?.id&&<OperationsTasksCard key={user.id} userId={user.id}/>}
         <PersonalNTECard />
