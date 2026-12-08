@@ -41,6 +41,7 @@ await db.exec(`
 `);
 await db.exec(sql('supabase/migrations/20261208062847_nte_personal_service_assignments.sql'));
 await db.exec(sql('supabase/migrations/20261208064140_nte_service_rpc_bindings.sql'));
+await db.exec(sql('supabase/migrations/20261208073448_nte_service_bu_worklist_performance.sql'));
 const [jed,staff,other,kay,employee,bu,bu2,first,second,third,incident,otherIncident]=Array.from({length:12},randomUUID);
 const query=(s,args=[])=>db.query(s,args);
 const as=async id=>{await db.exec("reset role; set test.actor='"+id+"'; set role authenticated;");};
@@ -49,6 +50,7 @@ for (const [id,role] of [[jed,'HR Manager'],[staff,'HR Staff'],[other,'HR Staff'
   await query('insert into auth.users(id) values($1)',[id]); await query('insert into user_roles values($1,$2,true)',[id,role]);
 }
 await query("insert into user_roles values($1,'Admin',true)",[kay]);
+await query("insert into user_roles values($1,'HR Staff',true)",[kay]);
 await query("insert into business_units values($1,'A'),($2,'B')",[bu,bu2]);
 for(const pair of [[jed,bu],[jed,bu2],[kay,bu],[kay,bu2],[staff,bu],[other,bu2]]) await query('insert into test_managers values($1,$2)',pair);
 for(const [id,uid] of [[incident,bu],[otherIncident,bu2]]) await query('insert into incident_reports(id,business_unit_id,involved_employee_ids) values($1,$2,array[$3::uuid])',[id,uid,employee]);
@@ -66,6 +68,8 @@ await assert.rejects(run('assign',items([first],0),staff),/Only authorized HR/);
 assert.equal((await query('select public.get_nte_personal_service_tasks() v')).rows[0].v.length,0);
 await as(staff); assert.equal((await list()).cases.length,0); await assert.rejects(record(first),/Only the HR manager/);
 await as(jed);
+assert.equal((await list()).staff.some(s=>s.id===kay),false);
+await assert.rejects(query('select * from private.nte_service_eligible_pairs(array[$1::uuid],array[$2::uuid])',[jed,first]),/permission denied/);
 assert.equal((await list()).staff.find(s=>s.id===staff).eligible.length,2);
 await assert.rejects(run('assign',items([first,third],0),staff),/every selected notice/);
 const command=randomUUID();
