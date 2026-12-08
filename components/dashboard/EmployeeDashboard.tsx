@@ -1,4 +1,3 @@
-import {usePersonalServiceAction} from './PersonalServiceAction';
 import {parseLocalCalendarDate} from '../../utils/calendarDate';
 import ApprovalWidget from './ApprovalWidget';
 
@@ -239,8 +238,7 @@ const AnniversaryBanner: React.FC = () => {
 };
 
 
-const EmployeeDashboard: React.FC = () => {
-    const personalServiceAction = usePersonalServiceAction();
+const EmployeeDashboard: React.FC<{ personalServiceAction?: React.ReactNode }> = ({ personalServiceAction }) => {
     const { user } = useAuth();
     const { isUserEligibleEvaluator, getCoeAccess } = usePermissions();
     const location = useLocation();

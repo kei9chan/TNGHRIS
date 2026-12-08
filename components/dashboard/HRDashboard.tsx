@@ -1,4 +1,3 @@
-import {usePersonalServiceAction} from './PersonalServiceAction';
 import {parseLocalCalendarDate} from '../../utils/calendarDate';
 import ApprovalWidget from './ApprovalWidget';
 import ShiftVarianceInbox from './ShiftVarianceInbox';
@@ -149,8 +148,7 @@ const mapMemoRow = (row: any): Memo => ({
     status: row.status || 'Draft',
 });
 
-const HRDashboard: React.FC = () => {
-    const personalServiceAction = usePersonalServiceAction();
+const HRDashboard: React.FC<{ personalServiceAction?: React.ReactNode }> = ({ personalServiceAction }) => {
     const { user } = useAuth();
     const { isUserEligibleEvaluator, getCoeAccess } = usePermissions(); // Added hook
     const isHR = user && [Role.Admin, Role.HRManager, Role.HRStaff].includes(user.role);

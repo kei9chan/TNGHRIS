@@ -33,6 +33,7 @@ async function render(entry,hook,role='manager'){
  const result=await build({stdin:{contents:`import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import {MemoryRouter} from 'react-router-dom';import View from './${entry}';export default renderToStaticMarkup(<MemoryRouter><View/></MemoryRouter>);`,resolveDir:root,loader:'tsx'},bundle:true,write:false,platform:'node',format:'cjs',packages:'external',plugins:[{name:'isolate-personal-ntes',setup(b){
  b.onResolve({filter:/usePersonalNTEs$|useAuth$/},a=>({path:a.path,namespace:'hook'}));
  b.onLoad({filter:/.*/,namespace:'hook'},a=>({contents:a.path.endsWith('useAuth')?`export const useAuth=()=>({user:{id:'employee',name:'Fixture Employee',dashboardType:globalThis.personalNteTest.role}});`:`export const usePersonalNTEs=()=>globalThis.personalNteTest.hook;`,loader:'js'}));
+ b.onLoad({filter:/PersonalServiceAction\.tsx$/},()=>({contents:'export const usePersonalServiceDashboard=()=>({panel:null,actionLink:null});',loader:'js'}));
  b.onLoad({filter:/components\/(?:dashboard|attendance|notifications)\/.*\.tsx$|modules\/(?:caseQuestions|schedule-help|payroll\/(?:PayrollApprovalNotice|LoanAcknowledgments))/},a=>a.path.endsWith('/PersonalNTECard.tsx')?null:({contents:`export const CaseFollowups=()=>null,ScheduleHelpCard=()=>null;export default ()=>null;`,loader:'js'}));
  }}]});return cjs(result.outputFiles[0].text,'personal-nte-render').default;
 }
