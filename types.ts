@@ -1916,6 +1916,7 @@ export interface PANRoutingStep {
   status: PANStepStatus;
   order: number;
   timestamp?: Date;
+  approverUnavailable?: boolean;
   notes?: string;
 }
 

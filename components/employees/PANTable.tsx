@@ -1,6 +1,7 @@
 import React from 'react';
 import { PAN, PANActionTaken, PANStatus } from '../../types';
 import Button from '../ui/Button';
+import { panBoardVotes } from '../../utils/panBoardApproval';
 
 interface PANTableProps {
   records: PAN[];
@@ -43,7 +44,13 @@ const PANTable: React.FC<PANTableProps> = ({ records, onEdit, onPrint, isEmploye
               <td className="px-5 py-4 text-sm"><div className="font-semibold text-slate-900 dark:text-white">{record.employeeName}</div><div className="text-xs text-slate-500">PAN-{record.id.slice(0, 8).toUpperCase()}</div></td>
               <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-600 dark:text-slate-300">{new Date(record.effectiveDate).toLocaleDateString()}</td>
               <td className="max-w-[260px] px-5 py-4 text-sm text-slate-600 dark:text-slate-300">{getActionType(record.actionTaken)}</td>
-              <td className="whitespace-nowrap px-5 py-4 text-sm"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getStatusColor(record.status)}`}>{getStatusLabel(record.status)}</span></td>
+              <td className="whitespace-nowrap px-5 py-4 text-sm"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getStatusColor(record.status)}`}>{getStatusLabel(record.status)}</span>
+                {record.status === PANStatus.PendingApproval && <div className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                  BOD approvals · {panBoardVotes(record.routingSteps)} of 2
+                  {record.routingSteps.filter(step => step.approverUnavailable).map(step =>
+                    <p key={step.id} className="font-semibold text-amber-700 dark:text-amber-300">{step.name} needs reassignment</p>)}
+                </div>}
+              </td>
               <td className="whitespace-nowrap px-5 py-4 text-right"><div className="flex justify-end gap-2"><Button size="sm" variant="secondary" onClick={() => onEdit(record)}>{isEmployeeView ? 'View / Sign' : isManagerView && [PANStatus.PendingRecommender, PANStatus.PendingEndorser, PANStatus.PendingApproval].includes(record.status) ? 'Review' : record.status === PANStatus.Draft ? 'Edit' : 'View'}</Button>{onPrint && <Button size="sm" variant="secondary" onClick={() => onPrint(record)}>Preview</Button>}</div></td>
             </tr>
           ))}

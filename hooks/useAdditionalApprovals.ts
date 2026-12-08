@@ -2,18 +2,20 @@ import {fetchEmailAccountDeletionWorkspace,type EmailAccountDeletionRequest} fro
 import { fetchActionableApprovalTasks } from '../services/actionableApprovalService';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../services/supabaseClient';
-import { User } from '../types';
+import { PANRole, User } from '../types';
 import type { ApprovalRequestKind } from '../services/approvalDeepLinks';
 import { fetchOfferApprovalPackage, fetchPendingOfferApprovalIds } from '../services/offerApprovalService';
 import { fetchMyAssetApprovalQueue } from '../services/assetApprovalService';
 import { fetchMyPendingBenefitApprovals } from '../services/benefitApprovalService';
 import type { PendingBenefitApproval } from '../services/benefitApprovalService';
 import {fetchPendingPayPackageApprovals,PendingPayPackageApproval} from '../services/payPackageApprovalService';
+import { panBoardVotes } from '../utils/panBoardApproval';
 import { fetchApprovalChangePreviews } from '../services/changeApprovalBatch';
 import type { ChangePreview, ChangeApprovalKind } from '../utils/approvalChangeSummary';
 
 type PendingStep = {
   userId?: string;
+  timestamp?: string;
   userName?: string;
   name?: string;
   role?: string;
@@ -309,7 +311,9 @@ export function useAdditionalApprovals(user: User | null, kind?: ApprovalRequest
         status: row.status,
         createdAt: new Date(row.updated_at || row.created_at || Date.now()),
         effectiveDate: new Date(row.effective_date || row.updated_at || Date.now()),
-        currentStep: step.role || step.name || `Approval step ${stepIndex + 1}`,
+        currentStep: step.role === PANRole.BOD
+          ? `BOD approvals · ${panBoardVotes(steps)} of 2`
+          : step.role || step.name || `Approval step ${stepIndex + 1}`,
         canonicalKey: `pan:${row.id}:${step.order ?? stepIndex}`,
       }];
     }));

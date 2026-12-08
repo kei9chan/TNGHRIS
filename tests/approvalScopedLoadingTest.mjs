@@ -12,6 +12,8 @@ const types=load('types.ts'),empty={data:[],error:null};
 const tasks=['leave','wfh','overtime','manpower','nte','pan','requisition','award','offer','asset'].map(kind=>({request_type:kind,request_id:kind+'-one'}));
 function fixture(){const calls=[];let blocker=null;return{calls,setBlocker:v=>{blocker=v;},deps:{
  '../types':types,
+ '../utils/panBoardApproval':load('utils/panBoardApproval.ts',{'../types':types}),
+ '../services/changeApprovalBatch':{fetchApprovalChangePreviews:async()=>[]},
  '../utils/calendarDate':{parseLocalCalendarDate:v=>new Date(v)},
  '../utils/approvalPresentation':{getTimeApprovalReason:()=>''},
  '../services/notificationService':{createNotification:async()=>{}},
@@ -31,7 +33,7 @@ async function time(kind,f=fixture()) {const h=hooks();const mod=load('hooks/use
 // projection still excludes a returned row which is not assigned to this viewer.
 const blocked=fixture();let release;blocked.setBlocker(new Promise(resolve=>{release=resolve;}));
 const nte=await additional('nte',blocked);
-assert.deepEqual(blocked.calls.sort(),['get_my_pending_nte_approvals','tasks']);
+assert.deepEqual(blocked.calls.sort(),['get_my_pending_nte_approvals','ntes','tasks']);
 assert.equal(nte.hook.pendingNTEApprovals.length,1);assert.equal(nte.hook.pendingNTEApprovals[0].id,'nte-one');
 assert.equal(nte.hook.additionalApprovalsLoading,false);
 const full=additional(null,blocked);await new Promise(setImmediate);

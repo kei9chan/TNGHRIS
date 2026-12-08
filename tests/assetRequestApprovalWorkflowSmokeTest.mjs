@@ -62,7 +62,8 @@ for (const rpc of [
   'save_asset_request_approval_config',
 ]) assert.match(service, new RegExp(rpc));
 assert.match(hook, /fetchMyAssetApprovalQueue/);
-assert.match(hook, /table: 'asset_requests'/);
+assert.match(hook, /\['asset', 'asset_requests'\]/);
+assert.match(hook, /for \(const \[, table\] of tables\) channel\.on\('postgres_changes'/);
 assert.match(widget, /Asset Requests/);
 assert.match(center, /kind: 'asset'/);
 assert.match(center, /AssetRequestApprovalModal/);
