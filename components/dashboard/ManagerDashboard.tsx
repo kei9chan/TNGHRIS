@@ -1,3 +1,4 @@
+import {usePersonalServiceAction} from './PersonalServiceAction';
 import {parseLocalCalendarDate} from '../../utils/calendarDate';
 import ApprovalWidget from './ApprovalWidget';
 import ShiftVarianceInbox from './ShiftVarianceInbox';
@@ -153,6 +154,7 @@ const mapMemoRow = (row: any): Memo => ({
 });
 
 const ManagerDashboard: React.FC = () => {
+    const personalServiceAction = usePersonalServiceAction();
     const { user } = useAuth();
     const { getVisibleEmployeeIds, isUserEligibleEvaluator, getCoeAccess } = usePermissions();
     const location = useLocation();
@@ -1547,9 +1549,10 @@ const ManagerDashboard: React.FC = () => {
             <ApprovalWidget />
             <ShiftVarianceInbox />
 
-            {actionItems.length > 0 ? (
+            {(personalServiceAction || actionItems.length > 0) ? (
                 <Card title="Action Items">
                     <div className="space-y-4">
+                        {personalServiceAction}
                         {actionItems.map(item => {
                             if (item.onClick) {
                                 return (

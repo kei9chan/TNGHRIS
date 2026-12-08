@@ -14,6 +14,7 @@ const NTEWorkflowPanel:React.FC<{nte:NTE;people:{id:string;name:string;title:str
  const signature=useRef<SignaturePadRef>(null),lock=useRef(false),uploaded=useRef<{file:File,path:string}|null>(null);
  useEffect(()=>{let active=true;setW(null);workflowRpc('get_nte_response_workflow',{p_nte_id:nte.id}).then(v=>{if(active)setW(v);}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;};},[nte.id,refresh]);
  async function run(fn:()=>Promise<unknown>){if(lock.current)return;lock.current=true;setBusy(true);setError('');try{await fn();setRefresh(x=>x+1);onChanged();}catch(e){setError(e instanceof Error?e.message:'Unable to save. Please retry.');}finally{lock.current=false;setBusy(false);}}
+ useEffect(()=>{if(window.location.hash==='#nte-receipt')document.getElementById('nte-receipt')?.scrollIntoView();},[nte.id]);
  function openService(method:'personal'|'other'){
   setServiceMethod(method);setProof('');setReceiptTime('');
  }
