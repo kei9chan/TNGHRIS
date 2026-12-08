@@ -11,6 +11,7 @@ export default function LoanCsvImport({scope,onClose,onSaved}:{scope:string;onCl
   const [rows,setRows]=useState<CsvRow[]>([]),[people,setPeople]=useState<LoanEmployee[]>([]);
   const [loadState,setLoadState]=useState<'loading'|'ready'|'error'>('loading'),[retry,setRetry]=useState(0);
   const [scopeFilter,setScopeFilter]=useState('all'),[choices,setChoices]=useState<Record<number,string>>({});
+  const [picking,setPicking]=useState<number|null>(null);
   const [saved,setSaved]=useState<Record<number,string>>({}),[result,setResult]=useState(''),[error,setError]=useState('');
   const [busy,setBusy]=useState(false),[reading,setReading]=useState(false);
   const lock=useRef(false),fileRevision=useRef(0);
@@ -27,7 +28,7 @@ export default function LoanCsvImport({scope,onClose,onSaved}:{scope:string;onCl
   const matched=remaining.filter(p=>p.employee),ready=matched.filter(p=>!p.review).length;
   const review=matched.length-ready,unmatched=remaining.length-matched.length;
   async function read(file?:File){
-    const version=++fileRevision.current;setRows([]);setChoices({});setSaved({});setResult('');setError('');setReading(!!file);
+    const version=++fileRevision.current;setRows([]);setChoices({});setPicking(null);setSaved({});setResult('');setError('');setReading(!!file);
     if(!file)return;
     try{const data=parseLoanCsv(await file.text());if(version===fileRevision.current)setRows(data);}
     catch(e){if(version===fileRevision.current)setError(message(e));}finally{if(version===fileRevision.current)setReading(false);}
@@ -57,7 +58,7 @@ export default function LoanCsvImport({scope,onClose,onSaved}:{scope:string;onCl
           <label className="block">Match employees in<select className={field} disabled={busy} value={scopeFilter} onChange={e=>{setChoices({});setScopeFilter(e.target.value);}}>
             <option value="all">All business units I can manage</option>{scope&&<option value="selected">Selected payroll business unit</option>}
           </select></label>
-          <p className="rounded-lg bg-slate-100 p-3 text-sm font-semibold dark:bg-slate-900" role="status">{plan.length} rows · {ready} ready for payroll drafts · {review} need loan details · {unmatched} need employee matching</p>
+          <p className="rounded-lg bg-slate-100 p-3 text-sm font-semibold dark:bg-slate-900" role="status">{plan.length} rows · {ready} ready for payroll drafts · {review} need loan details · {unmatched} need employee matching{Object.keys(saved).length>0&&' · '+Object.keys(saved).length+' saved'}</p>
           {review>0&&<p className="text-sm">Rows missing loan details can be saved under Needs correction. They enter the payroll draft register once HR completes the required fields.</p>}
           {unmatched>0&&<p className="text-sm">Select the correct employee for flagged rows, or save the matched rows now. Unmatched rows stay in this preview.</p>}
           <ol className="divide-y rounded-lg border px-3">{plan.map(p=><li key={p.row} className="py-2">
@@ -66,11 +67,11 @@ export default function LoanCsvImport({scope,onClose,onSaved}:{scope:string;onCl
               <div className="space-y-2 pb-2 pt-1 text-sm">
                 <p>{p.raw.type} {p.employee?'· '+p.employee.name+' · '+p.employee.unit:''}</p>
                 {!saved[p.row]&&<><p>{p.identity.issue||'Employee code matched.'}</p>
-                <label className="block">Employee for row {p.row}<select className={field} disabled={busy} value={choices[p.row]||p.identity.employee?.id||''} onChange={e=>setChoices(c=>({...c,[p.row]:e.target.value}))}>
+                {picking!==p.row?<Button variant="secondary" size="sm" disabled={busy} onClick={()=>setPicking(p.row)}>{p.employee?'Change employee':'Match employee'}</Button>:<label className="block">Employee for row {p.row}<select className={field} disabled={busy} value={choices[p.row]||p.identity.employee?.id||''} onChange={e=>{const chosen=e.target.value;setChoices(c=>({...c,[p.row]:chosen}));setPicking(null);}}>
                   <option value="">Select an eligible employee</option>
                   {p.identity.suggestions.length>0&&<optgroup label="Possible matches">{p.identity.suggestions.map(e=><option key={e.id} value={e.id}>{e.name} · {e.code||'No code'} · {e.unit}</option>)}</optgroup>}
                   <optgroup label="Eligible employees">{roster.filter(e=>!p.identity.suggestions.some(s=>s.id===e.id)).map(e=><option key={e.id} value={e.id}>{e.name} · {e.code||'No code'} · {e.unit}</option>)}</optgroup>
-                </select></label></>}
+                </select></label>}</>}
                 {p.issues.length>0&&<ul className="list-disc pl-5">{p.issues.map(issue=><li key={issue}>{issue}</li>)}</ul>}
               </div>
             </details>

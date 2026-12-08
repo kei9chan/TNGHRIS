@@ -2,6 +2,7 @@
 create table private.loan_csv_drafts (
  id uuid primary key default gen_random_uuid(),
  employee_id uuid not null references public.hris_users(id),
+ scope_id uuid not null references public.payroll_access_scopes(id),
  fingerprint text not null,
  source_row jsonb not null,
  draft_values jsonb not null,
@@ -12,7 +13,7 @@ create table private.loan_csv_drafts (
  updated_at timestamptz not null default now(),
  revision integer not null default 1,
  debt_id uuid references public.payroll_debts(id),
- unique(employee_id,fingerprint)
+ unique(fingerprint)
 );
 create index loan_csv_needs_review on private.loan_csv_drafts(employee_id,created_at) where debt_id is null;
 alter table private.loan_csv_drafts enable row level security;
@@ -79,10 +80,15 @@ begin
      if nullif(match_code,'') is null or match_code is distinct from upper(regexp_replace(translate(trim(raw->>'employee_id'),'‐‑‒–—','-----'),'[[:space:]]*-[[:space:]]*','-','g')) then raise exception 'Row %: confirm the employee match',row_no;end if;
    end if;
    fp:=encode(sha256(convert_to(raw::text,'UTF8')),'hex');
-   insert into private.loan_csv_drafts(employee_id,fingerprint,source_row,draft_values,manual_match,created_by,updated_by)
-   values(emp,fp,raw,v,coalesce((item->>'manualMatch')::boolean,false),actor,actor)
-   on conflict(employee_id,fingerprint) do nothing returning * into d;
-   if not found then skipped:=skipped+1;result:=result||jsonb_build_object('row',row_no,'status','Already saved');continue;end if;
+   insert into private.loan_csv_drafts(employee_id,scope_id,fingerprint,source_row,draft_values,manual_match,created_by,updated_by)
+   values(emp,(select s.id from public.hris_users h join public.payroll_access_scopes s on s.business_unit_id=h.business_unit_id and s.kind='business_unit' where h.id=emp),fp,raw,v,coalesce((item->>'manualMatch')::boolean,false),actor,actor)
+   on conflict(fingerprint) do nothing returning * into d;
+   if not found then
+     if not exists(select from private.loan_csv_drafts prior where prior.fingerprint=fp and prior.employee_id=emp) then
+       raise exception 'Row % has already been saved with a different employee match. Review the original import.',row_no;
+     end if;
+     skipped:=skipped+1;result:=result||jsonb_build_object('row',row_no,'status','Already saved');continue;
+   end if;
    if item->>'ready'='true' then perform private.loan_csv_finish(d,v);created:=created+1;
    else review:=review+1;end if;
    result:=result||jsonb_build_object('row',row_no,'status',case when item->>'ready'='true' then 'Payroll draft saved' else 'Saved for review' end);
@@ -94,15 +100,15 @@ create function public.get_loan_csv_review(p_scope uuid default null) returns js
 language sql stable security definer set search_path='' as $$
  select coalesce(jsonb_agg(jsonb_build_object('id',d.id,'revision',d.revision,'employee',h.full_name,'code',h.employee_id,'unit',s.name,
  'raw',d.source_row,'values',d.draft_values,'createdAt',d.created_at) order by d.created_at,h.full_name,d.id),'[]'::jsonb)
- from private.loan_csv_drafts d join public.hris_users h on h.id=d.employee_id join public.payroll_access_scopes s on s.business_unit_id=h.business_unit_id and s.kind='business_unit'
- where d.debt_id is null and (p_scope is null or p_scope=s.id) and private.loan_csv_allowed(d.employee_id)
-$$;
+ from private.loan_csv_drafts d join public.hris_users h on h.id=d.employee_id join public.payroll_access_scopes s on s.id=d.scope_id
+ where d.debt_id is null and (p_scope is null or p_scope=s.id) and private.payroll_debt_creator(d.scope_id) and private.loan_csv_allowed(d.employee_id)
+$;
 create function public.update_loan_csv_review(p_id uuid,p_revision integer,p_values jsonb,p_finish boolean) returns uuid
 language plpgsql security definer set search_path='' as $$
 declare d private.loan_csv_drafts;
 begin
  select * into d from private.loan_csv_drafts where id=p_id for update;
- if not found or not private.loan_csv_allowed(d.employee_id) then raise exception 'Import draft unavailable' using errcode='42501';end if;
+ if not found or not coalesce(private.payroll_debt_creator(d.scope_id),false) or not private.loan_csv_allowed(d.employee_id) then raise exception 'Import draft unavailable' using errcode='42501';end if;
  if d.debt_id is not null then return d.debt_id;end if;
  if d.revision is distinct from p_revision then raise exception 'This draft changed. Reload it before saving.';end if;
  if jsonb_typeof(p_values) is distinct from 'object' or length(p_values::text)>24500 then raise exception 'Invalid loan fields';end if;
