@@ -1,5 +1,6 @@
 // Phase 2 Migration: mockBusinessUnits removed — BUs fetched from Supabase
 import React, { useState, useMemo, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Memo, MemoAcknowledgement, Permission } from '../../types';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
@@ -20,6 +21,8 @@ const getStatusColor = (status: 'Published' | 'Draft' | 'Archived') => {
 };
 
 const MemoLibrary: React.FC = () => {
+    const [params, setParams] = useSearchParams();
+    const memoId = params.get('memo');
     const [memos, setMemos] = useState<Memo[]>([]);
     const [loading, setLoading] = useState(false);
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -215,12 +218,25 @@ const MemoLibrary: React.FC = () => {
         setIsEditModalOpen(true);
     };
 
+    useEffect(() => {
+        const memo = memoId && memos.find(item => item.id === memoId && item.status === 'Published');
+        if (memo) {
+            setSelectedMemo(memo);
+            setIsViewModalOpen(true);
+        }
+    }, [memoId, memos]);
+
     const handleOpenViewModal = (memo: Memo) => {
         setSelectedMemo(memo);
         setIsViewModalOpen(true);
     };
 
     const handleCloseModals = () => {
+        if (memoId) {
+            const next = new URLSearchParams(params);
+            next.delete('memo');
+            setParams(next, { replace: true });
+        }
         setIsEditModalOpen(false);
         setIsViewModalOpen(false);
         setSelectedMemo(null);

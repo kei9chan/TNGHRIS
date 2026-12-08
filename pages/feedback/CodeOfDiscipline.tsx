@@ -6,6 +6,7 @@ import {
   Permission,
   SeverityLevel,
 } from '../../types';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { usePermissions } from '../../hooks/usePermissions';
 import { logActivity } from '../../services/auditService';
@@ -53,6 +54,8 @@ const mapRowToEntry = (row: any): DisciplineEntry => ({
 
 const CodeOfDiscipline: React.FC = () => {
   const { user } = useAuth();
+  const [params] = useSearchParams();
+  const linkedCode = params.get('code');
   const { can } = usePermissions();
   const canManage = can('CodeOfDiscipline', Permission.Manage);
   const canView = can('CodeOfDiscipline', Permission.View);
@@ -136,6 +139,13 @@ const CodeOfDiscipline: React.FC = () => {
   };
 
   useEffect(() => { void loadData(); }, []);
+
+  useEffect(() => {
+    if (!linkedCode) return;
+    setSearchTerm(linkedCode);
+    const entry = entries.find(item => item.code === linkedCode);
+    if (entry) setOpenCategories(previous => new Set([...previous, entry.category]));
+  }, [linkedCode, entries]);
 
   const activeCategoryNames = useMemo(
     () => categories.filter(category => category.isActive && !category.archivedAt).map(category => category.name),
