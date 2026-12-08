@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { pushClient, signPush } from './phonePush.js';
 import { drainTelegram } from './telegram.js';
+import { theftFiles } from './theftFiles.js';
 import { normalizeGcash } from '../utils/theftClaim.js';
 
 const uuid = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -66,6 +67,7 @@ export default async function theftIntake(req:any,res:any) {
     if(req.headers.origin && new URL(req.headers.origin).host!==req.headers.host)return res.status(403).json({error:'Open the HRIS reporting page to submit.'});
     if(!req.body||typeof req.body!=='object'||Array.isArray(req.body))return res.status(400).json({error:'Check the request.'});
     const time=Math.floor(Date.now()/1000);
+    if(typeof req.body.action==='string'&&req.body.action.startsWith('files-'))return await theftFiles(req,res);
     if('action' in req.body)return await claim(req,res,time);
     if(!validReport(req.body))return res.status(400).json({error:'Check the unit, timing, location, description and photo.'});
     const {unit,timing,location,observation,when,photo,claim_digest,offered_amount}=req.body;

@@ -1,5 +1,5 @@
-export async function compressEvidencePhoto(file:File):Promise<File>{
- if(!file.type.startsWith('image/')||file.size>20*1024*1024)throw new Error('Choose a photo up to 20 MB. JPEG, PNG or WebP is recommended.');
+export async function compressEvidencePhoto(file:File,maxInputBytes=20*1024*1024):Promise<File>{
+ if(!file.type.startsWith('image/')||file.size>maxInputBytes)throw new Error('Choose a JPEG, PNG or WebP photo within the upload limit.');
  let source:ImageBitmap|HTMLImageElement;let sourceUrl='';
  try{source=await createImageBitmap(file,{imageOrientation:'from-image'});}catch{sourceUrl=URL.createObjectURL(file);const img=new Image();img.src=sourceUrl;try{await img.decode();source=img;}catch{URL.revokeObjectURL(sourceUrl);throw new Error('This photo cannot be read. Please use JPEG, PNG or WebP.');}}
  try{

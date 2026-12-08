@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { createRoot } from 'react-dom/client';
 import Claim from './Claim';
-import {endpoint,privacy,preparePhoto} from './service';
+import {FilePicker,FileUploads} from './Files';
+import {endpoint,privacy} from './service';
 import {peso,manilaTime} from '../utils/theftClaim';
 import './style.css';
 
@@ -36,7 +37,7 @@ function UnitQr({unit}:{key?:React.Key;unit:Unit}) {
 function Report({onClaim,onReceipt,onNew}:{key?:React.Key;onClaim:(code:string)=>void;onReceipt:(code:string)=>void;onNew:()=>void}) {
   const [units,setUnits]=useState<Unit[]>([]), [loaded,setLoaded]=useState(false), [retry,setRetry]=useState(0);
   const [unit,setUnit]=useState(preselected), [timing,setTiming]=useState(''), [where,setWhere]=useState(''), [what,setWhat]=useState(''), [when,setWhen]=useState('');
-  const [file,setFile]=useState<File|null>(null), [busy,setBusy]=useState(false), [error,setError]=useState(''), [loadError,setLoadError]=useState('');
+  const [files,setFiles]=useState<File[]>([]), [busy,setBusy]=useState(false), [error,setError]=useState(''), [loadError,setLoadError]=useState('');
   const [code]=useState(makeClaimCode), [receipt,setReceipt]=useState(''), [copied,setCopied]=useState(false);
   useEffect(()=>{
     let current=true;
@@ -54,10 +55,9 @@ function Report({onClaim,onReceipt,onNew}:{key?:React.Key;onClaim:(code:string)=
     setBusy(true);setError('');
     try {
       const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code.replaceAll('-','')));
-      const photo=file?await preparePhoto(file):null;
       const response=await fetch(endpoint,{method:'POST',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',
         headers:{'Content-Type':'application/json'},body:JSON.stringify({unit,timing,location:where.trim(),observation:what.trim(),
-          when:timing==='earlier'?when.trim():null,offered_amount:timing==='live'?selected.live_amount:selected.standard_amount,photo,claim_digest:hex(new Uint8Array(hash))})});
+          when:timing==='earlier'?when.trim():null,offered_amount:timing==='live'?selected.live_amount:selected.standard_amount,photo:null,claim_digest:hex(new Uint8Array(hash))})});
       const data=await response.json();
       if(response.status===412){setTiming('');setLoaded(false);setRetry(n=>n+1);throw Error(data.error);}
       if(response.status===409){setReceipt('previous');onReceipt(code);return;}
@@ -73,10 +73,11 @@ function Report({onClaim,onReceipt,onNew}:{key?:React.Key;onClaim:(code:string)=
     <div className="actions"><button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(code);setCopied(true);}catch{setError('Select and copy the code above.');}}}>{copied?'Copied':'Copy code'}</button>
     <a download="TNG-private-claim-code.txt" href={'data:text/plain;charset=utf-8,'+encodeURIComponent('TNG HRIS private claim code\n'+code+'\nKeep this code private.\nhttps://tnghris-omega.vercel.app/report-theft/#claim')}>Save code as file</a>
     <button type="button" onClick={()=>onClaim(code)}>Check My Claim</button></div>
+    <FileUploads code={code} initial={files}/>
     <button className="text-button" onClick={onNew}>Start another report</button>
     {error&&<p role="status">{error}</p>}</section>;
   return <><section className="card no-print"><p className="brand">The Nextperience Group</p><h1>Report Theft &amp; Get a Reward</h1>
-    <p><strong>Even BOD cannot see your name or HRIS account through this form.</strong> No sign-in is needed. Leave identifying details out of your description and photos.</p>
+    <p><strong>Even BOD cannot see your name or HRIS account through this form.</strong> No sign-in is needed. Leave identifying details out of your description and attachments.</p>
     <form onSubmit={submit}><fieldset disabled={busy}>
       <label>Business unit<select required value={unit} onChange={e=>{setUnit(e.target.value);setTiming('');}}><option value="">Choose business unit</option>{units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
       {loadError&&<p role="alert">{loadError} <button type="button" onClick={()=>setRetry(n=>n+1)}>Retry</button></p>}
@@ -93,8 +94,8 @@ function Report({onClaim,onReceipt,onNew}:{key?:React.Key;onClaim:(code:string)=
       {timing==='earlier'&&<label>Approximate date and time (Manila)<input value={when} maxLength={160} required onChange={e=>setWhen(e.target.value)} placeholder="For example, Saturday around closing"/></label>}
       <label>Where exactly?<input required value={where} maxLength={160} onChange={e=>setWhere(e.target.value)} placeholder="Station, room, or disposal point"/></label>
       <label>What did you see?<textarea required value={what} rows={4} maxLength={3000} onChange={e=>setWhat(e.target.value)}/></label>
-      <label>Photo (optional)<input type="file" accept="image/*" onChange={e=>setFile(e.target.files?.[0]||null)}/></label>
-      <p className="hint">Your safety comes first. You can report immediately without taking a photo or confronting anyone.</p>
+      <FilePicker files={files} change={setFiles}/>
+      <p className="hint">Your safety comes first. You can report immediately without attachments or confronting anyone. Files upload after we receive your report.</p>
       <button className="submit" disabled={busy||!loaded||!selected||!timing||!where.trim()||!what.trim()||(timing==='earlier'&&!when.trim())}>{busy?'Sending…':timing==='live'?'Send live alert':'Send private report'}</button>
     </fieldset>{error&&<p role="alert">{error}</p>}</form></section>
     {selected&&<UnitQr key={selected.id} unit={selected}/>}

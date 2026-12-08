@@ -4,6 +4,7 @@ import {operationsRpc} from './service';
 import {formatDue,manilaDay} from './presentation';
 import {buttonClass,inputClass,primaryClass} from './ui';
 
+import TheftEvidenceFiles from './TheftEvidenceFiles';
 import TheftPayoutPanel,{type PayoutAdmin} from './TheftPayoutPanel';
 
 export type BoardClaim=ClaimData & {payout_admin?:PayoutAdmin;id:string;unit_id:string;revision:number;group_count:number;
@@ -49,6 +50,7 @@ export default function TheftReviewPanel({report,onUpdate}:{key?:React.Key;repor
     <p><strong>{reviewStatuses[report.status]}</strong> · {peso(report.amount)} offered at submission</p>
     {!report.payout&&priorityText[report.priority]&&<p>{priorityText[report.priority]}</p>}
     <TheftPayoutPanel report={report} onUpdate={onUpdate}/>
+    <TheftEvidenceFiles key={report.id} report={report.id} revision={report.revision}/>
     <h4 className="font-semibold">Reporter correspondence</h4>
     {report.messages.length===0?<p className="text-sm">No follow-up messages yet.</p>:<ol className="space-y-2">{report.messages.map(m=>
       <li key={m.id} className="rounded-lg border border-slate-200 p-3 dark:border-slate-600"><strong>{m.kind==='reply'?'Anonymous reporter':'BOD'}</strong> · {formatDue(m.time)}

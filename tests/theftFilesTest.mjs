@@ -1,0 +1,45 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+export async function checkFiles({db,role,actor,sql,make,submit,hash,primary,otherBoard,admin}){
+  await role('postgres');
+  await db.exec('create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[])');
+  const migration=fs.readdirSync('supabase/migrations').find(n=>n.endsWith('_theft_evidence_files.sql'));
+  await db.exec(fs.readFileSync('supabase/migrations/'+migration,'utf8'));
+  const claim=make({timing:'earlier',when:'Yesterday',offered_amount:await sql('select standard_amount v from theft.rates($1)',[make().unit])});
+  await submit(claim);await role('postgres');
+  const report=await sql('select id v from theft.reports where claim_digest=$1',[claim.claim_digest]);
+  const fn=(action,id=null,mime=null,bytes=null,hashes=null,part=null,digest=claim.claim_digest)=>
+    sql('select public.theft_file_access($1,$2,$3,$4,$5,$6,$7) v',[digest,action,id,mime,bytes,hashes,part]);
+  const board=()=>sql('select public.theft_board_files($1) v',[report]);
+  const reserve=(size,mime='video/mp4')=>fn('reserve',null,mime,size,Array(Math.ceil(size/3000000)).fill(hash(mime)));
+  await role('anon');await assert.rejects(fn('list'),/permission denied/);
+  await role('authenticated');await assert.rejects(fn('list'),/permission denied/);
+  await role('service_role');await assert.rejects(fn('list',null,null,null,null,null,hash('other')),/unavailable/);
+  const pdf=await reserve(10,'application/pdf'),video=await reserve(499999990);
+  assert.equal(video.missing.length,167);
+  assert.equal((await fn('part',video.id,null,null,null,166)).size,1999990);
+  await assert.rejects(reserve(1),/500 MB/);
+  await assert.rejects(reserve(25,'text/html'),/Invalid attachment/);
+  await assert.rejects(fn('finish',video.id),/incomplete/);
+  await assert.rejects(fn('part',video.id,null,null,null,167),/Invalid part/);
+  assert.equal((await reserve(10,'application/pdf')).id,pdf.id);
+  await actor(primary);assert.deepEqual(await board(),[]);
+  await role('postgres');
+  const storePart=(key,n,size)=>db.query("insert into storage.objects(bucket_id,name,metadata) values('theft-evidence',$1,jsonb_build_object('size',$2::int))",[key+'/'+n,size]);
+  await storePart(pdf.id,0,10);await storePart(video.id,0,3000000);
+  await role('service_role');assert.equal((await reserve(499999990)).missing[0],1);
+  await fn('finish',pdf.id);await fn('finish',pdf.id);
+  await actor(primary);assert.equal((await board())[0].bytes,10);
+  await actor(otherBoard);await assert.rejects(board(),/unavailable/);
+  await actor(admin);await assert.rejects(board(),/unavailable/);
+  await role('service_role');await fn('discard',video.id);assert.equal((await fn('list')).length,1);
+  const resumed=await reserve(499999990);assert.notEqual(resumed.id,video.id);
+  await role('postgres');
+  await db.query("insert into storage.objects(bucket_id,name,metadata) select 'theft-evidence',$1||'/'||n,jsonb_build_object('size',least(3000000,499999990-3000000*n)) from generate_series(0,166) n",[resumed.id]);
+  await role('service_role');assert.equal((await fn('finish',resumed.id)).ready,true);
+  assert.equal((await fn('list')).reduce((sum,f)=>sum+f.bytes,0),500000000);
+  await role('postgres');await db.query("update theft.files set touched=now()-interval '2 hours' where id=$1",[video.id]);
+  await role('service_role');assert.equal((await sql('select public.theft_file_cleanup() v'))[0].id,video.id);
+  await actor(primary);assert.equal((await board()).length,2);
+  console.log('Passed file permissions, private review, resume, multi-file quota at 500 MB, incomplete and repeated finalization, discard and cleanup.');
+}
