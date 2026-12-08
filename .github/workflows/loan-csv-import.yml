@@ -1,0 +1,32 @@
+name: Loan CSV import checks
+on:
+  pull_request:
+    paths:
+      - 'pages/payroll/Loans.tsx'
+      - 'modules/payroll/LoanCsv*.tsx'
+      - 'modules/payroll/loanImport.ts'
+      - 'modules/payroll/LoanImportTemplate.tsx'
+      - 'supabase/migrations/*loan_csv_review_drafts.sql'
+      - 'tests/loanCsv*'
+      - 'tests/fixtures/loanCsvDatabase.mjs'
+      - '.github/workflows/loan-csv-import.yml'
+permissions:
+  contents: read
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: node tests/loanDeductionStartDateTest.mjs
+      - run: node tests/loanCsvImportTest.mjs
+      - run: node tests/loanCsvImportBrowser.mjs
+        env:
+          TNG_TEST_CHROMIUM_PATH: /usr/bin/google-chrome

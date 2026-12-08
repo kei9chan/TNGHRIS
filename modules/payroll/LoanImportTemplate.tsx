@@ -8,11 +8,11 @@ const loanColumns: [string,string][] = [
   ],
   [
     "type",
-    "Use previous_debt for an old loan transfer, or existing_loan."
+    "Use existing_loan or previous_debt with a loan description in name. Lists using Company Loan, SSS Salary/Calamity/Emergency Loan, or HDMF/Pag-IBIG Salary/Calamity Loan may put the employee’s name in name."
   ],
   [
     "name",
-    "Loan name or type, such as Salary loan."
+    "Loan description for template records. For the named company or government loan types, enter the employee name for matching."
   ],
   [
     "original_amount",
@@ -109,10 +109,10 @@ export default function LoanImportTemplate({kind}:{kind:'loans'|'deductions'}) {
     <a className={buttonClass+' inline-flex items-center'} href={loans?'/templates/loans-import.csv':'/templates/loan-manual-deductions.csv'} download>
       {loans?'Download loan import template (CSV)':'Download deduction template (CSV)'}
     </a>
-    <p className="text-sm text-slate-600 dark:text-slate-300">Open in Excel or Google Sheets, keep the header row, and add one record per row. Save as CSV UTF-8. Use YYYY-MM-DD dates and amounts without ₱ signs or thousands separators.</p>
+    <p className="text-sm text-slate-600 dark:text-slate-300">Open in Excel or Google Sheets, keep the header row, and add one record per row. Save as CSV UTF-8. {loans?'Use YYYY-MM-DD dates. Excel-formatted peso amounts are accepted. Blank or dash amounts are flagged for review.':'Use YYYY-MM-DD dates and amounts without ₱ signs or thousands separators.'}</p>
     <details className="text-sm">
       <summary className="cursor-pointer font-semibold">How to fill in the template</summary>
-      <p className="my-2">{loans?'Import employees from the selected business unit. These records document existing loans being transferred into HRIS. Attach supporting evidence after import.':'Use approved loans. Include one actual deduction per loan per date. Each row goes through Jed, Lenny Rose and Regine.'}</p>
+      <p className="my-2">{loans?'Match employees across the business units you manage or limit the preview to the selected unit. Check flagged identities before saving. Complete missing details under Needs correction, then attach supporting evidence and submit for the usual approvals.':'Use approved loans. Include one actual deduction per loan per date. Each row goes through Jed, Lenny Rose and Regine.'}</p>
       <div className="overflow-x-auto"><table className="w-full text-left">
         <thead><tr><th className="p-2">Column</th><th className="p-2">What to enter</th></tr></thead>
         <tbody>{columns.map(([column,help])=><tr key={column} className="border-t dark:border-slate-700">
