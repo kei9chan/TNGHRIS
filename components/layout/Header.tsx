@@ -299,6 +299,7 @@ const Header: React.FC = () => {
                         <nav className="flex-1 overflow-y-auto overscroll-contain px-4 py-4" aria-label="Mobile navigation">
                             <RouterNavLink to="/approvals" onClick={() => setMobileMenuOpen(false)} className={({ isActive }) => `mb-4 flex min-h-11 items-center rounded-xl px-3 py-2.5 text-sm font-bold ${isActive ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200'}`}>Approval Center</RouterNavLink>
                             <MobileNavTree links={visibleMobileLinks} onNavigate={() => setMobileMenuOpen(false)} />
+                            <Link to="/dashboard?faq=open" onClick={() => setMobileMenuOpen(false)} className="flex min-h-11 items-center px-3 text-sm font-semibold text-indigo-700 dark:text-indigo-300">Open FAQ Bot</Link>
                         </nav>
                     </aside>
                 </div>

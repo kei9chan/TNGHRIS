@@ -24,8 +24,8 @@ type AnnouncementRow = {
 
 type KBCategoryRow = { id: string; name: string; icon?: string | null; order: number; };
 type KBArticleRow = {
-  id: string; category_id: string; title: string; body: string;
-  created_at: string; updated_at: string; is_published: boolean;
+  id: string; category_id: string; slug: string; title: string; content: string;
+  tags: string[] | null; last_updated_at: string; view_count: number | null;
 };
 
 type UserDocumentRow = {
@@ -86,10 +86,9 @@ const mapKBCategory = (r: KBCategoryRow): KnowledgeBaseCategory => ({
 } as any);
 
 const mapKBArticle = (r: KBArticleRow): KnowledgeBaseArticle => ({
-  id: r.id, categoryId: r.category_id, title: r.title, body: r.body,
-  createdAt: new Date(r.created_at), updatedAt: new Date(r.updated_at),
-  isPublished: r.is_published,
-} as any);
+  id: r.id, categoryId: r.category_id, slug: r.slug, title: r.title, content: r.content,
+  tags: r.tags || [], lastUpdatedAt: new Date(r.last_updated_at), viewCount: r.view_count ?? 0,
+});
 
 const mapUserDocument = (r: UserDocumentRow): UserDocument => ({
   id: r.id, employeeId: r.employee_id, documentType: r.document_type as any,
