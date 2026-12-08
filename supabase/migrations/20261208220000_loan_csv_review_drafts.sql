@@ -102,7 +102,7 @@ language sql stable security definer set search_path='' as $$
  'raw',d.source_row,'values',d.draft_values,'createdAt',d.created_at) order by d.created_at,h.full_name,d.id),'[]'::jsonb)
  from private.loan_csv_drafts d join public.hris_users h on h.id=d.employee_id join public.payroll_access_scopes s on s.id=d.scope_id
  where d.debt_id is null and (p_scope is null or p_scope=s.id) and private.payroll_debt_creator(d.scope_id) and private.loan_csv_allowed(d.employee_id)
-$;
+$$;
 create function public.update_loan_csv_review(p_id uuid,p_revision integer,p_values jsonb,p_finish boolean) returns uuid
 language plpgsql security definer set search_path='' as $$
 declare d private.loan_csv_drafts;

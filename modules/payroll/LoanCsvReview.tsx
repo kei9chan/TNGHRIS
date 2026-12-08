@@ -37,16 +37,16 @@ function Editor({row,onClose,onSaved}:{row:Intake;onClose:()=>void;onSaved:()=>v
   </div>;
 }
 export default function LoanCsvReview({scope,revision,onChanged}:{scope:string;revision:number;onChanged:()=>void}){
-  const [all,setAll]=useState(false),[rows,setRows]=useState<Intake[]>([]),[active,setActive]=useState<Intake|null>(null),[error,setError]=useState(''),[retry,setRetry]=useState(0);
+  const [all,setAll]=useState(false),[rows,setRows]=useState<Intake[]>([]),[active,setActive]=useState<Intake|null>(null),[error,setError]=useState(''),[retry,setRetry]=useState(0),[loading,setLoading]=useState(true);
   useEffect(()=>{
-    let mounted=true;setError('');setRows([]);setActive(null);
+    let mounted=true;setLoading(true);setError('');setRows([]);setActive(null);
     void Promise.resolve(supabase.rpc('get_loan_csv_review',{p_scope:all?null:scope||null})).then(({data,error})=>{
       if(!mounted)return;if(error)throw error;setRows(data||[]);
-    }).catch(e=>{if(mounted)setError((e as Error).message);});return()=>{mounted=false;};
+    }).catch(e=>{if(mounted)setError((e as Error).message);}).finally(()=>{if(mounted)setLoading(false);});return()=>{mounted=false;};
   },[scope,all,revision,retry]);
   return <section className="space-y-3 rounded-xl border p-4"><h3 className="text-lg font-bold">Imported drafts to complete</h3>
     <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={all} onChange={e=>setAll(e.target.checked)}/>Show all business units I can manage</label>
-    {error?<p role="alert">{error} <button className="underline" onClick={()=>setRetry(n=>n+1)}>Reload drafts</button></p>:!rows.length?<p className="text-sm">No imported drafts awaiting details in this view.</p>:
+    {loading?<p role="status" className="text-sm">Loading imported drafts…</p>:error?<p role="alert">{error} <button className="underline" onClick={()=>setRetry(n=>n+1)}>Reload drafts</button></p>:!rows.length?<p className="text-sm">No imported drafts awaiting details in this view.</p>:
     <ul className="divide-y">{rows.map(r=><li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><div><strong>{r.employee}</strong> · {r.values.source||r.raw.type}<p className="text-sm">{r.code||r.raw.employee_id} · {r.unit}</p></div><Button size="sm" onClick={()=>setActive(r)}>Review loan details</Button></li>)}</ul>}
     {active&&<Editor key={active.id} row={active} onClose={()=>setActive(null)} onSaved={()=>{setActive(null);onChanged();}}/>}
   </section>;
