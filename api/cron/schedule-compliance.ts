@@ -1,4 +1,5 @@
 import {createClient} from '@supabase/supabase-js';
+import {cleanTheftFiles} from '../../server/theftFiles.js';
 import {deliverChecklistMail} from '../../server/checklistMail.js';
 import {noticeHtml} from '../../server/noticeEmail.js';
 import {configured,cronAuthorized,env,rpc,sendResend,serviceClient,validEmail} from '../../server/approvalEmail.js';
@@ -18,6 +19,7 @@ export default async function handler(req:any,res:any){
  if(!configured())return res.status(503).json({error:'Existing email configuration is incomplete'});
  const db=serviceClient();
  if(guestPulseOnly){const result=await deliverChecklistMail(db,true);return res.status(result.failed?503:200).json(result);}
+ const cleanup=cleanTheftFiles(db).then(()=>true,()=>false);
  const checklistDelivery=deliverChecklistMail(db);let sent=0,failed=0;const end=Date.now()+240000;
  try{
   await rpc(db,'queue_schedule_compliance_reminders');
@@ -42,6 +44,7 @@ export default async function handler(req:any,res:any){
    if(provider)sent++;else {failed++;await new Promise(resolve=>setTimeout(resolve,1500));}
   }
   const checklists=await checklistDelivery;
-  return res.status(failed||checklists.failed?503:200).json({sent,failed,checklists});
+  const evidenceCleanup=await cleanup;
+  return res.status(failed||checklists.failed||!evidenceCleanup?503:200).json({sent,failed,checklists,evidenceCleanup});
  }catch{await checklistDelivery;return res.status(503).json({error:'Schedule reminder run failed; review delivery audit',sent,failed});}
 }

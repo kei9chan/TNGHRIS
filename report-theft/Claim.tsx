@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {ClaimData,manilaTime,peso,priorityText,reviewStatuses} from '../utils/theftClaim';
-import {claimRequest,preparePhoto} from './service';
+import {FileUploads} from './Files';
+import {claimRequest} from './service';
 import ClaimReward from './ClaimReward';
 
 function Evidence({code,entry}:{code:string;entry:string}) {
@@ -16,8 +17,8 @@ function Evidence({code,entry}:{code:string;entry:string}) {
 export default function Claim({initialCode}:{initialCode:string}) {
   const [code,setCode]=useState(initialCode),[data,setData]=useState<ClaimData|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[sent,setSent]=useState('');
-  const [body,setBody]=useState(''),[file,setFile]=useState<File|null>(null);
-  const entry=useRef(crypto.randomUUID()),fileInput=useRef<HTMLInputElement>(null),epoch=useRef(0);
+  const [body,setBody]=useState('');
+  const entry=useRef(crypto.randomUUID()),epoch=useRef(0);
   async function lookup(value:string){
     const op=++epoch.current;setBusy(true);setError('');setSent('');
     try{const found=await claimRequest<ClaimData>(value,{action:'lookup'});if(op===epoch.current)setData(found);}
@@ -26,18 +27,16 @@ export default function Claim({initialCode}:{initialCode:string}) {
   }
   useEffect(()=>{if(initialCode)void lookup(initialCode);return ()=>{epoch.current++;};},[initialCode]);
   async function reply(e:React.FormEvent){
-    e.preventDefault();if(busy||(!body.trim()&&!file))return;
+    e.preventDefault();if(busy||!body.trim())return;
     const op=++epoch.current;setBusy(true);setError('');setSent('');
     try{
-      const photo=file?await preparePhoto(file):null;
-      const next=await claimRequest<ClaimData>(code,{action:'reply',entry:entry.current,body:body.trim(),photo});
+      const next=await claimRequest<ClaimData>(code,{action:'reply',entry:entry.current,body:body.trim(),photo:null});
       if(op!==epoch.current)return;
-      setData(next);setBody('');setFile(null);entry.current=crypto.randomUUID();
-      if(fileInput.current)fileInput.current.value='';
+      setData(next);setBody('');entry.current=crypto.randomUUID();
       setSent('Your proof was sent to BOD. Your original report time is saved.');
     }catch(e){if(op===epoch.current)setError((e as Error).message);}finally{if(op===epoch.current)setBusy(false);}
   }
-  function close(){epoch.current++;setData(null);setCode('');setBody('');setFile(null);setError('');setSent('');entry.current=crypto.randomUUID();}
+  function close(){epoch.current++;setData(null);setCode('');setBody('');setError('');setSent('');entry.current=crypto.randomUUID();}
   return <section className="card"><p className="brand">The Nextperience Group</p><h1>Check My Claim</h1>
     {!data?<><p>Use the private code from your receipt to check the outcome, read BOD’s questions, add proof, and claim an approved reward.</p>
       <form onSubmit={e=>{e.preventDefault();if(!busy)void lookup(code);}}><fieldset disabled={busy}>
@@ -51,15 +50,15 @@ export default function Claim({initialCode}:{initialCode:string}) {
       {!data.payout&&priorityText[data.priority]&&<p>{priorityText[data.priority]}</p>}
       <ClaimReward claim={data} code={code} busy={busy} onBusy={setBusy} onUpdate={next=>{setData(next);setError('');setSent('');}}/>
       <div className="actions"><button disabled={busy} onClick={()=>void lookup(code)}>Refresh status</button><button disabled={busy} onClick={close}>Close claim</button></div>
+      <FileUploads key={code} code={code} closed={data.status==='confirmed'}/>
       <h2>Messages and proof</h2>
       {data.messages.length===0?<p className="hint">BOD’s questions and your replies will appear here.</p>:
       <ol className="thread">{data.messages.map(m=><li key={m.id}><strong>{m.kind==='reply'?'You':'BOD'}</strong> <small>{manilaTime(m.time)} · Manila</small>
         {m.body&&<p>{m.body}</p>}{m.has_photo&&<Evidence code={code} entry={m.id}/>}</li>)}</ol>}
       {data.status!=='confirmed'&&<form onSubmit={reply}><fieldset disabled={busy}>
         <label>Add information or proof<textarea rows={3} maxLength={3000} value={body} onChange={e=>{entry.current=crypto.randomUUID();setBody(e.target.value);}}/></label>
-        <label>Evidence photo (optional)<input ref={fileInput} type="file" accept="image/*" onChange={e=>{entry.current=crypto.randomUUID();setFile(e.target.files?.[0]||null);}}/></label>
-        <p className="hint">Keep names and details that could identify you out of your message and photo.</p>
-        <button className="submit" disabled={busy||(!body.trim()&&!file)}>{busy?'Please wait…':'Send proof to BOD'}</button>
+        <p className="hint">Keep names and details that could identify you out of your message.</p>
+        <button className="submit" disabled={busy||!body.trim()}>{busy?'Please wait…':'Send message to BOD'}</button>
       </fieldset></form>}</>}
     {error&&<p role="alert">{error}</p>}{sent&&<p role="status">{sent}</p>}
   </section>;
