@@ -34,6 +34,10 @@ export default function ServiceReceiptForm({nteId,method,onRecorded,onCancel}:Pr
     <fieldset disabled={busy} className="min-w-0 space-y-3">
       <label className="block text-sm font-medium">Actual receipt date and time (Philippine time)
         <input type="datetime-local" required className={field} value={time} onChange={e=>setTime(e.target.value)}/></label>
+      <Button size="sm" variant="secondary" onClick={() => {
+        const local = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+        setTime(local.format(new Date()).replace(' ', 'T'));
+      }}>Use current Philippine time</Button>
       <label className="block text-sm font-medium">Proof of service or document reference
         <textarea required rows={2} className={field} value={proof} onChange={e=>setProof(e.target.value)} placeholder="For example, a signed receiving-copy reference"/></label>
       <div className="flex flex-wrap gap-2">
