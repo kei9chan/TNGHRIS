@@ -1,8 +1,7 @@
-import {loanStartDate, validateLoanStartDate} from '../../modules/payroll/loanDates';
-import LoanImportTemplate from '../../modules/payroll/LoanImportTemplate';
+import {validateLoanStartDate} from '../../modules/payroll/loanDates';
+import LoanCsvImport from '../../modules/payroll/LoanCsvImport';
+import LoanCsvReview from '../../modules/payroll/LoanCsvReview';
 import CompanyLoanRegister from '../../modules/payroll/CompanyLoanRegister';
-import {csvRows} from '../../modules/inventory/model';
-import {supabase} from '../../services/supabaseClient';
 import LoanAcknowledgments from '../../modules/payroll/LoanAcknowledgments';
 import React,{useEffect,useMemo,useState} from 'react';
 import {Link} from 'react-router-dom';
@@ -45,34 +44,6 @@ function AddDrawer({mode,context,onClose,onSaved}:{mode:AddMode;context:DebtCont
  </div></div>;
 }
 
-function ImportDrawer({context,onClose,onSaved}:{context:DebtContext;onClose:()=>void;onSaved:()=>void}){
- const [rows,setRows]=useState<Record<string,string>[]>([]);const [error,setError]=useState('');const [busy,setBusy]=useState(false);
- function read(file:File){void file.text().then(text=>{
-  const [headers,...lines]=csvRows(text.replace(/^\uFEFF/,''));
-  if(!headers)throw new Error('CSV is empty');
-  setRows(lines.map(line=>Object.fromEntries(headers.map((h,i)=>[h.trim(),line[i]?.trim()||'']))));
- }).catch(c=>setError((c as Error).message));}
- async function save(){
-  setBusy(true);setError('');
-  try{
-   const payload=rows.map(row=>{
-    const employee=context.employees.find(e=>e.code===row.employee_id);
-    if(!employee)throw new Error('Employee '+row.employee_id+' is not in this payroll scope.');
-    return {employeeId:employee.id,kind:row.type||'existing_loan',source:row.name,
-     originalAmount:row.original_amount,openingBalance:row.current_balance,amountPaid:row.amount_paid,
-     installmentsPaid:Number(row.installments_paid||0),deductionBasis:row.repayment_option||'remaining_cutoffs',
-     installment:row.deduction_amount,term:Number(row.remaining_term||1),firstDate:loanStartDate(row),
-     issuedOn:row.original_date,authorityReference:row.authority_reference,signedOn:row.signed_date,
-     notes:row.notes||'',balanceAsOf:row.balance_as_of||today(),lastDeductionDate:row.last_deduction_date||'',lastDeductionAmount:row.last_deduction_amount||''};
-   });
-   const {error}=await supabase.rpc('import_existing_loan_records',{p_rows:payload});
-   if(error)throw error;
-   onSaved();onClose();
-  }catch(cause){setError((cause as Error).message);}finally{setBusy(false);}
- }
- return <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" role="dialog" aria-modal="true"><Card className="w-full max-w-2xl" title="Import existing records"><LoanImportTemplate kind="loans"/><p className="text-sm text-slate-500">Existing loan imports create drafts for online recordkeeping. Add supporting evidence, then submit to Jed.</p>{error?<p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-red-800">{error}</p>:null}<label className="mt-4 block">CSV file<input className={control} type="file" accept=".csv,text/csv" onChange={e=>{const file=e.target.files?.[0];if(file)read(file);}}/></label><p className="mt-3 text-xs text-slate-500">Columns: employee_id, type, name, original_amount, current_balance, amount_paid, installments_paid, repayment_option, deduction_amount, remaining_term, deduction_start_date, original_date, authority_reference, signed_date, notes, balance_as_of, last_deduction_date, last_deduction_amount</p><p className="mt-3 font-semibold">{rows.length} records ready to import as drafts</p><footer className="mt-5 flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={busy||rows.length===0} onClick={()=>void save()}>Import drafts</Button></footer></Card></div>;
-}
-
 function DocumentList({debt,canApprove,onChanged}:{debt:PayrollDebt;canApprove:boolean;onChanged:()=>void}){
  const [comments,setComments]=useState('');const [error,setError]=useState('');const [busy,setBusy]=useState(false);
  async function review(doc:DebtDocument,status:DebtDocument['status']){setBusy(true);setError('');try{await reviewDebtDocument(doc.id,status,comments||`${status} by Finance reviewer`);onChanged();}catch(cause){setError((cause as Error).message);}finally{setBusy(false);}}
@@ -104,6 +75,7 @@ export default function Loans(){
  return <div className="space-y-6"><header><p className="font-semibold text-violet-700">Payroll workspace</p><h1 className="text-3xl font-bold">Loans & Debt</h1><p className="mt-1 text-slate-600 dark:text-slate-300">Review company loan balances, employee signatures and approved manual deductions.</p></header><CompanyLoanRegister revision={refresh} onUpdated={reload} onUnit={setScope}/>{error?<p role="alert" className="rounded-xl border border-red-300 bg-red-50 p-3 text-red-800">{error}</p>:null}{busy&&!data?<p role="status">Loading secured loan records…</p>:data?<><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[['Total active loans',active.length],['Deductions in next payroll',peso(next)],['Employees with debt',new Set(debts.filter(d=>!['Paid or closed','Completed','Cancelled'].includes(d.status)).map(d=>d.employee_id)).size],['Pending approvals',debts.filter(d=>['Pending HR approval','Pending Finance approval','Pending Regine approval'].includes(d.status)).length]].map(([label,value])=><Card key={String(label)}><p className="text-sm text-slate-500">{label}</p><strong className="mt-2 block text-3xl">{value}</strong></Card>)}</div>
  {data.routingError?<p className="rounded-xl border border-red-300 bg-red-50 p-3 text-red-800">{data.routingError}</p>:null}{data.canManage?<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><Button onClick={()=>setMode('existing_loan')}>Add loan or debt</Button><Button variant="secondary" onClick={()=>setMode('previous_debt')}>Add previous loan</Button><Button variant="secondary" onClick={()=>setMode('external_nte_deduction')}>Add authorized NTE deduction</Button><Button variant="secondary" onClick={()=>setImporting(true)}>Import existing records</Button></div>:null}
  <Card><div className="flex gap-2 overflow-x-auto border-b pb-3">{tabs.map(name=><button key={name} className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold ${tab===name?'bg-violet-600 text-white':'bg-slate-100 text-slate-700'}`} onClick={()=>setTab(name)}>{name}<span className="ml-2 rounded-full bg-white/70 px-2 text-slate-800">{debts.filter(d=>statusGroup(d,name)).length}</span></button>)}</div>{filtered.length===0?<div className="py-12 text-center"><p className="text-lg font-semibold">No records in {tab.toLowerCase()}</p><p className="text-sm text-slate-500">Use an action above to record an existing balance or signed deduction authority.</p></div>:<div className="overflow-x-auto"><table className="w-full min-w-[1200px] text-left text-sm"><thead><tr>{['Employee','Business unit','Type','Original amount','Current balance','Per cutoff','Remaining','Next deduction','Authority','Finance status','Action'].map(h=><th className="p-3" key={h}>{h}</th>)}</tr></thead><tbody>{filtered.map(debt=><tr className="border-t" key={debt.id}><td className="p-3 font-semibold">{debt.employeeName}<span className="block text-xs font-normal text-slate-500">{debt.employeeCode} · {debt.record_number}</span></td><td className="p-3">{debt.businessUnit}</td><td className="p-3">{kindLabel[debt.debt_kind]}</td><td className="p-3">{peso(debt.original_amount)}</td><td className="p-3 font-bold">{peso(debt.current_balance)}</td><td className="p-3">{peso(Math.min(Number(debt.installment),Number(debt.current_balance)))}</td><td className="p-3">{debt.remainingCutoffs}</td><td className="p-3">{debt.nextDeductionDate?formatPayrollDate(debt.nextDeductionDate):'—'}</td><td className="p-3">{documentStatus(debt)}</td><td className="p-3"><span className={`rounded-full px-3 py-1 text-xs font-semibold ${statusColor[debt.status]||'bg-slate-100'}`}>{debt.status}</span></td><td className="p-3"><Button size="sm" variant="secondary" onClick={()=>setSelected(debt)}>View</Button></td></tr>)}</tbody></table></div>}</Card>
- </>:null}<LoanAcknowledgments scope={scope||null} revision={refresh}/>{mode&&data?<AddDrawer mode={mode} context={data} onClose={()=>setMode(null)} onSaved={reload}/>:null}{importing&&data?<ImportDrawer context={data} onClose={()=>setImporting(false)} onSaved={reload}/>:null}{selected&&data?<DetailDrawer debt={selected} context={data} onClose={()=>setSelected(null)} onChanged={reload}/>:null}</div>;
+ {tab==='Needs correction'&&data.canManage&&<LoanCsvReview scope={scope} revision={refresh} onChanged={reload}/>}
+ </>:null}<LoanAcknowledgments scope={scope||null} revision={refresh}/>{mode&&data?<AddDrawer mode={mode} context={data} onClose={()=>setMode(null)} onSaved={reload}/>:null}{importing&&data?<LoanCsvImport key={scope} scope={scope} onClose={()=>setImporting(false)} onSaved={()=>{setTab("Needs correction");reload();}}/>:null}{selected&&data?<DetailDrawer debt={selected} context={data} onClose={()=>setSelected(null)} onChanged={reload}/>:null}</div>;
 }
 
