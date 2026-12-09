@@ -1,18 +1,19 @@
 """Check the public app shell and dashboard bundle without opening an HR session."""
 import re
-from urllib.request import urlopen
+from subprocess import check_output
 from urllib.parse import urljoin
 
 def fetch(url):
-    with urlopen(url, timeout=15) as response:
-        return response.read().decode("utf-8")
+    return check_output(["curl", "--fail", "--silent", "--show-error", "--location",
+                         "--max-time", "15", url], text=True)
 
-for host in ("hris.thenextperience.com", "tnghris-omega.vercel.app"):
+for host in ("tnghris-omega.vercel.app", "hris.thenextperience.com"):
     origin = "https://" + host
-    html = fetch(origin + "/dashboard")
+    html = fetch(origin + "/")
     entry = re.search(r'src="(/assets/[^"]+\.js)"', html)
     if not entry:
         raise RuntimeError(f"{host} did not return the HRIS app shell")
+    print(f"{host} public entry: {entry[1]}", flush=True)
     url = origin + entry[1]
     bundle = fetch(url)
     candidates = re.findall(r'["\'](?:\./|/?assets/)?((?:Dashboard|PersonalServiceAction)-[\w-]+\.js)["\']', bundle)
