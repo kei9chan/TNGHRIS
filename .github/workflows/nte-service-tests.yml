@@ -23,6 +23,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Identify public HRIS dashboard builds
+        run: |
+          for host in hris.thenextperience.com tnghris-omega.vercel.app; do
+            echo "$host"; curl -sSL --max-time 15 "https://$host/" | grep -oE '(src|href)="[^"]+[.]js"' | head -4 || true
+          done
       - run: npm ci --no-audit --no-fund
       - run: node tests/ntePersonalServiceAssignmentsTest.mjs
       - run: node tests/nteServiceEmailTest.mjs
