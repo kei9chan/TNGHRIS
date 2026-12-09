@@ -1,5 +1,11 @@
 name: NTE service and receipt checks
 on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'components/dashboard/PersonalServiceAction.tsx'
+      - 'tests/nteServicePublicBuild.py'
   pull_request:
     paths:
       - 'modules/nte/**'
@@ -13,6 +19,7 @@ permissions:
   contents: read
 jobs:
   service:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -31,3 +38,18 @@ jobs:
         env:
           TNG_TEST_CHROMIUM_PATH: /usr/bin/google-chrome
       - run: node tests/nteRenderRegressionTest.mjs
+  live-dashboard:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify both live HRIS URLs after deployment
+        run: |
+          for attempt in {1..15}; do
+            if python3 tests/nteServicePublicBuild.py; then exit 0; fi
+            sleep 15
+          done
+          exit 1

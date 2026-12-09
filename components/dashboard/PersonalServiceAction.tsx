@@ -26,15 +26,16 @@ const pageSize = 10;
 const sectionId = 'nte-personal-service';
 const title = 'NTEs to Serve in Person';
 const explanation = 'These employees haven’t acknowledged their notices in HRIS, so HR needs to serve them in person.';
-type UnitGroup = { id: string; name: string; pending: string[]; longest: number | null; owners: Map<string,number> };
+type UnitGroup = { id: string; name: string; pending: string[]; longest: number | null; unassigned: number; owners: Map<string,number> };
 
 function groupByUnit(cases: ServiceCase[]) {
   const groups = new Map<string, UnitGroup>();
   for (const c of cases) {
     const id = c.unitId ?? 'unknown';
-    const group: UnitGroup = groups.get(id) ?? { id, name: c.unit, pending: [], longest: null, owners: new Map() };
+    const group: UnitGroup = groups.get(id) ?? { id, name: c.unit, pending: [], longest: null, unassigned: 0, owners: new Map() };
     if (!c.receivedAt) {
       group.pending.push(c.id);
+      if (!c.assignee) group.unassigned++;
       const name=c.owner || 'Unassigned';group.owners.set(name,(group.owners.get(name)||0)+1);
       if (c.days != null) group.longest = Math.max(group.longest ?? c.days, c.days);
     }
@@ -89,7 +90,10 @@ function ServiceList({ data, refresh, assigned }: { key?: React.Key; data: Workl
     setUnit(group.id);
     setStatus(group.pending.length ? 'open' : 'received');
 
-    requestAnimationFrame(() => detailHeading.current?.focus());
+    requestAnimationFrame(() => {
+      detailHeading.current?.scrollIntoView({block:'start'});
+      detailHeading.current?.focus({preventScroll:true});
+    });
   }
   function closeUnit() {
     if (unit) unitButtons.current.get(unit)?.focus();
@@ -110,7 +114,7 @@ function ServiceList({ data, refresh, assigned }: { key?: React.Key; data: Workl
         setMessage('Employee notice queued for private Telegram delivery.'); setSending(null);
       } else {
         if(action==='assign') assigned(items.map(c=>c.id),assignee);
-        const label = action === 'assign' ? 'assigned' : 'included in the reminder';
+        const label = action === 'assign' ? 'assigned to '+(data.staff.find(p=>p.id===assignee)?.name||'the selected staff member') : 'included in the reminder';
         const alerts = result.notified + ' HRIS notification' + (result.notified === 1 ? '' : 's');
         const unavailable = result.notified - result.telegramQueued;
         const bot = telegram ? ' · ' + result.telegramQueued + ' queued for Telegram' +
@@ -136,39 +140,12 @@ function ServiceList({ data, refresh, assigned }: { key?: React.Key; data: Workl
       <div><strong>{c.employee} · {c.number}</strong><p>{c.unit} · {c.days==null?'Awaiting service':dayLabel(c.days)+' waiting'}</p></div>
       <Link className="font-semibold text-violet-700 underline" to={'/feedback/nte/'+c.id+'#nte-receipt'}>Record service</Link>
     </li>)}</ul>}
-    {groups.length ? <div className="mt-4 overflow-hidden rounded-lg border border-slate-300 dark:border-slate-600">
-      <table className="w-full table-fixed text-left text-sm sm:table-auto">
-        <caption className="sr-only">Personal service by business unit</caption>
-        <thead className="bg-slate-100 dark:bg-slate-700">
-          <tr><th scope="col" className="w-2/5 px-2 py-2 sm:w-auto sm:px-4">Business unit</th>
-            <th scope="col" className="w-1/4 px-2 py-2 sm:w-auto sm:px-4">Awaiting service</th>
-            <th scope="col" className="hidden px-4 py-2 sm:table-cell">Longest wait</th>
-            <th scope="col" className="px-2 py-2 sm:px-4">Action</th></tr>
-        </thead>
-        <tbody className="divide-y divide-slate-300 dark:divide-slate-600">{groups.map(g => {
-          const action = manager && g.pending.length ? 'Assign staff' : 'View notices';
-          return <tr key={g.id} className={g.id === unit ? 'bg-violet-50 dark:bg-slate-700/50' : ''}>
-            <th scope="row" className="break-words px-2 py-2 font-medium sm:px-4">
-              {g.name}
-              {g.owners.size>0 && <span className="mt-1 block text-xs font-normal text-slate-600 dark:text-slate-300">{[...g.owners].map(([name,n])=>name+' · '+n).join(' | ')}</span>}
-              {g.longest != null && <span className="mt-1 block text-xs font-normal text-slate-600 dark:text-slate-300 sm:hidden">Longest wait {dayLabel(g.longest)}</span>}
-            </th>
-            <td className="px-2 py-2 tabular-nums sm:px-4">{g.pending.length}</td>
-            <td className="hidden px-4 py-2 sm:table-cell">{g.longest == null ? '—' : dayLabel(g.longest)}</td>
-            <td className="px-2 sm:px-4"><button type="button" disabled={busy}
-              ref={button => { if (button) unitButtons.current.set(g.id, button); else unitButtons.current.delete(g.id); }}
-              aria-label={action + ' for ' + g.name} aria-expanded={g.id === unit}
-              className="min-h-11 text-left font-semibold text-violet-800 hover:underline dark:text-violet-300"
-              onClick={() => openUnit(g)}>{action} <span aria-hidden="true">→</span></button></td>
-          </tr>;
-        })}</tbody>
-      </table>
-    </div> : <p className="mt-4 text-sm">No notices awaiting personal service.</p>}
+    <button type="button" disabled={busy} onClick={refresh} className="mt-2 text-sm font-semibold text-violet-700 underline dark:text-violet-300">Refresh assignments</button>
     {message && <p role="status" className="mt-3 text-sm font-medium">{message}</p>}
     {error && <p role="alert" className="mt-3 text-sm text-red-800 dark:text-red-300">{error}</p>}
     {activeGroup && <section aria-labelledby="nte-service-unit-heading" className="mt-5 space-y-3 border-t border-slate-300 pt-4 dark:border-slate-600">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 id="nte-service-unit-heading" tabIndex={-1} ref={detailHeading} className="scroll-mt-24 text-base font-semibold">{activeGroup.name}</h4>
+        <h4 id="nte-service-unit-heading" tabIndex={-1} ref={detailHeading} className="scroll-mt-24 text-base font-semibold">{manager && outstanding.length?'Assign staff · ':''}{activeGroup.name}</h4>
         <button className="min-h-10 text-sm underline" type="button" disabled={busy} onClick={closeUnit}>Close list</button>
       </div>
       <div className="max-w-md">
@@ -186,6 +163,7 @@ function ServiceList({ data, refresh, assigned }: { key?: React.Key; data: Workl
           ref={node => { if (node) node.indeterminate = !!selection.length && !selectedAll; }}
           onChange={() => setSelected(selectedAll ? [] : rows.map(c => c.id))}/>
           Select all {rows.length} in {activeGroup.name}</label>
+        {!selection.length && <p className="text-sm">Select individual notices below or use Select all to choose an assignee.</p>}
         {selection.length > 0 && <>
           <label className="block text-sm font-medium">Assign {selection.length} selected to
             <select className={field} value={staff.some(p => p.id === assignee) ? assignee : ''} onChange={e => setAssignee(e.target.value)}>
@@ -234,6 +212,38 @@ function ServiceList({ data, refresh, assigned }: { key?: React.Key; data: Workl
         <button className="min-h-11 underline disabled:opacity-40" disabled={busy || (current+1)*pageSize>=rows.length} onClick={() => setPage(current+1)}>Next</button>
       </div>}
     </section>}
+    {groups.length ? <div className="mt-4 overflow-hidden rounded-lg border border-slate-300 dark:border-slate-600">
+      <table className="w-full table-fixed text-left text-sm sm:table-auto">
+        <caption className="sr-only">Personal service by business unit</caption>
+        <thead className="bg-slate-100 dark:bg-slate-700">
+          <tr><th scope="col" className="w-2/5 px-2 py-2 sm:w-auto sm:px-4">Business unit</th>
+            <th scope="col" className="w-1/4 px-2 py-2 sm:w-auto sm:px-4">Awaiting service</th>
+            <th scope="col" className="hidden px-4 py-2 sm:table-cell">Longest wait</th>
+            <th scope="col" className="hidden px-4 py-2 sm:table-cell">Assigned staff</th>
+            <th scope="col" className="px-2 py-2 sm:px-4">Action</th></tr>
+        </thead>
+        <tbody className="divide-y divide-slate-300 dark:divide-slate-600">{groups.map(g => {
+          const action = !manager || !g.pending.length ? 'View notices' : g.unassigned ? 'Assign staff' : 'Change assignee';
+          return <tr key={g.id} className={g.id === unit ? 'bg-violet-50 dark:bg-slate-700/50' : ''}>
+            <th scope="row" className="break-words px-2 py-2 font-medium sm:px-4">
+              {g.name}
+              {g.owners.size>0 && <span className="mt-1 block text-xs font-normal text-slate-600 dark:text-slate-300 sm:hidden">{[...g.owners].map(([name,n])=>name+' · '+n).join(' | ')}</span>}
+              {g.longest != null && <span className="mt-1 block text-xs font-normal text-slate-600 dark:text-slate-300 sm:hidden">Longest wait {dayLabel(g.longest)}</span>}
+            </th>
+            <td className="px-2 py-2 tabular-nums sm:px-4">{g.pending.length}</td>
+            <td className="hidden px-4 py-2 sm:table-cell">{g.longest == null ? '—' : dayLabel(g.longest)}</td>
+            <td className="hidden px-4 py-2 sm:table-cell">{[...g.owners].map(([name,n])=>name+' · '+n).join(' | ') || '—'}</td>
+            <td className="px-2 sm:px-4"><button type="button" disabled={busy}
+              ref={button => { if (button) unitButtons.current.set(g.id, button); else unitButtons.current.delete(g.id); }}
+              aria-label={action + ' for ' + g.name} aria-expanded={g.id === unit}
+              className="min-h-11 text-left font-semibold text-violet-800 hover:underline dark:text-violet-300"
+              onClick={() => openUnit(g)}>{action} <span aria-hidden="true">→</span></button></td>
+          </tr>;
+        })}</tbody>
+      </table>
+    </div> : <p className="mt-4 text-sm">No notices awaiting personal service.</p>}
+
+
   </>;
 }
 
@@ -243,7 +253,9 @@ export function usePersonalServiceDashboard() {
   const owner = user?.id && mode !== 'none' ? user.id + '/' + mode : null;
   const [result, setResult] = useState<{ owner: string; data: Worklist | null; failed: boolean } | null>(null);
   const [retry, setRetry] = useState(0);
+  const sectionRef = useRef<HTMLElement | null>(null);
   const followDashboardLink = useCallback((section: HTMLElement | null) => {
+    sectionRef.current = section;
     if (section && window.location.hash === '#' + sectionId) section.scrollIntoView({ block: 'start' });
   }, []);
   useEffect(() => {
@@ -263,9 +275,22 @@ export function usePersonalServiceDashboard() {
         if (!controller.signal.aborted) setResult(prev => ({ owner, data: prev?.owner === owner ? prev.data : null, failed: true }));
       } finally { loading = false; lastFinished = Date.now(); }
     }
-    const onFocus = () => { if (Date.now() - lastFinished >= 15_000) void load(); };
-    void load(); window.addEventListener('focus', onFocus);
-    return () => { controller.abort(); window.removeEventListener('focus', onFocus); };
+    const onFocus = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastFinished >= 1000) void load();
+    };
+    const timer = window.setInterval(() => {
+      const rect = sectionRef.current?.getBoundingClientRect();
+      if (rect && rect.bottom > 0 && rect.top < window.innerHeight) onFocus();
+    }, 60000);
+    void load();
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
   }, [owner,retry]);
   const current = result?.owner === owner ? result : null;
   const displayMode = current?.data?.mode ?? mode;
