@@ -1,5 +1,10 @@
 name: Employee lifecycle checks
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'tests/employeeLifecyclePublicBuild.py'
+      - 'supabase/migrations/*employee_lifecycle_records.sql'
   pull_request:
     paths:
       - '**/*[Ll]ifecycle*'
@@ -13,6 +18,7 @@ permissions:
   contents: read
 jobs:
   records:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -35,3 +41,15 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: node tests/employeeLifecycleBrowser.mjs
       - run: npm run build
+  live:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          for attempt in {1..18}; do
+            if python3 tests/employeeLifecyclePublicBuild.py; then exit 0; fi
+            sleep 15
+          done
+          exit 1

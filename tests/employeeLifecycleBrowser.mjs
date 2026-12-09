@@ -29,12 +29,12 @@ createRoot(document.getElementById('root')).render(<BrowserRouter><Directory/><R
  b.onResolve({filter:/.*/},a=>{const name=a.path.split('/').at(-1);if(Object.hasOwn(mock,name))return {path:name,namespace:'test'};});
  b.onLoad({filter:/.*/,namespace:'test'},a=>({contents:mock[a.path],loader:'ts'}));}}]});
 const server=createServer((req,res)=>{if(req.url==='/test.js'){res.setHeader('Content-Type','application/javascript');res.end(result.outputFiles[0].contents);return;}
-res.end('<main id="root"></main><script>window.rows='+JSON.stringify(rows)+'</script><script src="/test.js"></script>');});
+res.setHeader('Content-Type','text/html; charset=utf-8');res.end('<!doctype html><main id="root"></main><script>window.rows='+JSON.stringify(rows)+'</script><script src="/test.js"></script>');});
 server.listen(0,'127.0.0.1');await once(server,'listening');
 const browser=await puppeteer.launch({headless:true,executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--disable-dev-shm-usage']});
 try{
- const page=await browser.newPage();page.on('pageerror',e=>console.error('Browser:',e.message));
- await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForFunction(()=>document.body.innerText.includes('Ana Test')&&document.body.innerText.includes('Rating record'));
+ const page=await browser.newPage();page.on('console',m=>{if(m.type()==='error')console.error(m.text());});page.on('pageerror',e=>console.error('Browser:',e.message));
+ await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForFunction(()=>document.body.innerText.includes('Ana Test')&&document.body.innerText.includes('Rating record'),{timeout:12000}).catch(async e=>{console.error('Fixture DOM:',await page.evaluate(()=>document.body.innerText.slice(0,1500)));throw e;});
  await page.evaluate(()=>{const click=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(this.download.endsWith('.xlsx')){fetch(this.href).then(r=>r.arrayBuffer()).then(b=>window.workbook=Array.from(new Uint8Array(b)));return;}return click.call(this);};});
  async function click(selector,value){await page.$$eval(selector,(els,v)=>{const e=els.find(e=>e.innerText.trim()===v);if(!e)throw Error('Missing '+v);e.click();},value);}
  await click('fieldset label','Seasonal');await page.waitForFunction(()=>!document.querySelector('tbody').innerText.includes('Bea Test'));
