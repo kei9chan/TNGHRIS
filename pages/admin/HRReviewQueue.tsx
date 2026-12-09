@@ -1,5 +1,6 @@
 import { hrReviewCount } from '../../services/hrReviewCount';
 // Migration complete: mockDataCompat removed from HRReviewQueue
+import {ClassSelect,HireChoice} from '../../components/employees/ClassificationControls';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { ChangeHistory, ChangeHistoryStatus, EmployeeDraftStatus, User, Role, Permission, UserDocument, UserDocumentStatus, NotificationType } from '../../types';
 import { useAuth } from '../../hooks/useAuth';
@@ -36,6 +37,8 @@ const HRReviewQueue: React.FC<{ onCountChange?: (count: number | null) => void }
     const [employeeLookup, setEmployeeLookup] = useState<Map<string, string>>(new Map());
     const [activeUsers, setActiveUsers] = useState<Array<{ id: string; name: string; role: Role; businessUnitId?: string }>>([]);
     const [reportingToMap, setReportingToMap] = useState<Record<string, string>>({});
+    const [enrollmentClass,setEnrollmentClass]=useState<Record<string,string>>({});
+    const [enrollmentOffer,setEnrollmentOffer]=useState<Record<string,string>>({});
     const [employeeIdMap, setEmployeeIdMap] = useState<Record<string, string>>({});
 
     const [filterName, setFilterName] = useState('');
@@ -378,7 +381,9 @@ const HRReviewQueue: React.FC<{ onCountChange?: (count: number | null) => void }
         registrationBusy.current.add(userId);
         setRegistrationError('');
         try {
-            const { data, error } = await supabase.rpc('review_registration', {
+            const { data, error } = decision==='Approved' ? await supabase.rpc('review_employee_enrollment',{
+                p_id:userId,p_reports_to:reportsToId,p_employee_id:employeeId,p_class:enrollmentClass[userId],p_offer:enrollmentOffer[userId]||null
+            }) : await supabase.rpc('review_registration', {
                 p_id: userId, p_decision: decision, p_reason: reason || null,
                 p_reports_to: reportsToId || null, p_employee_id: employeeId || null,
             });
@@ -494,11 +499,13 @@ const HRReviewQueue: React.FC<{ onCountChange?: (count: number | null) => void }
                                                     <p className="mt-1 text-xs text-red-500">Required — provide an Employee ID before approving.</p>
                                                 )}
                                             </div>
+                                            <ClassSelect value={enrollmentClass[pendingUser.id]||''} onChange={v=>setEnrollmentClass(prev=>({...prev,[pendingUser.id]:v}))}/>
+                                            <HireChoice employee={pendingUser.id} value={enrollmentOffer[pendingUser.id]||''} onChange={v=>setEnrollmentOffer(prev=>({...prev,[pendingUser.id]:v}))}/>
                                             <div className="flex justify-end space-x-2 mt-4">
                                                 <Button variant="danger" onClick={() => handleUserRejection(pendingUser.id)}>Reject</Button>
                                                 <Button
                                                     onClick={() => handleUserApproval(pendingUser.id, selectedReportsTo, employeeIdMap[pendingUser.id])}
-                                                    disabled={!selectedReportsTo || !employeeIdMap[pendingUser.id]}
+                                                    disabled={!selectedReportsTo || !employeeIdMap[pendingUser.id] || !enrollmentClass[pendingUser.id]}
                                                 >
                                                     Approve
                                                 </Button>
