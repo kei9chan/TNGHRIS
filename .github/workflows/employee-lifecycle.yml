@@ -29,7 +29,7 @@ jobs:
         options: --health-cmd pg_isready --health-interval 3s --health-timeout 3s --health-retries 12
     steps:
       - uses: actions/checkout@v4
-      - run: psql -X -v ON_ERROR_STOP=1 -f tests/employeeLifecycleFixture.sql -f supabase/migrations/20261210090000_employee_lifecycle_records.sql -f tests/employeeLifecycleTransactions.sql
+      - run: psql -X -v ON_ERROR_STOP=1 -f tests/employeeLifecycleFixture.sql -f supabase/migrations/*_employee_lifecycle_records.sql -f tests/employeeLifecycleTransactions.sql
         env:
           PGHOST: localhost
           PGUSER: postgres
