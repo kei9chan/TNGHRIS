@@ -53,7 +53,7 @@ begin
  if public.current_hris_user_id() is null then raise exception 'Sign in required'; end if;
  if p_export and not (employee_lifecycle.hr() and public.has_feature_permission('Employees','view') and (public.has_feature_permission('Employees','export') or public.has_feature_permission('EmployeeList','export'))) then raise exception 'HR directory access required'; end if;
  return (select coalesce(jsonb_agg(case when p_export then to_jsonb(r) else jsonb_build_object('id',r.id,'classification',r.classification,'location',r.location,'record_status',r.record_status) end order by r.name,r.id),'[]') from (
- select u.id,u.employee_id,u.full_name as name,coalesce(b.name,u.business_unit) as business_unit,l.location,coalesce(d.name,u.department) as department,u.position,a.classification,u.employment_status,u.date_hired,
+ select u.id,u.employee_id,coalesce(nullif(u.full_name,''),concat_ws(' ',u.first_name,u.last_name)) as name,coalesce(nullif(u.business_unit,''),b.name) as business_unit,l.location,coalesce(nullif(u.department,''),d.name) as department,u.position,a.classification,u.employment_status,u.date_hired,
  case when u.employment_status='Separated' then 'Separated' else u.status end as record_status
  from public.hris_users u left join public.business_units b on b.id=u.business_unit_id left join public.departments d on d.id=u.department_id
  left join employee_lifecycle.assignments a on a.employee=u.id left join employee_lifecycle.locations l on l.employee=u.id

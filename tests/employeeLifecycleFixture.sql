@@ -1,7 +1,7 @@
 -- Isolated test database. No production data or accounts.
 create role anon; create role authenticated; create schema storage; create table storage.objects(bucket_id text,name text);
 create table public.business_units(id uuid primary key,name text); create table public.departments(id uuid primary key,name text);
-create table public.hris_users(id uuid primary key,employee_id text,full_name text,business_unit_id uuid,business_unit text,department_id uuid,department text,position text,date_hired date,status text,employment_status text,is_duplicate boolean,registration_status text);
+create table public.hris_users(id uuid primary key,employee_id text,first_name text,last_name text,full_name text,business_unit_id uuid,business_unit text,department_id uuid,department text,position text,date_hired date,status text,employment_status text,is_duplicate boolean,registration_status text);
 create table public.job_offers(id uuid primary key,application_id uuid,offer_number text,status text,approval_status text,signed_pdf_path text,signed_at timestamptz,offer_details jsonb,job_description text,created_at timestamptz,created_by_user_id uuid);
 create table public.job_applications(id uuid primary key,candidate_id uuid,job_post_id uuid,requisition_id uuid,stage text,resume_url text,resume_file_path text,resume_file_url text,resume_link text,created_at timestamptz);
 create table public.job_candidates(id uuid,first_name text,last_name text);

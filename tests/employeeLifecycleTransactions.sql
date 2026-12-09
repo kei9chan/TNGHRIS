@@ -1,3 +1,4 @@
+set time zone 'Asia/Manila';
 set fixture.hr='yes'; set fixture.export='yes'; set plpgsql.check_asserts=on;
 do $$
 declare actor uuid:=public.current_hris_user_id(); emp uuid:='00000000-0000-0000-0000-000000000002'; outsider uuid:=gen_random_uuid();
