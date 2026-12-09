@@ -1,0 +1,37 @@
+set fixture.hr='yes'; set fixture.export='yes'; set plpgsql.check_asserts=on;
+do $$
+declare actor uuid:=public.current_hris_user_id(); emp uuid:='00000000-0000-0000-0000-000000000002'; outsider uuid:=gen_random_uuid();
+ unit_id uuid:=gen_random_uuid(); candidate uuid:=gen_random_uuid(); app uuid:=gen_random_uuid(); offer uuid:=gen_random_uuid(); req uuid:=gen_random_uuid();
+ tmpl uuid:=gen_random_uuid(); packet jsonb;
+begin
+ insert into public.hris_users(id,full_name,business_unit_id,status,registration_status,employment_status) values(actor,'HR',unit_id,'Active','Approved','Regular'),(emp,'Enrollee',unit_id,'Active','Pending','Probationary'),(outsider,'Outside',unit_id,'Inactive','Approved','Separated');
+ insert into public.job_candidates values(candidate,'Candidate','One');
+ insert into public.job_requisitions values(req,unit_id,'Test job');
+ insert into public.job_applications(id,candidate_id,requisition_id,stage) values(app,candidate,req,'Offer');
+ insert into public.job_offers(id,application_id,offer_number,status,approval_status) values(offer,app,'O-1','Accepted and Signed','Approved');
+ insert into public.job_candidate_documents values(app,candidate,'Background check','check.pdf','candidate-recruitment-documents','original/check.pdf',null,now(),actor,null);
+ insert into public.job_candidate_documents values(gen_random_uuid(),candidate,'Other','unrelated.pdf','candidate-recruitment-documents','other',null,now(),actor,null);
+ insert into public.onboarding_checklist_templates values(tmpl,'Onboarding');
+ begin insert into public.onboarding_checklists values(emp,tmpl);raise exception 'missing class passed' using errcode='XX001'; exception when raise_exception then null;end;
+ begin perform public.assign_employee_classification(array[emp,outsider],'Seasonal',current_date);raise exception 'bulk scope passed' using errcode='XX001';exception when raise_exception then null;end;
+ assert not exists(select from employee_lifecycle.assignments);
+ perform public.review_employee_enrollment(emp,actor,'TNG-TEST','Seasonal',offer);
+ insert into public.onboarding_checklists values(emp,tmpl);
+ perform public.link_employee_hire(emp,offer);
+ assert (select count(*)=1 from employee_lifecycle.hires);
+ assert (select employment_status='Probationary' from public.hris_users where id=emp);
+ assert (select stage='Hired' from public.job_applications where id=app);
+ update public.job_candidate_documents set archived_at=now();
+ packet:=public.employee_recruitment_records(emp);
+ assert packet::text like '%check.pdf%' and packet::text not like '%unrelated.pdf%';
+ assert public.is_retained_recruitment_file('candidate-recruitment-documents','original/check.pdf');
+ perform public.assign_employee_classification(array[emp],'Part-Time',current_date);
+ perform public.assign_employee_classification(array[emp],'Part-Time',current_date);
+ assert (select count(*)=2 from employee_lifecycle.changes where employee=emp);
+ assert public.employee_classification_details(emp)->'history'->0->>'previous'='Seasonal';
+ assert jsonb_array_length(public.employee_classification_directory(true))=2;
+ perform set_config('fixture.export','no',true);
+ begin perform public.employee_classification_directory(true);raise exception 'export allowed' using errcode='XX001';exception when raise_exception then null;end;
+ perform set_config('fixture.hr','no',true);
+ begin perform public.employee_recruitment_records(emp);raise exception 'packet exposed' using errcode='XX001';exception when raise_exception then null;end;
+end $$;

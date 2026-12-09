@@ -1,0 +1,25 @@
+-- Isolated test database. No production data or accounts.
+create role anon; create role authenticated; create schema storage; create table storage.objects(bucket_id text,name text);
+create table public.business_units(id uuid primary key,name text); create table public.departments(id uuid primary key,name text);
+create table public.hris_users(id uuid primary key,employee_id text,full_name text,business_unit_id uuid,business_unit text,department_id uuid,department text,position text,date_hired date,status text,employment_status text,is_duplicate boolean,registration_status text);
+create table public.job_offers(id uuid primary key,application_id uuid,offer_number text,status text,approval_status text,signed_pdf_path text,signed_at timestamptz,offer_details jsonb,job_description text,created_at timestamptz,created_by_user_id uuid);
+create table public.job_applications(id uuid primary key,candidate_id uuid,job_post_id uuid,requisition_id uuid,stage text,resume_url text,resume_file_path text,resume_file_url text,resume_link text,created_at timestamptz);
+create table public.job_candidates(id uuid,first_name text,last_name text);
+create table public.job_posts(id uuid,requisition_id uuid,business_unit_id uuid);
+create table public.job_requisitions(id uuid,business_unit_id uuid,title text);
+create table public.job_candidate_documents(application_id uuid,candidate_id uuid,document_type text,file_name text,storage_bucket text,storage_path text,external_url text,uploaded_at timestamptz,uploaded_by_user_id uuid,archived_at timestamptz);
+create table public.job_interview_rating_records(id uuid,application_id uuid,interview_round text,reviewer_name_snapshot text,submitted_at timestamptz,created_at timestamptz,reviewer_user_id uuid,template_snapshot jsonb,form_data jsonb,status text);
+create table public.job_interview_rating_attachments(rating_id uuid,file_name text,storage_path text,created_at timestamptz,uploaded_by_user_id uuid);
+create table public.job_interviews(id uuid,application_id uuid);
+create table public.job_interview_feedback(interview_id uuid,submitted_at timestamptz,created_at timestamptz,reviewer_user_id uuid);
+create table public.job_offer_approval_requests(id uuid,offer_id uuid,revision int,status text,submitted_at timestamptz,package_snapshot jsonb,attachment_snapshot jsonb);
+create table public.job_offer_approval_history(id uuid,request_id uuid,action text,created_at timestamptz,approval_stage text,approver_user_id uuid,approver_role text,comments text);
+create table public.onboarding_checklist_templates(id uuid,template_type text);
+create table public.onboarding_checklists(employee_id uuid,template_id uuid);
+create function public.current_hris_user_id() returns uuid language sql as $$select '00000000-0000-0000-0000-000000000001'::uuid$$;
+create function public.has_active_role(text) returns boolean language sql as $$select $1='HR Manager' and current_setting('fixture.hr')='yes'$$;
+create function public.has_feature_permission(text,text) returns boolean language sql as $$select $2<>'export' or current_setting('fixture.export')='yes'$$;
+create function public.can_access_hris_user(uuid) returns boolean language sql as $$select $1 in (public.current_hris_user_id(),'00000000-0000-0000-0000-000000000002'::uuid)$$;
+create function public.can_manage_employee_documents(uuid) returns boolean language sql as $$select public.has_active_role('HR Manager') and public.can_access_hris_user($1)$$;
+create function public.has_recruitment_admin_access() returns boolean language sql as $$select public.has_active_role('HR Manager')$$;
+create function public.review_registration(uuid,text,text,uuid,text) returns text language sql as $$update public.hris_users set registration_status=$2,employee_id=$5 where id=$1 returning registration_status$$;

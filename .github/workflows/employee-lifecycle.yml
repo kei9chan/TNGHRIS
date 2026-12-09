@@ -1,0 +1,36 @@
+name: Employee lifecycle checks
+on:
+  pull_request:
+    paths:
+      - '**/*[Ll]ifecycle*'
+      - '**/*Classification*'
+      - '**/*RecruitmentRecords*'
+      - 'pages/employees/**'
+      - 'pages/recruitment/Offers.tsx'
+      - 'pages/admin/HRReviewQueue.tsx'
+      - 'components/employees/AssignOnboardingModal.tsx'
+permissions:
+  contents: read
+jobs:
+  records:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 3s --health-timeout 3s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -X -v ON_ERROR_STOP=1 -f tests/employeeLifecycleFixture.sql -f supabase/migrations/20261210090000_employee_lifecycle_records.sql -f tests/employeeLifecycleTransactions.sql
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: fixture
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build

@@ -7,6 +7,8 @@ import Card from '../../components/ui/Card';
 import Input from '../../components/ui/Input';
 import { User, Permission, ChangeHistory, ChangeHistoryStatus, Role, UserDocument, UserDocumentStatus } from '../../types';
 import { usePermissions } from '../../hooks/usePermissions';
+import { ClassEditor } from '../../components/employees/ClassificationControls';
+import { classifications, DirectoryRow, exportEmployees, lifecycle } from '../../services/employeeLifecycle';
 import EmployeeTable from '../../components/employees/EmployeeTable';
 import ProfileEditModal from '../../components/employees/ProfileEditModal';
 import { useAuth } from '../../hooks/useAuth';
@@ -29,9 +31,13 @@ const EmployeeList: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [buFilter, setBuFilter] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'Active' | 'Inactive' | ''>('');
+  const [statusFilter, setStatusFilter] = useState<string>('');
   const [employmentStatusFilter, setEmploymentStatusFilter] = useState('');
   
+  const [classes,setClasses]=useState<string[]>([]),[branch,setBranch]=useState('');
+  const [directory,setDirectory]=useState<Record<string,DirectoryRow>>({}),[dirError,setDirError]=useState(''),[revision,refreshDirectory]=useState(0);
+  const [selected,setSelected]=useState<Set<string>>(new Set()),[exporting,setExporting]=useState(false);
+  useEffect(()=>{let active=true;setDirectory({});setSelected(new Set());setDirError('');if(currentUser)lifecycle<DirectoryRow[]>('employee_classification_directory',{}).then(rows=>{if(active)setDirectory(Object.fromEntries(rows.map(r=>[r.id,r])));}).catch(e=>{if(active)setDirError(e.message);});return()=>{active=false;};},[currentUser?.id,revision]);
   const [isEditModalOpen, setEditModalOpen] = useState(false);
   const [userToEdit, setUserToEdit] = useState<User | null>(null);
   
@@ -156,12 +162,15 @@ const EmployeeList: React.FC = () => {
         const nameMatch = user.name.toLowerCase().includes(searchTerm.toLowerCase());
         const buMatch = !buFilter || user.businessUnit === buFilter;
         const deptMatch = !departmentFilter || user.department === departmentFilter;
-        const statusMatch = !statusFilter || user.status === statusFilter;
+        const row=directory[user.id];
+        if(classes.length&&!classes.includes(row?.classification||'Unclassified'))return false;
+        if(branch&&(row?.location||'Unspecified')!==branch)return false;
+        const statusMatch = !statusFilter || (row?.record_status||user.status) === statusFilter;
         const employmentStatusMatch = !employmentStatusFilter || user.employmentStatus === employmentStatusFilter;
         return nameMatch && buMatch && deptMatch && statusMatch && employmentStatusMatch;
       })
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [searchTerm, buFilter, departmentFilter, statusFilter, employmentStatusFilter, accessibleBus, users, accessControl, currentUser]);
+  }, [searchTerm, buFilter, departmentFilter, statusFilter, employmentStatusFilter, accessibleBus, users, accessControl, currentUser,classes,branch,directory]);
 
   const handleView = (userId: string) => {
     const targetPath = `/users/${userId}`;
@@ -376,11 +385,11 @@ const EmployeeList: React.FC = () => {
                             </select>
                         </div>
                          <div>
-                            <label htmlFor="status-filter" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Account Status</label>
+                            <label htmlFor="status-filter" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Employee Record Status</label>
                             <select id="status-filter" value={statusFilter} onChange={e => setStatusFilter(e.target.value as any)} className="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md dark:bg-gray-700 dark:border-gray-600 dark:text-white">
                                 <option value="">All</option>
                                 <option value="Active">Active</option>
-                                <option value="Inactive">Inactive</option>
+                                <option value="Inactive">Inactive</option><option>Separated</option>
                             </select>
                         </div>
                         <div>
@@ -393,7 +402,14 @@ const EmployeeList: React.FC = () => {
                     </div>
                 </Card>
                 <Card>
-                    <EmployeeTable users={filteredUsers} onView={handleView} onEdit={handleEdit} />
+                    <div className="p-4 space-y-3">
+                      <fieldset><legend className="font-semibold">Employee classification</legend><div className="flex flex-wrap gap-3">{[...classifications,'Unclassified'].map(c=><label key={c}><input type="checkbox" checked={classes.includes(c)} onChange={e=>setClasses(e.target.checked?[...classes,c]:classes.filter(v=>v!==c))}/> {c}</label>)}</div></fieldset>
+                      <label>Branch / Location <select className="rounded border p-1 dark:bg-gray-700" value={branch} onChange={e=>setBranch(e.target.value)}><option value="">All locations</option>{[...new Set(Object.values(directory).map(r=>r.location||'Unspecified'))].sort().map(l=><option key={l}>{l}</option>)}</select></label>
+                      {canEditEmploymentDetails&&(can('Employees',Permission.Export)||can('EmployeeList',Permission.Export))&&<div className="flex flex-wrap gap-4">{['Filtered employees','Entire authorized masterlist'].map((label,i)=><button className="underline" key={label} disabled={exporting} onClick={async()=>{setExporting(true);setDirError('');try{await exportEmployees(r=>i===1||((!classes.length||classes.includes(r.classification||'Unclassified'))&&(!branch||(r.location||'Unspecified')===branch)&&(!buFilter||r.business_unit===buFilter)&&(!departmentFilter||r.department===departmentFilter)&&(!employmentStatusFilter||r.employment_status===employmentStatusFilter)&&(!statusFilter||r.record_status===statusFilter)&&(!searchTerm||(r.name||'').toLowerCase().includes(searchTerm.toLowerCase()))));}catch(e){setDirError((e as Error).message);}finally{setExporting(false);}}}>Export to Excel · {label}</button>)}</div>}
+                      {canEditEmploymentDetails&&can('Employees',Permission.Edit)&&<details><summary>Bulk update classifications</summary><div className="flex gap-4"><button className="underline" onClick={()=>setSelected(new Set(filteredUsers.map(u=>u.id)))}>Select all {filteredUsers.length} listed</button><button onClick={()=>setSelected(new Set())}>Clear selection</button></div><ClassEditor ids={filteredUsers.filter(u=>selected.has(u.id)).map(u=>u.id)} onSaved={()=>refreshDirectory(n=>n+1)}/></details>}
+                      {dirError&&<p role="alert">{dirError} <button onClick={()=>refreshDirectory(n=>n+1)}>Retry</button></p>}
+                    </div>
+                    <EmployeeTable directory={directory} selected={selected} toggle={canEditEmploymentDetails&&can('Employees',Permission.Edit)?id=>setSelected(prev=>{const next=new Set(prev);if(next.has(id))next.delete(id);else next.add(id);return next;}):undefined} users={filteredUsers} onView={handleView} onEdit={handleEdit} />
                 </Card>
             </>
         )}

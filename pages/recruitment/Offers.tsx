@@ -333,30 +333,25 @@ const Offers: React.FC = () => {
     }
   };
 
-  const handleConvertToEmployee = async (offer: Offer) => {
-    const application = applications.find(app => app.id === offer.applicationId);
-    const candidate = candidates.find(c => c.id === application?.candidateId);
-    const requisition = requisitions.find(r => r.id === application?.requisitionId);
-
-    if (!candidate || !requisition || !application) {
-      alert("Error: Missing candidate or requisition data.");
-      return;
-    }
-    try {
-      await supabase.from('job_offers').update({ status: OfferStatus.Converted }).eq('id', offer.id);
-      await supabase.from('job_applications').update({ stage: ApplicationStage.Hired }).eq('id', application.id);
-      setOffers(prev => prev.map(o => o.id === offer.id ? { ...o, status: OfferStatus.Converted } : o));
-      setApplications(prev => prev.map(a => a.id === application.id ? { ...a, stage: ApplicationStage.Hired } : a));
-      logActivity(user, 'UPDATE', 'Offer', offer.id, `Converted offer for ${candidate.firstName} ${candidate.lastName}`);
-      setSuccessMessage(`${candidate.firstName} ${candidate.lastName} has been marked as hired.`);
-      setTimeout(() => setSuccessMessage(''), 5000);
-    } catch (err) {
-      console.error('Failed to convert offer', err);
-      alert('Failed to convert offer.');
-    } finally {
-      handleCloseModals();
-    }
+  const [hiringOffer,setHiringOffer]=useState<Offer|null>(null),[hireEmployee,setHireEmployee]=useState(''),[hireBusy,setHireBusy]=useState(false),[hireError,setHireError]=useState('');
+  const [hireOptions,setHireOptions]=useState<{id:string;full_name:string;employee_id:string}[]>([]);
+  const handleConvertToEmployee = async (offer:Offer) => {
+    setHireOptions([]);setHireEmployee('');setHireError('');setHiringOffer(offer);setIsDetailModalOpen(false);
+    const {data,error}=await supabase.rpc('offer_enrolled_employee_choices',{p_offer:offer.id});
+    if(error)setHireError(error.message);else setHireOptions(data||[]);
   };
+  async function finishHire(){
+    if(!hiringOffer||!hireEmployee||hireBusy)return;
+    setHireBusy(true);setHireError('');
+    try{
+      const {error}=await supabase.rpc('link_employee_hire',{p_employee:hireEmployee,p_offer:hiringOffer.id});if(error)throw error;
+      setHiringOffer(null);setSelectedOffer(null);await loadData();setSuccessMessage('Employee linked. The recruitment records are available in the employee profile.');
+    }catch(e){setHireError((e as Error).message);}finally{setHireBusy(false);}
+  }
+  useEffect(()=>{
+    const id=searchParams.get('offer');const offer=enrichedOffers.find(item=>item.id===id);
+    if(offer){setSelectedOffer(offer);setIsDetailModalOpen(true);const next=new URLSearchParams(searchParams);next.delete('offer');setSearchParams(next,{replace:true});}
+  },[enrichedOffers,searchParams,setSearchParams]);
 
   return (
     <div className="space-y-6">
@@ -404,6 +399,7 @@ const Offers: React.FC = () => {
               onRequestApproval={offer => void handleRequestOfferApproval(offer)}
             />
           )}
+          {hiringOffer&&<div role="dialog" aria-label="Link enrolled employee" className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4"><div className="bg-white dark:bg-slate-800 p-5 rounded-lg space-y-3"><h2 className="font-semibold">Link enrolled employee · {hiringOffer.offerNumber}</h2><p>Select the employee whose 201 files will receive this offer and its recruitment records.</p><label>Employee<select className="block border p-2 dark:bg-slate-700" value={hireEmployee} onChange={e=>setHireEmployee(e.target.value)}><option value="">Select employee</option>{hireOptions.map(u=><option key={u.id} value={u.id}>{u.full_name} · {u.employee_id||u.id}</option>)}</select></label><p>If the employee is awaiting enrollment, select this offer when approving their registration.</p>{hireError&&<p role="alert">{hireError}</p>}<button className="mr-4" disabled={hireBusy} onClick={()=>setHiringOffer(null)}>Cancel</button><button className="font-semibold" disabled={!hireEmployee||hireBusy} onClick={finishHire}>Confirm hire and link records</button></div></div>}
           <OfferTemplatePicker open={templatePickerOpen} templates={templates} onClose={() => { setTemplatePickerOpen(false); setSearchParams({}); }} onContinue={template => { setInitialTemplate(template); setEditingOffer(null); setSelectedOffer(null); setTemplatePickerOpen(false); setSearchParams({}); setIsCreationDrawerOpen(true); }}/>
 
           {isDetailModalOpen && selectedOffer && (

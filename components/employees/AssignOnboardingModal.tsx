@@ -1,4 +1,6 @@
 
+import { ClassSelect } from './ClassificationControls';
+import { lifecycle,manilaToday,DirectoryRow } from '../../services/employeeLifecycle';
 import React, { useState, useEffect, useMemo } from 'react';
 import { OnboardingChecklistTemplate, User, Role } from '../../types';
 import Modal from '../ui/Modal';
@@ -95,23 +97,33 @@ const AssignOnboardingModal: React.FC<AssignOnboardingModalProps> = ({ isOpen, o
     setNotify(true);
   }, [isOpen, employeeId, assignableUsers]);
 
-  const handleSave = () => {
+  const [classification,setClassification]=useState(''),[classified,setClassified]=useState<Set<string>|null>(null),[classError,setClassError]=useState(''),[classBusy,setClassBusy]=useState(false);
+  const onboarding=templates.find(t=>t.id===selectedTemplateId)?.templateType==='Onboarding';
+  useEffect(()=>{let active=true;setClassification('');setClassError('');setClassified(null);
+    if(isOpen&&onboarding)lifecycle<DirectoryRow[]>('employee_classification_directory',{}).then(rows=>{if(active)setClassified(new Set(rows.filter(r=>r.classification).map(r=>r.id)));}).catch(e=>{if(active)setClassError(e.message);});return()=>{active=false;};},[isOpen,onboarding]);
+  const missing=onboarding?selectedUsers.filter(u=>!classified?.has(u.id)):[];
+  const handleSave = async () => {
     if (selectedUsers.length === 0 || !selectedTemplateId || !startDate) {
       alert('Please select at least one employee, a template, and a start date.');
       return;
     }
-    onSave({
+    if(onboarding&&!classified)return;
+    setClassBusy(true);setClassError('');
+    try {
+    if(missing.length)await lifecycle('assign_employee_classification',{p_ids:missing.map(u=>u.id),p_class:classification,p_date:manilaToday(),p_missing_only:true});
+    await onSave({
       employeeIds: selectedUsers.map(u => u.id),
       templateId: selectedTemplateId,
       startDate: new Date(startDate),
       notify,
     });
+    }catch(e){setClassError((e as Error).message);}finally{setClassBusy(false);}
   };
 
   const footer = (
     <div className="flex justify-end w-full space-x-2">
       <Button variant="secondary" onClick={onClose}>Cancel</Button>
-      <Button onClick={handleSave} disabled={selectedUsers.length === 0 || !selectedTemplateId}>
+      <Button onClick={handleSave} disabled={classBusy || (onboarding&&!classified) || (!!missing.length&&!classification) || selectedUsers.length === 0 || !selectedTemplateId}>
         {`Assign to ${selectedUsers.length > 0 ? selectedUsers.length : ''} Employee(s)`}
       </Button>
     </div>
@@ -144,6 +156,8 @@ const AssignOnboardingModal: React.FC<AssignOnboardingModalProps> = ({ isOpen, o
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Start Date</label>
           <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} required className="mt-1 block w-full pl-3 pr-2 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md dark:bg-gray-700 dark:border-gray-600 dark:text-white" />
         </div>
+        {onboarding&&!!missing.length&&<ClassSelect value={classification} onChange={setClassification} label={'Classification for '+missing.length+' unclassified employee(s)'}/>}
+        {classError&&<p role="alert">{classError}</p>}
         <div className="flex items-center">
           <input id="notify" name="notify" type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded" />
           <label htmlFor="notify" className="ml-2 block text-sm text-gray-900 dark:text-gray-300">

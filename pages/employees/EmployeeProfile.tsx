@@ -16,6 +16,8 @@ import { formatDateOnly, resolveEmployeePosition } from '../../services/employee
 
 import ProfileHeader from '../../components/employees/ProfileHeader';
 import PersonalInformationCard from '../../components/employees/PersonalInformationCard';
+import { ProfileClassification } from '../../components/employees/ClassificationControls';
+import RecruitmentRecords from '../../components/employees/RecruitmentRecords';
 import EmploymentDetailsCard from '../../components/employees/EmploymentDetailsCard';
 import CompensationCard from '../../components/employees/CompensationCard';
 import ChangeHistoryCard from '../../components/employees/ChangeHistoryCard';
@@ -496,6 +498,7 @@ const EmployeeProfile: React.FC = () => {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="lg:col-span-2 space-y-6">
                     <EmploymentDetailsCard user={userToView} />
+                    <ProfileClassification key={"classification-"+userToView.id} employee={userToView.id}/>
                     <PayrollAccessCard key={userToView.id} employeeId={userToView.id} />
                     
                     <EmployeeAssetsCard employeeId={userToView.id} isMyProfile={isMyProfile} />
@@ -511,6 +514,7 @@ const EmployeeProfile: React.FC = () => {
                 </div>
             </div>
             
+            <RecruitmentRecords key={"recruitment-"+userToView.id} employee={userToView.id}/>
             <UserDocumentsManager employeeId={userToView.id} isMyProfile={isMyProfile} />
 
             <EmployeeDocumentsCard 
