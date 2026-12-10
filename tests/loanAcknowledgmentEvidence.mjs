@@ -21,7 +21,7 @@ create function private.loan_transfer_consent() returns text language sql as $$s
 await db.exec('create schema telegram_private;create table telegram_private.jobs(entity_id uuid,category text,state text);create table public.payroll_debt_audit(debt_id uuid,action text,actor_id uuid,reason text,after_value jsonb)');
 const signSql=readFileSync('supabase/migrations/20261202225847_loan_three_stage_approval_signature_manual_deductions.sql','utf8');
 const start=signSql.indexOf('create function public.sign_loan_acknowledgment');
-await db.exec(signSql.slice(start,signSql.indexOf('end $;',start)+7));
+await db.exec(signSql.slice(start,signSql.indexOf('end $$;',start)+7));
 const migration=readdirSync('supabase/migrations').find(n=>n.endsWith('_loan_acknowledgment_evidence_form.sql'));
 await db.exec(readFileSync('supabase/migrations/'+migration,'utf8'));
 await sql('insert into hris_users values($1,$2)',[own,'Fixture Employee']);
