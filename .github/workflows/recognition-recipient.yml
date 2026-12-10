@@ -1,0 +1,43 @@
+name: Recognition letter recipient access
+on:
+  pull_request:
+    paths:
+      - 'App.tsx'
+      - 'pages/Login.tsx'
+      - 'pages/evaluation/RecognitionLetter.tsx'
+      - 'components/evaluation/AwardLetterDialog.tsx'
+      - 'services/recognitionLetterLinks.ts'
+      - 'services/notificationService.ts'
+      - 'tests/recognitionRecipient*'
+      - '.github/workflows/recognition-recipient.yml'
+  push:
+    branches: [main]
+    paths: ['pages/evaluation/RecognitionLetter.tsx','services/recognitionLetterLinks.ts']
+permissions:
+  contents: read
+jobs:
+  recipient:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: node tests/commendationLettersTest.mjs
+      - run: node tests/recognitionRecipientBrowser.mjs
+      - run: npm run build
+  live:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          for attempt in {1..18}; do
+            if python3 tests/recognitionRecipientPublicBuild.py; then exit 0; fi
+            sleep 15
+          done
+          exit 1

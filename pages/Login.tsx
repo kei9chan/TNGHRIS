@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { DeviceConflictError, SupabaseAuthError } from '../context/AuthContext';
+import { recognitionLetterDestination } from '../services/recognitionLetterLinks';
 import GoogleIcon from '../components/icons/GoogleIcon';
 
 const FloatingIcon: React.FC<{ children: React.ReactNode; delay?: string; className?: string }> = ({ children, delay = '0s', className = '' }) => (
@@ -29,7 +30,7 @@ const Login: React.FC = () => {
   const requestedReturn = typeof location.state?.from === 'string' ? location.state.from : '';
   // Phone alerts keep their task destination through sign-in; only local HRIS routes are accepted.
   const afterLogin = /^\/operations(?:[?]|$)/.test(requestedReturn) || requestedReturn === '/notifications' || /^\/feedback\/nte\/[a-f\d-]{36}$/i.test(requestedReturn)
-    ? requestedReturn : '/dashboard';
+    ? requestedReturn : recognitionLetterDestination(requestedReturn) || '/dashboard';
   const [successMessage, setSuccessMessage] = useState(location.state?.message || '');
   const formatSupabaseError = (err: SupabaseAuthError) => {
     if (err.code === 'authorization_timeout') return err.message;

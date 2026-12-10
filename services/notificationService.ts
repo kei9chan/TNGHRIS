@@ -1,3 +1,4 @@
+import { recognitionLetterDestination } from './recognitionLetterLinks';
 import { supabase } from './supabaseClient';
 import { Notification, NotificationType } from '../types';
 import { resolveCurrentHrisUserId } from './evaluationService';
@@ -23,6 +24,8 @@ type NotificationRow = {
 // Mapper
 // ---------------------------------------------------------------------------
 const canonicalApprovalLink = (row: NotificationRow) => {
+  const letter = recognitionLetterDestination(row.link);
+  if (letter) return letter;
   const title = String(row.title || '').toLowerCase();
   const linkedType = row.link?.match(/[?&]type=([^&#]+)/)?.[1]?.toLowerCase();
   let kind: ApprovalRequestKind | undefined;
