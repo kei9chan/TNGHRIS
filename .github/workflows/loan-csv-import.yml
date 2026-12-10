@@ -9,6 +9,8 @@ on:
       - 'supabase/migrations/*loan_csv_review_drafts.sql'
       - 'modules/payroll/LoanAcknowledgment*.tsx'
       - 'modules/payroll/LoanFormLink.tsx'
+      - 'modules/payroll/LoanFormAttachments.tsx'
+      - 'supabase/migrations/*loan_form_attachments.sql'
       - 'modules/payroll/CompanyLoanRegister.tsx'
       - 'supabase/migrations/*loan_acknowledgment_evidence_form.sql'
       - 'tests/loanAcknowledgmentEvidence.mjs'
