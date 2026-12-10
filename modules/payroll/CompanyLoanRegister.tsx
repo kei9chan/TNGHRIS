@@ -1,3 +1,4 @@
+import { LoanFormLink } from './LoanFormLink';
 import LoanImportTemplate from './LoanImportTemplate';
 import React,{useEffect,useState} from 'react';
 import {supabase} from '../../services/supabaseClient';
@@ -93,13 +94,13 @@ export default function CompanyLoanRegister({revision,onUpdated,onUnit}:{revisio
         <label>Signature status<select className={inputClass} value={ack} onChange={e=>setAck(e.target.value)}>{['All','Pending','Acknowledged','Disputed'].map(x=><option key={x}>{x}</option>)}</select></label>
         <label>Loan status<select className={inputClass} value={status} onChange={e=>setStatus(e.target.value)}>{['Outstanding','Awaiting approval','All'].map(x=><option key={x}>{x}</option>)}</select></label>
       </div>
-      <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead><tr>{['Employee / unit','Loan reason','Outstanding','Deduction starts','Last deduction','Acknowledgment','Approval',''].map(h=><th scope="col" className="p-3" key={h}>{h}</th>)}</tr></thead>
+      <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead><tr>{['Employee / unit','Loan reason','Outstanding','Deduction starts','Last deduction','Employee acknowledgment','Payroll approval',''].map(h=><th scope="col" className="p-3" key={h}>{h}</th>)}</tr></thead>
         <tbody>{rows.map(l=><tr className="border-t dark:border-slate-700" key={l.id}>
           <td className="p-3"><strong>{l.employeeName}</strong><p>{l.businessUnit}</p><p>{l.record_number}</p></td>
           <td className="p-3">{l.notes||l.debt_source}</td><td className="p-3">{peso(l.current_balance)}</td>
           <td className="p-3">{l.first_deduction_date}{l.first_deduction_date>manilaDate()&&<p className="text-xs text-violet-700 dark:text-violet-300">Starts later</p>}</td>
           <td className="p-3">{l.last_deduction?<>{l.last_deduction.date}<br/>{peso(l.last_deduction.amount)}</>:'No posted deduction in HRIS'}</td>
-          <td className="p-3">{l.acknowledgment?.state||'Pending'}</td><td className="p-3">{l.status}</td>
+          <td className="p-3">{l.acknowledgment?<LoanFormLink row={l.acknowledgment}/>: 'No acknowledgment on file'}</td><td className="p-3">{l.status==='Draft'?'Draft · Awaiting submission to Jed':l.status}</td>
           <td className="p-3"><button className={buttonClass} onClick={()=>{setSelected(l.id);setComment('');}}>Review</button></td>
         </tr>)}</tbody></table>{!rows.length&&<p className="p-4">No matching loans.</p>}</div>
       {loan&&<article className="space-y-3 rounded-xl border p-4 dark:border-slate-700">
@@ -107,9 +108,9 @@ export default function CompanyLoanRegister({revision,onUpdated,onUnit}:{revisio
         <p>Existing loan transfer · Balance as of {loan.balance_as_of}</p><p>Deduction start date · {loan.first_deduction_date}</p>
         <p>{loan.notes||loan.debt_source}</p><p>Original {peso(loan.original_amount)} · Opening {peso(loan.opening_balance)} · Outstanding {peso(loan.current_balance)}</p>
         <p>Jed · {dateTime(loan.hr_reviewed_at)}<br/>Lenny Rose · {dateTime(loan.finance_reviewed_at)}<br/>Regine · {dateTime(loan.approved_at)}</p>
-        <p>Employee acknowledgment · {loan.acknowledgment?.state||'Pending'} {loan.acknowledgment?.responded_at&&' · '+dateTime(loan.acknowledgment.responded_at)}</p>
+        <p>Employee acknowledgment · {loan.acknowledgment?.state||'No acknowledgment on file'} {loan.acknowledgment?.responded_at&&' · '+dateTime(loan.acknowledgment.responded_at)}</p>
         {loan.acknowledgment?.note&&<p className="whitespace-pre-wrap">{loan.acknowledgment.note}</p>}
-        {loan.acknowledgment?.signature&&<details><summary className="cursor-pointer">View signed acknowledgment</summary><p>{loan.acknowledgment.consent_text}</p><img src={loan.acknowledgment.signature} alt="Employee signature" className="max-h-40 max-w-full"/><p>{loan.acknowledgment.signer_name}</p></details>}
+        {loan.acknowledgment && <LoanFormLink row={loan.acknowledgment}/>}
         {loan.acknowledgment?.state==='Pending'&&<button className={buttonClass} disabled={busy} onClick={()=>void action(()=>rpc('remind_loan_acknowledgment',{p_id:loan.acknowledgment!.id}),'Reminder requested. Check Telegram connection if delivery is unavailable.')}>Bump on Telegram</button>}
         <h4 className="font-bold">Supporting documents</h4>
         {loan.documents.map(doc=><div key={doc.id} className="flex flex-wrap gap-2">

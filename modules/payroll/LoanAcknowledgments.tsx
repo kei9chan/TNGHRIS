@@ -1,10 +1,11 @@
 import React,{useEffect,useState,useRef} from 'react';
+import {LoanFormLink} from './LoanFormLink';
 import SignaturePad,{type SignaturePadRef} from '../../components/ui/SignaturePad';
 import {supabase} from '../../services/supabaseClient';
 import {peso} from './debts';
 import {buttonClass,inputClass,primaryClass} from '../operations/ui';
 
-type Acknowledgment = {
+export type Acknowledgment = {
   id:string; reference:string; employee:string; version:number;
   signature?:string|null; signer_name?:string|null; consent_text:string;
   snapshot:{balance_as_of:string;record_origin:string;reason:string;source:string;original:number;opening:number;paid:number;installment:number;first_date:string;authority:string};
@@ -45,6 +46,7 @@ export default function LoanAcknowledgments({scope=null,revision=0}:{scope?:stri
         ? await supabase.rpc('sign_loan_acknowledgment',{p_id:row.id,p_signature:signature,p_name:name})
         : await supabase.rpc('respond_loan_acknowledgment',{p_id:row.id,p_state:state,p_note:notes[row.id]||''});
       if (error) throw error;
+      if(state==='Acknowledged')setFilter('Acknowledged');
       setMessage(state==='Acknowledged'?'Acknowledgment recorded.':'Discrepancy recorded for Finance review.');
       setRefresh(value=>value+1);
     } catch (e) {setError((e as Error).message);}
@@ -86,7 +88,7 @@ export default function LoanAcknowledgments({scope=null,revision=0}:{scope?:stri
           <div><dt>Authority reference</dt><dd>{row.snapshot.authority||'—'}</dd></div>
         </dl>
         {row.responded_at&&<p className="text-sm">Responded {new Date(row.responded_at).toLocaleString('en-PH',{timeZone:'Asia/Manila'})} · Manila time</p>}
-        {row.signature&&<details><summary className="cursor-pointer">View signed acknowledgment</summary><p>{row.consent_text}</p><img src={row.signature} alt={'Signature of '+row.signer_name} className="mt-2 max-h-40 max-w-full"/><p>{row.signer_name}</p></details>}
+        <LoanFormLink row={row}/>
         {row.note&&<p className="whitespace-pre-wrap">{row.note}</p>}
         {row.own&&row.state==='Pending'&&<div className="space-y-2">
           <LoanSignature consent={row.consent_text} disabled={busy} onSign={(signature,name)=>void respond(row,'Acknowledged',signature,name)}/>
@@ -104,7 +106,7 @@ export default function LoanAcknowledgments({scope=null,revision=0}:{scope?:stri
   </section>;
 }
 
-function LoanSignature({consent,disabled,onSign}:{consent:string;disabled:boolean;onSign:(signature:string,name:string)=>void}) {
+export function LoanSignature({consent,disabled,onSign}:{consent:string;disabled:boolean;onSign:(signature:string,name:string)=>void}) {
   const pad = useRef<SignaturePadRef>(null);
   const [name,setName] = useState('');
   const [accepted,setAccepted] = useState(false);

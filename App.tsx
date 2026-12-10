@@ -113,6 +113,7 @@ const PerformEvaluation = React.lazy(() => import('./pages/evaluation/PerformEva
 const EvaluationResult = React.lazy(() => import('./pages/evaluation/EvaluationResult'));
 const Timelines = React.lazy(() => import('./pages/evaluation/Timelines'));
 import { recognitionLetterDestination } from './services/recognitionLetterLinks';
+const LoanAcknowledgmentForm = React.lazy(() => import('./modules/payroll/LoanAcknowledgmentForm'));
 const RecognitionLetter = React.lazy(() => import('./pages/evaluation/RecognitionLetter'));
 const Awards = React.lazy(() => import('./pages/evaluation/Awards'));
 const EvaluationReports = React.lazy(() => import('./pages/evaluation/EvaluationReports'));
@@ -363,6 +364,7 @@ const AppRoutes: React.FC = () => {
         }
       >
         <Route index element={<Navigate to="/dashboard" replace />} />
+        <Route path="loan-acknowledgments/:id" element={<LoanAcknowledgmentForm />} />
         <Route path="dashboard" element={<Dashboard />} />
         <Route path="case-questions" element={<ProtectedRoute><CaseQuestionsPage /></ProtectedRoute>} />
         <Route path="payments" element={<ProtectedRoute><PayrollPaymentsPage /></ProtectedRoute>} />
