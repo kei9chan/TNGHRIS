@@ -6,6 +6,9 @@ import Button from '../../components/ui/Button';
 import { Evaluation, EvaluatorType, User, Permission, EvaluatorConfig } from '../../types';
 import { useAuth } from '../../hooks/useAuth';
 import { usePermissions } from '../../hooks/usePermissions';
+import ReviewMonitor from '../../components/evaluation/ReviewMonitor';
+import type { Assignment } from '../../components/evaluation/reviewMonitorModel';
+import '../../components/evaluation/reviewMonitor.css';
 import ComplianceModal from '../../components/evaluation/ComplianceModal';
 import ExtendEvaluationDeadlineModal from '../../components/evaluation/ExtendEvaluationDeadlineModal';
 import { supabase } from '../../services/supabaseClient';
@@ -33,12 +36,8 @@ const Evaluations: React.FC = () => {
     const [evaluations, setEvaluations] = useState<Evaluation[]>([]);
     const [evaluatorsByEval, setEvaluatorsByEval] = useState<Record<string, EvaluatorConfig[]>>({});
     const [submissionsByEval, setSubmissionsByEval] = useState<Record<string, Set<string>>>({});
-    const [assignmentRows, setAssignmentRows] = useState<Array<{
-        evaluationId: string;
-        employeeId: string;
-        evaluatorUserIds: string[];
-        status: string;
-    }>>([]);
+    const [assignmentRows, setAssignmentRows] = useState<Assignment[]>([]);
+    const [display, setDisplay] = useState<'schedule'|'cycles'>('schedule');
     const [error, setError] = useState<string | null>(null);
     const [employeeProfileId, setEmployeeProfileId] = useState<string | null>(null);
     const [profileLoading, setProfileLoading] = useState(true);
@@ -87,7 +86,7 @@ const Evaluations: React.FC = () => {
                             .in('evaluation_id', evaluationIds),
                         supabase
                             .from('evaluation_assignments')
-                            .select('evaluation_id, employee_id, evaluator_user_ids, status')
+                            .select('evaluation_id, employee_id, evaluator_user_ids, status, completed_at, due_date')
                             .in('evaluation_id', evaluationIds),
                     ])
                     : [
@@ -133,6 +132,8 @@ const Evaluations: React.FC = () => {
                     employeeId: row.employee_id,
                     evaluatorUserIds: Array.isArray(row.evaluator_user_ids) ? row.evaluator_user_ids : [],
                     status: row.status || 'Pending',
+                    dueDate: row.due_date || undefined,
+                    completedAt: row.completed_at || undefined,
                 })));
 
                 setEvaluations(evaluationRows.map((e:any)=>({
@@ -416,28 +417,12 @@ const Evaluations: React.FC = () => {
 
     const hasWorkspaceAccess = canView || isEvaluationOversight || hasAssignment || evaluations.length > 0;
 
-    return (
-        <div className="space-y-6">
-            <div className="flex justify-between items-start">
-                <div>
-                    <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Evaluations</h1>
-                    <p className="text-gray-600 dark:text-gray-400 mt-1">View ongoing and completed performance reviews across all business units — track progress and access results in real time.</p>
-                </div>
-                {canAssign && (
-                    <Link to="/evaluation/new">
-                        <Button>Create New Evaluation</Button>
-                    </Link>
-                )}
-            </div>
-
-            {error && (
-                <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300">
-                    {error}
-                </div>
-            )}
-            {deadlineSuccess && <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-800 dark:bg-green-950/40 dark:text-green-200">{deadlineSuccess}</p>}
-            
-            <Card>
+    const workspaceControls = <div className="ev-controls">
+            {isAdminView && <div className="ev-filterbar"><div className="ev-tabs" aria-label="Evaluation view">
+                <button aria-pressed={display==='schedule'} onClick={()=>setDisplay('schedule')}>Employee schedules</button>
+                <button aria-pressed={display==='cycles'} onClick={()=>setDisplay('cycles')}>Evaluation cycles</button>
+            </div></div>}
+            <details className="ev-filterbox"><summary>Year, month and business unit filters</summary>
                 <div className="p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div>
                         <label htmlFor="year-filter" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Year</label>
@@ -461,8 +446,31 @@ const Evaluations: React.FC = () => {
                         </select>
                     </div>
                 </div>
-            </Card>
+            </details>
 
+    </div>;
+
+    return (
+        <div className="ev-workspace">
+            <header className="ev-hero">
+                <div><small>People Operations / Performance</small><h1>Employee Evaluations</h1>
+                    <p>Track review deadlines, pending submissions, and employee scores.</p></div>
+                {canAssign && <Link className="ev-enroll" to="/evaluation/new"><span aria-hidden="true">＋</span> Enroll employee</Link>}
+            </header>
+            {error && (
+                <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300">
+                    {error}
+                </div>
+            )}
+            {deadlineSuccess && <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-800 dark:bg-green-950/40 dark:text-green-200">{deadlineSuccess}</p>}
+            
+            {(!isAdminView || display==='cycles') && workspaceControls}
+            {isAdminView && display==='schedule' && employeeProfileId && !error && <ReviewMonitor
+                controls={workspaceControls} evaluations={viewableEvaluations} assignments={assignmentRows} viewer={employeeProfileId}
+                canPerform={id=>(assignedTargetIdsByEvaluation[id]?.size||0)>0}
+                onCompliance={handleViewCompliance}
+                onExtend={canExtendDeadline?e=>{setDeadlineSuccess(null);setDeadlineEvaluation(e);}:undefined}/>}
+            {(!isAdminView || display==='cycles') && <>
             {viewableEvaluations.length > 0 ? (
                 <div className="space-y-4">
                     {viewableEvaluations.map(evaluation => {
@@ -551,6 +559,7 @@ const Evaluations: React.FC = () => {
                 </Card>
             )}
 
+            </>}
             {selectedEvaluationForCompliance && (
                 <ComplianceModal
                     isOpen={isComplianceModalOpen}
@@ -569,6 +578,7 @@ const Evaluations: React.FC = () => {
                     onSaved={dueDate => {
                         setEvaluations(current => current.map(item => item.id === deadlineEvaluation.id
                             ? { ...item, dueDate: new Date(`${dueDate}T00:00:00+08:00`) } : item));
+                        setAssignmentRows(current=>current.map(row=>row.evaluationId===deadlineEvaluation.id&&row.status!=='Cancelled'?{...row,dueDate}:row));
                         setDeadlineSuccess(`Deadline extended to ${formatEvaluationDeadline(dueDate)}, 11:59 PM Philippine time. Assigned evaluators can reopen the evaluation to continue.`);
                         setDeadlineEvaluation(null);
                     }}
