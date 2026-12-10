@@ -9,6 +9,9 @@ on:
       - 'services/recognitionLetterLinks.ts'
       - 'services/notificationService.ts'
       - 'tests/recognitionRecipient*'
+      - 'tests/commendationLettersTest.mjs'
+      - 'supabase/migrations/*commendation*'
+      - 'supabase/migrations/*award*'
       - '.github/workflows/recognition-recipient.yml'
   push:
     branches: [main]
