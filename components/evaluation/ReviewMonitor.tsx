@@ -71,8 +71,10 @@ export default function ReviewMonitor({controls,evaluations,assignments,viewer,o
     const cohortRows=useMemo(()=>data.filter(r=>r.cohort===active),[data,active]);
     const departments=[...new Set(cohortRows.map(r=>r.department))].sort();
     const steps=[...new Set(cohortRows.map(r=>r.step))].sort();
+    const departmentFilter=departments.includes(dept)?dept:'';
+    const stepFilter=steps.includes(step)?step:'';
     const query=search.trim().toLowerCase();
-    const base=cohortRows.filter(r=>(!dept||r.department===dept)&&(!step||r.step===step)&&
+    const base=cohortRows.filter(r=>(!departmentFilter||r.department===departmentFilter)&&(!stepFilter||r.step===stepFilter)&&
         (!query||[r.name,r.evaluation.name].some(s=>s.toLowerCase().includes(query))));
     const schedule=new Map<string,Review[]>();
     for(const r of cohortRows){const group=schedule.get(r.employeeId)||[];group.push(r);schedule.set(r.employeeId,group);}
@@ -98,8 +100,8 @@ export default function ReviewMonitor({controls,evaluations,assignments,viewer,o
                 aria-pressed={active===c} onClick={()=>{setChosen(c);setDept('');setStep('');setOffset(null);setExpanded(null);}}>{c}</button>)}</div>
                 <small>As of {new Date(today+'T12:00:00Z').toLocaleDateString('en-PH',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})}</small></div>
             <div className="ev-filters"><input aria-label="Search employees or evaluations" placeholder="Search employee or evaluation" type="search" value={search} onChange={e=>setSearch(e.target.value)}/>
-                <select aria-label="Department" value={dept} onChange={e=>setDept(e.target.value)}><option value="">All departments</option>{departments.map(d=><option key={d}>{d}</option>)}</select>
-                <select aria-label="Pending step" value={step} onChange={e=>setStep(e.target.value)}><option value="">All steps</option>{steps.map(s=><option key={s}>{s}</option>)}</select>
+                <select aria-label="Department" value={departmentFilter} onChange={e=>setDept(e.target.value)}><option value="">All departments</option>{departments.map(d=><option key={d}>{d}</option>)}</select>
+                <select aria-label="Pending step" value={stepFilter} onChange={e=>setStep(e.target.value)}><option value="">All steps</option>{steps.map(s=><option key={s}>{s}</option>)}</select>
                 {periods.length>5&&<div className="ev-period-nav"><button disabled={!start} aria-label="Earlier periods" onClick={()=>setOffset(start-1)}>‹</button><small>Periods {start+1}–{start+shown.length} of {periods.length}</small><button disabled={start>=maxOffset} aria-label="Later periods" onClick={()=>setOffset(start+1)}>›</button></div>}</div>
             {loading?<p className="ev-empty" role="status">Loading employee schedules…</p>:!grouped.size?<p className="ev-empty">No evaluations match this view.</p>:
             <div className="ev-scroll" tabIndex={0} aria-label="Employee review table"><table className="ev-table"><thead><tr><th scope="col">Employee</th>{shown.map(p=><th scope="col" key={p.id}>{p.label}</th>)}

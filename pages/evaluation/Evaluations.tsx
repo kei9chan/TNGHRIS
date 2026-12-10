@@ -578,7 +578,7 @@ const Evaluations: React.FC = () => {
                     onSaved={dueDate => {
                         setEvaluations(current => current.map(item => item.id === deadlineEvaluation.id
                             ? { ...item, dueDate: new Date(`${dueDate}T00:00:00+08:00`) } : item));
-                        setAssignmentRows(current=>current.map(row=>row.evaluationId===deadlineEvaluation.id&&row.status!=='Completed'?{...row,dueDate}:row));
+                        setAssignmentRows(current=>current.map(row=>row.evaluationId===deadlineEvaluation.id&&row.status!=='Cancelled'?{...row,dueDate}:row));
                         setDeadlineSuccess(`Deadline extended to ${formatEvaluationDeadline(dueDate)}, 11:59 PM Philippine time. Assigned evaluators can reopen the evaluation to continue.`);
                         setDeadlineEvaluation(null);
                     }}
