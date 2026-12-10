@@ -18,6 +18,10 @@ create table private.loan_acknowledgments(id uuid primary key,debt_id uuid,emplo
 create function inventory_recon.actor() returns uuid language sql as $$select current_setting('test.actor')::uuid$$;
 create function private.loan_can_view(uuid) returns boolean language sql as $$select current_setting('test.actor')='${reviewer}' and $1='${scope}'::uuid$$;
 create function private.loan_transfer_consent() returns text language sql as $$select 'Current consent'::text$$;`);
+await db.exec('create schema telegram_private;create table telegram_private.jobs(entity_id uuid,category text,state text);create table public.payroll_debt_audit(debt_id uuid,action text,actor_id uuid,reason text,after_value jsonb)');
+const signSql=readFileSync('supabase/migrations/20261202225847_loan_three_stage_approval_signature_manual_deductions.sql','utf8');
+const start=signSql.indexOf('create function public.sign_loan_acknowledgment');
+await db.exec(signSql.slice(start,signSql.indexOf('end $;',start)+7));
 const migration=readdirSync('supabase/migrations').find(n=>n.endsWith('_loan_acknowledgment_evidence_form.sql'));
 await db.exec(readFileSync('supabase/migrations/'+migration,'utf8'));
 await sql('insert into hris_users values($1,$2)',[own,'Fixture Employee']);
@@ -30,14 +34,18 @@ const form=async key=>(await sql('select public.loan_acknowledgment_form($1) as 
 await actor(outside);assert.equal(await form(rows[0]),null);
 await actor(reviewer);assert.equal((await form(rows[0])).consent_text,'Saved consent');assert.equal((await form(rows[3])).can_respond,false);
 await actor(own);assert.equal((await form(rows[3])).can_respond,true);assert.equal((await form(rows[1])).signature,null);
-const harness=`import React from 'react';import {createRoot} from 'react-dom/client';import {BrowserRouter,Route,Routes} from 'react-router-dom';import {LoanFormLink} from './modules/payroll/LoanFormLink';import Form from './modules/payroll/LoanAcknowledgmentForm';createRoot(document.querySelector('main')).render(<BrowserRouter><Routes><Route path="/" element={<LoanFormLink row={{id:'${rows[0]}',state:'Acknowledged',signature:'present'}}/>}/><Route path="/loan-acknowledgments/:id" element={<Form/>}/></Routes></BrowserRouter>);`;
+const harness=`import React from 'react';import {createRoot} from 'react-dom/client';import {BrowserRouter,Route,Routes} from 'react-router-dom';import {LoanFormLink} from './modules/payroll/LoanFormLink';import Form from './modules/payroll/LoanAcknowledgmentForm';import {ThemeProvider} from './context/ThemeContext';createRoot(document.querySelector('main')).render(<ThemeProvider><BrowserRouter><Routes><Route path="/" element={<LoanFormLink row={{id:'${rows[0]}',state:'Acknowledged',signature:'present'}}/>}/><Route path="/loan-acknowledgments/:id" element={<Form/>}/></Routes></BrowserRouter></ThemeProvider>);`;
 const result=await build({stdin:{contents:harness,resolveDir:process.cwd(),loader:'tsx'},bundle:true,platform:'browser',write:false,
  define:{'process.env.NODE_ENV':'"production"','import.meta.env':'{}'},plugins:[{name:'fixtures',setup(b){
- b.onLoad({filter:/services\/supabaseClient\.ts$/},()=>({contents:"export const supabase={rpc:async(n,a)=>({data:await (await fetch('/fixture/'+a.p_id)).json()})}"}));
+ b.onLoad({filter:/services\/supabaseClient\.ts$/},()=>({contents:"export const supabase={rpc:async(n,a)=> n==='sign_loan_acknowledgment' ? await (await fetch('/sign',{method:'POST',body:JSON.stringify(a)})).json() : ({data:await (await fetch('/fixture/'+a.p_id)).json()})}"}));
  b.onLoad({filter:/hooks\/useAuth\.(tsx|ts)$/},()=>({contents:"export const useAuth=()=>({user:{id:'fixture'}})"}));
  }}]});
 const server=createServer(async(req,res)=>{
  if(req.url==='/app.js'){res.setHeader('Content-Type','application/javascript');return res.end(result.outputFiles[0].contents);}
+ if(req.url==='/sign'){
+  const chunks=[];for await(const chunk of req)chunks.push(chunk);const body=JSON.parse(Buffer.concat(chunks));
+  try{await sql('select public.sign_loan_acknowledgment($1,$2,$3)',[body.p_id,body.p_signature,body.p_name]);res.end('{}');}catch(e){res.end(JSON.stringify({error:{message:e.message}}));}return;
+ }
  if(req.url.startsWith('/fixture/')){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(await form(req.url.split('/').at(-1))));}
  res.setHeader('Content-Type','text/html');res.end('<!doctype html><main></main><script src="/app.js"></script>');
 });
@@ -50,5 +58,11 @@ try{
  for(const [i,expected] of [[1,'No signature was captured'],[2,'Reported difference'],[3,'Pending employee signature']]){
   await page.goto(origin+'/loan-acknowledgments/'+rows[i]);await page.waitForSelector('article');assert.ok((await page.$eval('article',el=>el.innerText)).includes(expected));assert.equal(await page.$('img'),null);
  }
+ await actor(own);await page.reload();await page.waitForSelector('input[aria-label="Type your signature"]');
+ await page.type('label input:not([type=checkbox])','Fixture Employee');await page.click('input[type=checkbox]');
+ const sign=()=>page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Sign acknowledgment').click());
+ await sign();await page.waitForSelector('[role=alert]');assert.equal((await form(rows[3])).state,'Pending');
+ await page.type('input[aria-label="Type your signature"]','Fixture Employee');await sign();await page.waitForSelector('img[alt="Recorded employee signature"]');
+ assert.equal((await form(rows[3])).signer_name,'Fixture Employee');assert.equal((await sql('select status from payroll_debts')).rows[0].status,'Draft');
  await actor(outside);await page.reload();await page.waitForSelector('[role=alert]');assert.equal(await page.$('article'),null);
 }finally{await browser.close();server.close();await db.close();}
