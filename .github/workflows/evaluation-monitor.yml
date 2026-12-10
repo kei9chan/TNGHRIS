@@ -1,0 +1,39 @@
+name: Employee evaluation monitor
+on:
+  pull_request:
+    paths:
+      - 'pages/evaluation/Evaluations.tsx'
+      - 'components/evaluation/*onitor*'
+      - 'tests/evaluationMonitor*'
+      - '.github/workflows/evaluation-monitor.yml'
+  push:
+    branches: [main]
+    paths: ['pages/evaluation/Evaluations.tsx','components/evaluation/*onitor*']
+permissions:
+  contents: read
+jobs:
+  review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: node tests/evaluationMonitorBrowser.mjs
+      - run: node tests/evaluationWorkflowSmokeTest.mjs && node tests/evaluationVisibilityAndWfhViewSmokeTest.mjs && node tests/evaluationDeadlineExtensionTest.mjs
+      - run: npm run build
+  live:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          for attempt in {1..18}; do
+            if python3 tests/evaluationMonitorPublicBuild.py; then exit 0; fi
+            sleep 15
+          done
+          exit 1
