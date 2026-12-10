@@ -22,7 +22,7 @@ createRoot(document.querySelector('main')).render(<BrowserRouter><Routes><Route 
 `;
 const mocks={
  useAuth:`import {useSyncExternalStore} from 'react';const sub=f=>{window.addEventListener('signed',f);return()=>window.removeEventListener('signed',f)};
- export function useAuth(){const signed=useSyncExternalStore(sub,()=>window.signed);return {user:signed?{id:'fixture'}:null,login:async()=>{window.signed=true;window.dispatchEvent(new Event('signed'));return {id:'fixture'};}}}`,
+ export function useAuth(){const signed=useSyncExternalStore(sub,()=>window.signed);return {user:signed?{id:'fixture',status:'Active'}:null,login:async()=>{window.signed=true;window.dispatchEvent(new Event('signed'));return {id:'fixture'};}}}`,
  AuthContext:'export class DeviceConflictError extends Error{};export class SupabaseAuthError extends Error{};',
  PayrollAttendanceInbox:'export default ()=>null;',
  useAttendanceFixBatches:'export const useAttendanceFixBatches=()=>({batches:[]});',
@@ -43,6 +43,7 @@ try{
  const origin='http://127.0.0.1:'+server.address().port;
  for(const signed of [false,true]){
   const page=await browser.newPage();page.setDefaultTimeout(10000);
+  page.on('pageerror',error=>console.error(error.message));
   await page.evaluateOnNewDocument((signed,rows)=>{window.signed=signed;window.inboxFixture=rows;window.attendanceFixture=[];},signed,
     {...(signed?fixture:Object.fromEntries(Object.keys(fixture).map(k=>[k,[]]))),pendingPayPackageApprovals:[]});
   await page.goto(origin+destination);
