@@ -1,0 +1,24 @@
+name: Telegram routine digest
+on:
+  pull_request:
+    paths:
+      - 'server/telegram.ts'
+      - 'supabase/migrations/*telegram_routine_work_digest.sql'
+      - 'components/notifications/ActionSummary.tsx'
+      - 'tests/telegramRoutineDigestTest.mjs'
+      - '.github/workflows/telegram-routine-digest.yml'
+permissions:
+  contents: read
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: node tests/telegramRoutineDigestTest.mjs
+      - run: node tests/telegramServerTest.mjs
+      - run: npm run build

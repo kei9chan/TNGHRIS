@@ -32,13 +32,13 @@ without configuring that host's bot and signing secrets.
   pending state are checked again when claimed. No allegations or attachments.
 - Daily action summary: 08:00 Asia/Manila, morning catch-up until noon, once per
   day only when nonempty. Recomputed at send time. Opt-out in My Profile.
-  Its link opens the live My pending actions panel in Notifications.
+  With summaries enabled, routine Operations, task, evaluation, onboarding, clearance and approval events are grouped in this message. The visible URL and button open My pending actions, with links to individual Operations updates. At 18:00 Manila time, the worker checks for at least three more outstanding items than the morning baseline. The follow-up is claimable only until 19:00 and has its own per-recipient daily key. A zero-work morning still records a baseline.
 
 ## Delivery and audit
 
 My Profile also offers **Morning approvals + urgent on-call requests**. This
-personal mode sends only one 8 AM approvals summary (counts grouped by request
-type, omitted when empty) and separate on-call requests awaiting that user's
+personal mode sends an 8 AM approvals summary (counts grouped by request
+type, omitted when empty), a conditional 6 PM update using approval counts only, and separate on-call requests awaiting that user's
 approval. All other automated Telegram categories are suppressed at enqueue and
 claim time. Existing HRIS/email notifications are unaffected. The preference
 survives reconnection and does not change anyone else's chosen mode.

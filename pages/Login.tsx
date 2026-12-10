@@ -29,7 +29,7 @@ const Login: React.FC = () => {
   const location = useLocation();
   const requestedReturn = typeof location.state?.from === 'string' ? location.state.from : '';
   // Phone alerts keep their task destination through sign-in; only local HRIS routes are accepted.
-  const afterLogin = /^\/operations(?:[?]|$)/.test(requestedReturn) || requestedReturn === '/notifications' || /^\/feedback\/nte\/[a-f\d-]{36}$/i.test(requestedReturn)
+  const afterLogin = /^\/operations(?:[?]|$)/.test(requestedReturn) || ['/notifications','/notifications?view=actions','/notifications?view=actions&period=evening','/approvals','/approvals?digest=evening'].includes(requestedReturn) || /^\/feedback\/nte\/[a-f\d-]{36}$/i.test(requestedReturn)
     ? requestedReturn : recognitionLetterDestination(requestedReturn) || '/dashboard';
   const [successMessage, setSuccessMessage] = useState(location.state?.message || '');
   const formatSupabaseError = (err: SupabaseAuthError) => {
