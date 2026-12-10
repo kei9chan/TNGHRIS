@@ -112,6 +112,8 @@ const QuestionSetDetail = React.lazy(() => import('./pages/evaluation/QuestionSe
 const PerformEvaluation = React.lazy(() => import('./pages/evaluation/PerformEvaluation'));
 const EvaluationResult = React.lazy(() => import('./pages/evaluation/EvaluationResult'));
 const Timelines = React.lazy(() => import('./pages/evaluation/Timelines'));
+import { recognitionLetterDestination } from './services/recognitionLetterLinks';
+const RecognitionLetter = React.lazy(() => import('./pages/evaluation/RecognitionLetter'));
 const Awards = React.lazy(() => import('./pages/evaluation/Awards'));
 const EvaluationReports = React.lazy(() => import('./pages/evaluation/EvaluationReports'));
 const PulseSurveys = React.lazy(() => import('./pages/evaluation/PulseSurveys'));
@@ -279,6 +281,14 @@ const ProtectedRoute: React.FC<{ children: React.ReactElement }> = ({ children }
     );
   }
 
+  const letterDestination = recognitionLetterDestination(location.pathname + location.search);
+  if (letterDestination) {
+    if (location.pathname !== letterDestination) return <Navigate to={letterDestination} replace />;
+    // Only the dedicated recipient route mounts here. The letter query and PDF
+    // download run as the signed-in user and retain their database policies.
+    return children;
+  }
+
   if (location.pathname === '/case-questions') return children; // RPCs enforce participant and reviewer scope.
 
   if (location.pathname === '/employee-snapshot') return isBod(user) ? children : <p role="alert">Access denied. Employee Snapshot requires the BOD role.</p>;
@@ -365,6 +375,7 @@ const AppRoutes: React.FC = () => {
         <Route path="my-requests" element={<ProtectedRoute><MyRequests /></ProtectedRoute>} />
         <Route path="my-inventory-charges" element={<ProtectedRoute><MyInventoryCharges /></ProtectedRoute>} />
         <Route path="my-profile" element={<ProtectedRoute><EmployeeProfile/></ProtectedRoute>} />
+        <Route path="my-recognition/letters/:awardId" element={<ProtectedRoute><RecognitionLetter /></ProtectedRoute>} />
         <Route path="notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
         <Route path="integrations" element={<ProtectedRoute><Integrations /></ProtectedRoute>} />
         <Route path="users/:userId" element={<ProtectedRoute><UserProfile /></ProtectedRoute>} />
