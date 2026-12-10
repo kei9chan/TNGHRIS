@@ -3,10 +3,11 @@ import {useParams} from 'react-router-dom';
 import {supabase} from '../../services/supabaseClient';
 import {useAuth} from '../../hooks/useAuth';
 import {LoanSignature,type Acknowledgment} from './LoanAcknowledgments';
+import LoanFormAttachments,{type LoanFormDocument} from './LoanFormAttachments';
 import {peso} from './debts';
 import {buttonClass,inputClass} from '../operations/ui';
 
-type Form = Omit<Acknowledgment,'consent_text'> & {consent_text:string|null;can_respond:boolean};
+type Form = Omit<Acknowledgment,'consent_text'> & {consent_text:string|null;can_respond:boolean;loan_id:string;can_attach:boolean;documents:LoanFormDocument[]};
 
 export default function LoanAcknowledgmentForm() {
   const {id} = useParams();
@@ -59,6 +60,7 @@ function FormRecord({id}:{id?:string}) {
   return <article className="mx-auto max-w-3xl space-y-5 rounded-2xl border bg-white p-6 dark:border-slate-700 dark:bg-slate-900">
     <header><h1 className="text-2xl font-bold">Loan acknowledgment form</h1><p>{row.state==='Pending'?'Pending employee signature':row.state}</p></header>
     <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">{fields.map(([label,value])=><div key={label}><dt className="text-sm">{label}</dt><dd className="font-semibold">{value||'—'}</dd></div>)}</dl>
+    <LoanFormAttachments loanId={row.loan_id} documents={row.documents} canAttach={row.can_attach} respondedAt={row.responded_at} onAdded={()=>setRevision(n=>n+1)}/>
     {row.consent_text&&!row.can_respond&&<p>{row.consent_text}</p>}
     {row.state==='Acknowledged'&&(row.signature?<section><h2 className="font-bold">Employee signature</h2><img className="my-2 max-h-40 max-w-full" src={row.signature} alt="Recorded employee signature"/><p>{row.signer_name}</p></section>:<p>No signature was captured with this acknowledgment.</p>)}
     {row.responded_at&&<p>Recorded {new Date(row.responded_at).toLocaleString('en-PH',{timeZone:'Asia/Manila'})} · Manila time</p>}
