@@ -62,11 +62,18 @@ await actor(own);assert.equal((await form(rows[3])).can_respond,true);assert.equ
 const harness=`import React from 'react';import {createRoot} from 'react-dom/client';import {BrowserRouter,Route,Routes} from 'react-router-dom';import {LoanFormLink} from './modules/payroll/LoanFormLink';import Form from './modules/payroll/LoanAcknowledgmentForm';import {ThemeProvider} from './context/ThemeContext';createRoot(document.querySelector('main')).render(<ThemeProvider><BrowserRouter><Routes><Route path="/" element={<LoanFormLink row={{id:'${rows[0]}',state:'Acknowledged',signature:'present'}}/>}/><Route path="/loan-acknowledgments/:id" element={<Form/>}/></Routes></BrowserRouter></ThemeProvider>);`;
 const result=await build({stdin:{contents:harness,resolveDir:process.cwd(),loader:'tsx'},bundle:true,platform:'browser',write:false,
  define:{'process.env.NODE_ENV':'"production"','import.meta.env':'{}'},plugins:[{name:'fixtures',setup(b){
- b.onLoad({filter:/services\/supabaseClient\.ts$/},()=>({contents:"export const supabase={rpc:async(n,a)=> n==='sign_loan_acknowledgment' ? await (await fetch('/sign',{method:'POST',body:JSON.stringify(a)})).json() : ({data:await (await fetch('/fixture/'+a.p_id)).json()})}"}));
+ b.onLoad({filter:/services\/supabaseClient\.ts$/},()=>({contents:"export const supabase={rpc:async(n,a)=> n==='add_payroll_debt_document_link' ? await (await fetch('/add-link',{method:'POST',body:JSON.stringify(a)})).json() : n==='sign_loan_acknowledgment' ? await (await fetch('/sign',{method:'POST',body:JSON.stringify(a)})).json() : ({data:await (await fetch('/fixture/'+a.p_id)).json()})}"}));
  b.onLoad({filter:/hooks\/useAuth\.(tsx|ts)$/},()=>({contents:"export const useAuth=()=>({user:{id:'fixture'}})"}));
  }}]});
 const server=createServer(async(req,res)=>{
  if(req.url==='/app.js'){res.setHeader('Content-Type','application/javascript');return res.end(result.outputFiles[0].contents);}
+ if(req.url==='/add-link'){
+  const parts=[];for await(const part of req)parts.push(part);
+  const a=JSON.parse(Buffer.concat(parts));
+  if(a.p_id!==id(5)||(await form(rows[3])).can_attach!==true){res.end(JSON.stringify({error:{message:'Denied'}}));return;}
+  await sql("insert into payroll_debt_documents(debt_id,document_title,source_type,secure_url) values($1,$2,'Link',$3)",[a.p_id,a.p_title,a.p_url]);
+  res.end(JSON.stringify({data:id(20)}));return;
+ }
  if(req.url==='/sign'){
   const chunks=[];for await(const chunk of req)chunks.push(chunk);const body=JSON.parse(Buffer.concat(chunks));
   try{await sql('select public.sign_loan_acknowledgment($1,$2,$3)',[body.p_id,body.p_signature,body.p_name]);res.end('{}');}catch(e){res.end(JSON.stringify({error:{message:e.message}}));}return;
@@ -85,7 +92,15 @@ try{
  for(const [i,expected] of [[1,'No signature was captured'],[2,'Reported difference'],[3,'Pending employee signature']]){
   await page.goto(origin+'/loan-acknowledgments/'+rows[i]);await page.waitForSelector('article');assert.ok((await page.$eval('article',el=>el.innerText)).includes(expected));assert.equal(await page.$('img'),null);
  }
+ await page.click('section[aria-label="Supporting attachments"] summary');
+ const addForm='section[aria-label="Supporting attachments"] form';
+ await page.type(addForm+' input:not([type=url])','Signed agreement');
+ await page.type(addForm+' input[type=url]','https://example.invalid/agreement');
+ await page.click(addForm+' button');
+ await page.waitForSelector('a[href="https://example.invalid/agreement"]');
  await actor(own);await page.reload();await page.waitForSelector('input[aria-label="Type your signature"]');
+ assert.equal(await page.$('section[aria-label="Supporting attachments"] input[type=file]'),null);
+ assert.ok(await page.$('a[href="https://example.invalid/agreement"]'));
  await page.type('label input:not([type=checkbox])','Fixture Employee');await page.click('input[type=checkbox]');
  const sign=()=>page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Sign acknowledgment').click());
  await sign();await page.waitForSelector('[role=alert]');assert.equal((await form(rows[3])).state,'Pending');
