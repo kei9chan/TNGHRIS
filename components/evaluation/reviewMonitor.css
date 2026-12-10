@@ -32,3 +32,5 @@
 @media(max-width:760px){.ev-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ev-hero{align-items:flex-start;flex-wrap:wrap;padding:20px}.ev-tile{padding:11px 13px}.ev-table td,.ev-table tbody th{padding:10px}.ev-filters input{width:100%}.ev-period-nav{margin-left:0}.ev-filterbar{gap:5px}}
 
 .ev-controls{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap}.ev-controls .ev-filterbox{border-radius:8px}.ev-controls .ev-filterbox[open]{flex-basis:100%}.ev-tile:focus-visible,.ev-pill:focus-visible{outline-offset:2px}
+
+.ev-monitor,.ev-workspace{min-width:0;grid-template-columns:minmax(0,1fr)}.ev-workspace button:disabled{cursor:default}

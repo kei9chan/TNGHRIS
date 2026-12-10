@@ -37,8 +37,8 @@ function scorePercent(evaluation:Evaluation, employeeId:string, submissions:Subm
         const ratings=(s.scores||[]).flatMap(v=>typeof v.score==='number'?[v.score]:[]);
         if(!ratings.length)continue;
         const person=people.get(s.rater_id);
-        const config=evaluation.evaluators.find(c=>c.userId===s.rater_id&&!c.groupFilter)
-            || evaluation.evaluators.find(c=>c.groupFilter && person && !(c.excludeSubject&&s.rater_id===employeeId)
+        const config=evaluation.evaluators.find(c=>c.type==='INDIVIDUAL'&&c.userId===s.rater_id)
+            || evaluation.evaluators.find(c=>c.type==='GROUP' && c.groupFilter && person && !(c.excludeSubject&&s.rater_id===employeeId)
                 && (!c.groupFilter.businessUnitId||person.business_unit_id===c.groupFilter.businessUnitId)
                 && (!c.groupFilter.departmentId||person.department_id===c.groupFilter.departmentId));
         if(!config||!config.weight)continue;

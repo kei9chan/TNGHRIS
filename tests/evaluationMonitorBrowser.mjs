@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
+import {readFileSync} from 'node:fs';
 import {build} from 'esbuild';
 import puppeteer from 'puppeteer-core';
 
@@ -22,12 +23,18 @@ import React from 'react';import {createRoot} from 'react-dom/client';import {Br
 const {events,assignments}=window.fixture;for(const e of events){e.createdAt=new Date(e.createdAt);e.dueDate=new Date(e.dueDate);}
 createRoot(document.querySelector('main')).render(<BrowserRouter><ReviewMonitor viewer="viewer" assignments={assignments} evaluations={events} canPerform={()=>false} onExtend={()=>window.extended=true} onCompliance={()=>window.compliance=true}/></BrowserRouter>);`},
     bundle:true,write:false,define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'fixtures',setup(b){b.onResolve({filter:/supabaseClient$/},()=>({path:'client',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:fixture}));}}]});
+const styles=readFileSync('components/evaluation/reviewMonitor.css','utf8');
 const server=createServer((req,res)=>{if(req.url==='/test.js'){res.setHeader('Content-Type','application/javascript');return res.end(outputFiles[0].contents);}
-    res.setHeader('Content-Type','text/html');res.end('<!doctype html><main></main><script>window.fixture='+JSON.stringify({events,assignments,database})+'</script><script src="/test.js"></script>');});
+    res.setHeader('Content-Type','text/html');res.end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{font:16px system-ui,sans-serif}'+styles+'</style><main class="ev-workspace"></main><script>window.fixture='+JSON.stringify({events,assignments,database})+'</script><script src="/test.js"></script>');});
 server.listen(0,'127.0.0.1');await once(server,'listening');
 const browser=await puppeteer.launch({headless:true,executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});
 try{
  const page=await browser.newPage();await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForSelector('.ev-person');
+ await page.setViewport({width:390,height:844});
+ await page.waitForFunction(()=>getComputedStyle(document.querySelector('.ev-tiles')).gridTemplateColumns.split(' ').length===2);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'mobile overflow stays inside the schedule table');
+ await page.setViewport({width:1126,height:880});
+ await page.waitForFunction(()=>getComputedStyle(document.querySelector('.ev-tiles')).gridTemplateColumns.split(' ').length===4);
  const click=async(selector,label)=>page.$$eval(selector,(els,text)=>{const el=els.find(e=>e.innerText.includes(text));if(!el)throw Error(text);el.click();},label);
  assert.deepEqual(await page.$$eval('.ev-tile strong',els=>els.map(e=>e.innerText)),['3','1','1','1']);
  assert.ok((await page.$eval('table',el=>el.innerText)).includes('90%'));
