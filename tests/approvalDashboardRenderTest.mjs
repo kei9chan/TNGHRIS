@@ -19,7 +19,7 @@ const result = await build({
     builder.onResolve({ filter: /^react$/ }, () => ({ path: 'react', external: true }));
     builder.onResolve({ filter: /useAuth$|useApprovals$|useAdditionalApprovals$|usePermissions$|react-router-dom$/ }, args => ({ path: args.path, namespace: 'mock' }));
     builder.onLoad({ filter: /.*/, namespace: 'mock' }, args => ({ contents:
-      args.path === 'react-router-dom' ? `const React=require('react'); exports.Link=({to,state,...props})=>React.createElement('a',{...props,href:to});` :
+      args.path === 'react-router-dom' ? `const React=require('react'); exports.useLocation=()=>({pathname:'/dashboard',search:'',key:'test'}); exports.Link=({to,state,...props})=>React.createElement('a',{...props,href:to});` :
       args.path.endsWith('useAuth') ? `exports.useAuth=()=>({user:globalThis.approvalTest.user});` :
       args.path.endsWith('usePermissions') ? `exports.usePermissions=()=>({can:()=>false,workflowCan:()=>false,getIrAccess:()=>({canCreate:false})});` :
       `exports.${args.path.endsWith('useAdditionalApprovals') ? 'useAdditionalApprovals' : 'useApprovals'}=()=>globalThis.approvalTest;`, loader: 'js' }));

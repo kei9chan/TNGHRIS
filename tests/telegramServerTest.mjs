@@ -36,14 +36,26 @@ for(const category of ['nte_approval','nte_revision','nte_issued','nte_due','nte
 assert.match(telegramMessage({category:'nte_due',payload:{deadline:'2026-12-02T15:59:59+00:00'}}),/Philippine time/);
 const digest=telegramMessage({category:'digest',payload:{approvals:5,overdue_evaluations:2,escalations:3,requirements:0,secret:'private'}});
 const eveningWork=telegramMessage({category:'digest',path:'/notifications?view=actions&period=evening',payload:{operations_updates:3,approvals:1}});
-assert.match(eveningWork,/6 PM work update/);assert.match(eveningWork,/3 unread operations updates/);assert.match(eveningWork,/https:\/\/hris\.thenextperience\.com\/notifications\?view=actions/);
+assert.match(eveningWork,/6 PM work update/);assert.match(eveningWork,/3 unread operations updates/);assert.ok(eveningWork.includes('https://hris.thenextperience.com/dashboard?section=pending-approvals'));
 const eveningApprovals=telegramMessage({category:'approval_digest',path:'/approvals?digest=evening',payload:{nte:3}});
-assert.match(eveningApprovals,/6 PM approvals update/);assert.ok(eveningApprovals.includes('https://hris.thenextperience.com/approvals'));
+assert.match(eveningApprovals,/6 PM approvals update/);assert.ok(eveningApprovals.includes('https://hris.thenextperience.com/dashboard?section=pending-approvals'));
 const approvalsOnly=telegramMessage({category:'approval_digest',payload:{leave:3,nte:2,manpower:1}});
 assert.match(approvalsOnly,/6 requests awaiting your approval/);assert.match(approvalsOnly,/Leave: 3/);assert.match(approvalsOnly,/On-call requests: 1/);assert.ok(!approvalsOnly.includes('tasks'));
 const oncallMessage=telegramMessage({category:'oncall',payload:{unit:'Gootopia MOA',start:'2026-12-02',end:'2026-12-03',reference:'ABC12345',details:'SECRET'}});
 assert.match(oncallMessage,/On-call approval needed/);assert.match(oncallMessage,/Gootopia MOA/);assert.match(oncallMessage,/2026-12-02 to 2026-12-03/);assert.ok(!oncallMessage.includes('SECRET'));
 assert.match(digest,/5 pending approvals/);assert.match(digest,/2 overdue evaluations/);assert.ok(!digest.includes('private'));assert.ok(!digest.includes('0 onboarding'));
+for (const [category,path] of [['digest','/notifications?view=actions'],['digest','/notifications?view=actions&period=evening'],['approval_digest','/approvals'],['approval_digest','/approvals?digest=evening']]) {
+ const job={id:'fixture',category,path,chat_id:'123',payload:{approvals:3}};
+ let calls=0;
+ await drainTelegram(job.id,async action=>action==='claim'?[job]:{},async (_chat,message,buttonPath,label)=>{
+  calls++;
+  assert.equal(buttonPath,'/dashboard?section=pending-approvals');
+  assert.ok(message.endsWith(telegramUrl(buttonPath)));
+  assert.equal(label,'Open Pending Approvals');
+  return {status:'sent'};
+ });
+ assert.equal(calls,1);
+}
 let retryClaims=0;
 const retryResults=[];
 await drainTelegram(undefined,async(a,p)=>{if(a==='claim'){retryClaims++;return [{id:'j',lease:'l',chat_id:'123'}];}retryResults.push(p);return {};},async()=>({status:'retry',retry_after:25}),async()=>{});
