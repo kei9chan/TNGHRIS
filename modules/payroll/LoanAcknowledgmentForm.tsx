@@ -49,11 +49,12 @@ function FormRecord({id}:{id?:string}) {
   if(loading)return <p role="status">Loading acknowledgment form…</p>;
   if(!row)return <p role="alert">{error||'This acknowledgment is unavailable to this account.'}</p>;
   const s=row.snapshot;
+  const amount=(value:number|string|null|undefined)=>value==null||value===''?'—':peso(value);
   const fields=[
     ['Employee',row.employee],['Loan reference',row.reference],['Form version',String(row.version)],
     ['Loan reason',s.reason||s.source],['Loan source',s.source],['Balance as of',s.balance_as_of],
-    ['Original loan',peso(s.original)],['Previously paid',peso(s.paid)],['Opening balance',peso(s.opening)],
-    ['Scheduled per cutoff',peso(s.installment)],['First scheduled cutoff',s.first_date],['Authority reference',s.authority],
+    ['Original loan',amount(s.original)],['Previously paid',amount(s.paid)],['Opening balance',amount(s.opening)],
+    ['Scheduled per cutoff',amount(s.installment)],['First scheduled cutoff',s.first_date],['Authority reference',s.authority],
   ];
   return <article className="mx-auto max-w-3xl space-y-5 rounded-2xl border bg-white p-6 dark:border-slate-700 dark:bg-slate-900">
     <header><h1 className="text-2xl font-bold">Loan acknowledgment form</h1><p>{row.state==='Pending'?'Pending employee signature':row.state}</p></header>

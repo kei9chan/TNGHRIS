@@ -16,7 +16,7 @@ create table public.hris_users(id uuid primary key,full_name text);
 create table public.payroll_debts(id uuid primary key,record_number text,status text,scope_id uuid);
 create table private.loan_acknowledgments(id uuid primary key,debt_id uuid,employee_id uuid,version int,snapshot jsonb,state text,note text,signature text,signer_name text,responded_at timestamptz,consent_text text);
 create function inventory_recon.actor() returns uuid language sql as $$select current_setting('test.actor')::uuid$$;
-create function private.loan_can_view(uuid) returns boolean language sql as $$select current_setting('test.actor')='\${reviewer}' and $1='\${scope}'::uuid$$;
+create function private.loan_can_view(uuid) returns boolean language sql as $$select current_setting('test.actor')='${reviewer}' and $1='${scope}'::uuid$$;
 create function private.loan_transfer_consent() returns text language sql as $$select 'Current consent'::text$$;`);
 const migration=readdirSync('supabase/migrations').find(n=>n.endsWith('_loan_acknowledgment_evidence_form.sql'));
 await db.exec(readFileSync('supabase/migrations/'+migration,'utf8'));
