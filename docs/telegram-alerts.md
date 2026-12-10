@@ -32,7 +32,7 @@ without configuring that host's bot and signing secrets.
   pending state are checked again when claimed. No allegations or attachments.
 - Daily action summary: 08:00 Asia/Manila, morning catch-up until noon, once per
   day only when nonempty. Recomputed at send time. Opt-out in My Profile.
-  With summaries enabled, routine Operations, task, evaluation, onboarding, clearance and approval events are grouped in this message. The visible URL and button open My pending actions, with links to individual Operations updates. At 18:00 Manila time, the worker checks for at least three more outstanding items than the morning baseline. The follow-up is claimable only until 19:00 and has its own per-recipient daily key. A zero-work morning still records a baseline.
+  With summaries enabled, routine Operations, task, evaluation, onboarding, clearance and approval events are grouped in this message. The visible URL and button in both summaries open Pending Approvals on the main dashboard. At 18:00 Manila time, the worker checks for at least three more outstanding items than the morning baseline. The follow-up is claimable only until 19:00 and has its own per-recipient daily key. A zero-work morning still records a baseline.
 
 ## Delivery and audit
 

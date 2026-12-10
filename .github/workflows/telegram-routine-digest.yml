@@ -3,6 +3,11 @@ on:
   pull_request:
     paths:
       - 'server/telegram.ts'
+      - 'pages/Login.tsx'
+      - 'components/dashboard/ApprovalWidget.tsx'
+      - 'services/approvalNavigation.ts'
+      - 'tests/telegramDashboardLinkBrowser.mjs'
+      - 'tests/telegramServerTest.mjs'
       - 'supabase/migrations/*telegram_routine_work_digest.sql'
       - 'components/notifications/ActionSummary.tsx'
       - 'tests/telegramRoutineDigestTest.mjs'
@@ -21,4 +26,5 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: node tests/telegramRoutineDigestTest.mjs
       - run: node tests/telegramServerTest.mjs
+      - run: node tests/telegramDashboardLinkBrowser.mjs
       - run: npm run build

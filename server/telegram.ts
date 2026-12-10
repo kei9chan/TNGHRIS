@@ -20,6 +20,7 @@ export function telegramUrl(path: unknown) {
   const url = new URL(path, 'https://hris.thenextperience.com');
   return url.origin === 'https://hris.thenextperience.com' ? url.href : 'https://hris.thenextperience.com/notifications';
 }
+const dashboardApprovalsPath = '/dashboard?section=pending-approvals';
 const count = (value: unknown) => Number.isSafeInteger(value) && Number(value) > 0 ? Number(value) : 0;
 const deadline = (value: unknown) => {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(value) || !Number.isFinite(Date.parse(value))) return '';
@@ -46,7 +47,7 @@ export function telegramMessage(job: any): string {
     let total=0;
     const lines=Object.entries(p).filter(([,n])=>count(n)>0).map(([key,n])=>{total+=count(n);return `• ${labels[key]||'Other approvals'}: ${count(n)}`;});
     const heading=job.path==='/approvals?digest=evening'?'6 PM approvals update':'Morning approvals';
-    return `TNG HRIS — ${heading}\n\n${total} request${total===1?'':'s'} awaiting your approval:\n${lines.join('\n')}\n\nReview pending approvals:\n${telegramUrl('/approvals')}`;
+    return `TNG HRIS — ${heading}\n\n${total} request${total===1?'':'s'} awaiting your approval:\n${lines.join('\n')}\n\nOpen Pending Approvals on your dashboard:\n${telegramUrl(dashboardApprovalsPath)}`;
   }
   if (['task_assigned','task_due','task_overdue','task_escalation'].includes(job.category)) {
     const clean=(value:unknown,max:number)=>typeof value==='string'?value.replace(/[\r\n\u0000-\u001f]/g,' ').slice(0,max):'';
@@ -100,7 +101,7 @@ export function telegramMessage(job: any): string {
     const remaining=Math.max(0,count(p.task_total)-tasks.length);
     const agenda=taskLines.length?`\n\nYour assigned tasks (earliest deadlines first):\n${taskLines.join('\n')} ${remaining?`\n+ ${remaining} more — view the full list in HRIS.`:''}\n\n⚠️ Tasks still incomplete one hour after their deadline automatically escalate to your business unit manager for follow-up.`:'';
     const heading=job.path==='/notifications?view=actions&period=evening'?'6 PM work update':'Morning work summary';
-    return `TNG HRIS — ${heading}\n\n${lines.join('\n')}${agenda}\n\nOpen your pending work:\n${telegramUrl('/notifications?view=actions')}`;
+    return `TNG HRIS — ${heading}\n\n${lines.join('\n')}${agenda}\n\nOpen Pending Approvals on your dashboard:\n${telegramUrl(dashboardApprovalsPath)}`;
   }
   let message = templates[job.category] || 'You have a new notification. Sign in to HRIS to review it.';
   if (due && ['task_assigned','task_due','task_overdue','nte_due'].includes(job.category)) message += `\nDue: ${due}.`;
@@ -130,7 +131,9 @@ export async function drainTelegram(jobId?: string, rpc=telegramRpc, send=telegr
   while (results.length < 25 && Date.now()-started < 42000) {
     const jobs=await rpc('claim',{job_id:jobId || null});
     if (!jobs?.length) break;
-    const job=jobs[0], delivery=await send(job.chat_id,telegramMessage(job),job.path,job.group?'Open Operations Station':job.category==='guest_manager_request'?'Acknowledge guest request':job.category==='oncall'?'Review on-call request':job.category==='approval_digest'?'Review approvals':job.category==='digest'?'Open my pending work':job.category?.startsWith('task_')?'Open task in HRIS':'Open in HRIS');
+    const job=jobs[0];
+    const isDigest=job.category==='approval_digest' || job.category==='digest';
+    const delivery=await send(job.chat_id,telegramMessage(job),isDigest ? dashboardApprovalsPath : job.path,job.group?'Open Operations Station':job.category==='guest_manager_request'?'Acknowledge guest request':job.category==='oncall'?'Review on-call request':isDigest?'Open Pending Approvals':job.category?.startsWith('task_')?'Open task in HRIS':'Open in HRIS');
     const result={id:job.id,lease:job.lease,...(job.group?{group:true}:{}),...delivery};
     await rpc('finish',{results:[result]}); results.push(result);
     if (jobId || delivery.status==='retry') break;
