@@ -27,7 +27,7 @@ createRoot(document.querySelector('main')).render(<BrowserRouter><Routes><Route 
 const replacements={
  useAuth:`import {useSyncExternalStore} from 'react';const subscribe=fn=>{window.addEventListener('signed',fn);return()=>window.removeEventListener('signed',fn);};
  export const useAuth=()=>{const signed=useSyncExternalStore(subscribe,()=>window.signed);
- return {user:signed?{id:'LOGIN-ID'}:null,login:async()=>{window.signed=true;window.dispatchEvent(new Event('signed'));return {id:'LOGIN-ID'};}}};`,
+ return {user:signed?{id:'LOGIN-ID',status:'Active'}:null,login:async()=>{window.signed=true;window.dispatchEvent(new Event('signed'));return {id:'LOGIN-ID',status:'Active'};}}};`,
  AuthContext:'export class DeviceConflictError extends Error{};export class SupabaseAuthError extends Error{};',
  evaluationService:'export async function resolveCurrentHrisUserId(){return window.profile;}',
  supabaseClient:`export const supabase={from(table){
