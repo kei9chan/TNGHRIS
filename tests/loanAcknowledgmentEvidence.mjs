@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import {readFileSync,readdirSync} from 'node:fs';
+import {PGlite} from '@electric-sql/pglite';
+import {build} from 'esbuild';
+import puppeteer from 'puppeteer-core';
+import {createServer} from 'node:http';
+import {once} from 'node:events';
+
+const db=new PGlite();
+const id=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const own=id(1),scope=id(2),reviewer=id(3),outside=id(4);
+const rows=[1,2,3,4].map(n=>id(n+10));
+const sql=(q,args=[])=>db.query(q,args);
+await db.exec(`create schema private;create schema inventory_recon;create role anon;create role authenticated;
+create table public.hris_users(id uuid primary key,full_name text);
+create table public.payroll_debts(id uuid primary key,record_number text,status text,scope_id uuid);
+create table private.loan_acknowledgments(id uuid primary key,debt_id uuid,employee_id uuid,version int,snapshot jsonb,state text,note text,signature text,signer_name text,responded_at timestamptz,consent_text text);
+create function inventory_recon.actor() returns uuid language sql as $$select current_setting('test.actor')::uuid$$;
+create function private.loan_can_view(uuid) returns boolean language sql as $$select current_setting('test.actor')='\${reviewer}' and $1='\${scope}'::uuid$$;
+create function private.loan_transfer_consent() returns text language sql as $$select 'Current consent'::text$$;`);
+const migration=readdirSync('supabase/migrations').find(n=>n.endsWith('_loan_acknowledgment_evidence_form.sql'));
+await db.exec(readFileSync('supabase/migrations/'+migration,'utf8'));
+await sql('insert into hris_users values($1,$2)',[own,'Fixture Employee']);
+await sql('insert into payroll_debts values($1,$2,$3,$4)',[id(5),'LD-TEST','Draft',scope]);
+for (const [i,state] of ['Acknowledged','Acknowledged','Disputed','Pending'].entries()){
+ await sql('insert into private.loan_acknowledgments values($1,$2,$3,$4,$5,$6,$7,$8,$9,case when $6=\'Pending\' then null else now() end,$10)',[rows[i],id(5),own,i+1,JSON.stringify({opening:1250,original:1500,paid:250,installment:125,balance_as_of:'2026-12-01'}),state,i===2?'Reported difference':'',i===0?'data:image/png;base64,iVBORw0KGgo=':null,i===0?'Fixture Employee':null,i===0?'Saved consent':null]);
+}
+const actor=who=>sql("select set_config('test.actor',$1,false)",[who]);
+const form=async key=>(await sql('select public.loan_acknowledgment_form($1) as form',[key])).rows[0].form;
+await actor(outside);assert.equal(await form(rows[0]),null);
+await actor(reviewer);assert.equal((await form(rows[0])).consent_text,'Saved consent');assert.equal((await form(rows[3])).can_respond,false);
+await actor(own);assert.equal((await form(rows[3])).can_respond,true);assert.equal((await form(rows[1])).signature,null);
+const harness=`import React from 'react';import {createRoot} from 'react-dom/client';import {BrowserRouter,Route,Routes} from 'react-router-dom';import {LoanFormLink} from './modules/payroll/LoanFormLink';import Form from './modules/payroll/LoanAcknowledgmentForm';createRoot(document.querySelector('main')).render(<BrowserRouter><Routes><Route path="/" element={<LoanFormLink row={{id:'${rows[0]}',state:'Acknowledged',signature:'present'}}/>}/><Route path="/loan-acknowledgments/:id" element={<Form/>}/></Routes></BrowserRouter>);`;
+const result=await build({stdin:{contents:harness,resolveDir:process.cwd(),loader:'tsx'},bundle:true,platform:'browser',write:false,
+ define:{'process.env.NODE_ENV':'"production"','import.meta.env':'{}'},plugins:[{name:'fixtures',setup(b){
+ b.onLoad({filter:/services\/supabaseClient\.ts$/},()=>({contents:"export const supabase={rpc:async(n,a)=>({data:await (await fetch('/fixture/'+a.p_id)).json()})}"}));
+ b.onLoad({filter:/hooks\/useAuth\.(tsx|ts)$/},()=>({contents:"export const useAuth=()=>({user:{id:'fixture'}})"}));
+ }}]});
+const server=createServer(async(req,res)=>{
+ if(req.url==='/app.js'){res.setHeader('Content-Type','application/javascript');return res.end(result.outputFiles[0].contents);}
+ if(req.url.startsWith('/fixture/')){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(await form(req.url.split('/').at(-1))));}
+ res.setHeader('Content-Type','text/html');res.end('<!doctype html><main></main><script src="/app.js"></script>');
+});
+server.listen(0,'127.0.0.1');await once(server,'listening');
+const browser=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});
+try{
+ await actor(reviewer);const page=await browser.newPage();page.setDefaultTimeout(8000);const origin='http://127.0.0.1:'+server.address().port;
+ await page.goto(origin);await page.waitForSelector('a');await page.click('a');await page.waitForSelector('img[alt="Recorded employee signature"]');
+ assert.equal(page.url(),origin+'/loan-acknowledgments/'+rows[0]);assert.match(await page.$eval('article',el=>el.innerText),/Saved consent/);
+ for(const [i,expected] of [[1,'No signature was captured'],[2,'Reported difference'],[3,'Pending employee signature']]){
+  await page.goto(origin+'/loan-acknowledgments/'+rows[i]);await page.waitForSelector('article');assert.ok((await page.$eval('article',el=>el.innerText)).includes(expected));assert.equal(await page.$('img'),null);
+ }
+ await actor(outside);await page.reload();await page.waitForSelector('[role=alert]');assert.equal(await page.$('article'),null);
+}finally{await browser.close();server.close();await db.close();}

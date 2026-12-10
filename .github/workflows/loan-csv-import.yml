@@ -7,6 +7,11 @@ on:
       - 'modules/payroll/loanImport.ts'
       - 'modules/payroll/LoanImportTemplate.tsx'
       - 'supabase/migrations/*loan_csv_review_drafts.sql'
+      - 'modules/payroll/LoanAcknowledgment*.tsx'
+      - 'modules/payroll/LoanFormLink.tsx'
+      - 'modules/payroll/CompanyLoanRegister.tsx'
+      - 'supabase/migrations/*loan_acknowledgment_evidence_form.sql'
+      - 'tests/loanAcknowledgmentEvidence.mjs'
       - 'tests/loanCsv*'
       - 'tests/fixtures/loanCsvDatabase.mjs'
       - '.github/workflows/loan-csv-import.yml'
@@ -26,6 +31,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: node tests/loanDeductionStartDateTest.mjs
+      - run: node tests/loanAcknowledgmentEvidence.mjs
       - run: node tests/loanCsvImportTest.mjs
       - run: node tests/loanCsvImportBrowser.mjs
         env:
