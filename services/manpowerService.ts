@@ -178,11 +178,12 @@ export const previewManpowerApprovalRoute = async (businessUnitId: string): Prom
 
 type CreateManpowerRequestInput = Partial<ManpowerRequest> & { dateNeeded?: string };
 
-export const createManpowerRequest = async (request: CreateManpowerRequestInput, user: User): Promise<ManpowerRequest> => {
+export const createManpowerRequest = async (request: CreateManpowerRequestInput, user: User, submissionId = crypto.randomUUID()): Promise<ManpowerRequest> => {
   const coverageDays = request.coverageDays || [];
   const startDate = request.startDate || coverageDays[0]?.date || normalizeCalendarDate(request.dateNeeded || request.date);
   const endDate = request.endDate || coverageDays[coverageDays.length - 1]?.date || startDate;
   const payload = {
+    submissionId,
     businessUnitId: request.businessUnitId || user.businessUnitId || null,
     businessUnitName: request.businessUnitName || user.businessUnit || '',
     requesterId: user.id,
