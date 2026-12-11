@@ -13,6 +13,8 @@ const reviewUi = await readFile(new URL('../components/payroll/ManpowerReviewMod
 const service = await readFile(new URL('../services/manpowerService.ts', import.meta.url), 'utf8');
 const migration = await readFile(new URL('../supabase/migrations/20260922004715_on_call_multiday_clarification_workflow.sql', import.meta.url), 'utf8');
 
+const supplemental = await readFile(new URL('../supabase/migrations/20261211100539_allow_additional_on_call_coverage.sql', import.meta.url), 'utf8');
+
 const item = (department, requiredFte, reportingFte, ratePerDay) => ({
   id: department, role: department, departmentId: department, departmentName: department,
   requiredFte, reportingFte, onCallNeeded: Math.max(requiredFte - reportingFte, 0),
@@ -66,13 +68,15 @@ check('5. Multiple departments are summed independently', () => {
   assert.deepEqual(result, { coverageDays: 1, staffDays: 3, cost: 2500 });
 });
 
-check('6. Overlapping pending or approved coverage is blocked', () => {
-  assert.match(migration, /status in\('Pending','Approved'\)/);
-  assert.match(migration, /already overlaps this department and date/);
+check('6. Additional requests may overlap and a retry uses the same submission ID', () => {
+  assert.doesNotMatch(supplemental, /already overlaps this department and date/);
+  assert.match(supplemental, /Each department may appear only once per coverage date/);
+  assert.match(requestUi, /submissionId\.current \?\?= crypto\.randomUUID\(\)/);
+  assert.match(supplemental, /previous_request\.submission_hash=submitted_hash/);
 });
 
 check('7. Approval keeps mobile actions accessible and creates linked daily records', () => {
-  assert.match(reviewUi, /viewportFit footer=\{footer\}/);
+  assert.match(reviewUi, /viewportFit footer=\{actionMode === 'none' \|\| !canAct \? footer : undefined\}/);
   assert.match(reviewUi, />Reject</);
   assert.match(reviewUi, />Request clarification</);
   assert.match(migration, /create table if not exists public\.on_call_daily_records/);

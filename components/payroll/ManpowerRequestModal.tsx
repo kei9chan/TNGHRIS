@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BusinessUnit, Department, ManpowerCoverageDay, ManpowerRequest, ManpowerRequestItem } from '../../types';
 import { supabase } from '../../services/supabaseClient';
 import { createManpowerRequest, previewManpowerApprovalRoute, respondToManpowerClarification } from '../../services/manpowerService';
@@ -71,6 +71,12 @@ const ManpowerRequestModal: React.FC<ManpowerRequestModalProps> = ({ isOpen, onC
   const [departments, setDepartments] = useState<Department[]>([]);
   const [departmentRates, setDepartmentRates] = useState<Record<string, number>>({});
   const [loadingKeys, setLoadingKeys] = useState<Set<string>>(new Set());
+  const submissionId = useRef<string | null>(null);
+  const submitInFlight = useRef(false);
+  useEffect(() => {
+    if (!isOpen) submissionId.current = null;
+  }, [isOpen]);
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
   const [approvalRoute, setApprovalRoute] = useState<Awaited<ReturnType<typeof previewManpowerApprovalRoute>> | null>(null);
@@ -224,6 +230,8 @@ const ManpowerRequestModal: React.FC<ManpowerRequestModalProps> = ({ isOpen, onC
     if (!businessUnit) return setFormError('Select a valid Business Unit.');
     if (!isClarificationResponse && approvalRouteLoading) return setFormError('Checking the approval route. Wait a moment and submit again.');
     if (!isClarificationResponse && !approvalRoute?.valid) return setFormError(approvalRoute?.message || 'The required approvers could not be resolved.');
+    if (submitInFlight.current) return;
+    submitInFlight.current = true;
     setIsSubmitting(true); setFormError('');
     try {
       const payload = {
@@ -237,11 +245,11 @@ const ManpowerRequestModal: React.FC<ManpowerRequestModalProps> = ({ isOpen, onC
       };
       const saved = isClarificationResponse && requestToEdit
         ? await respondToManpowerClarification(requestToEdit.id, clarificationResponse, payload)
-        : await createManpowerRequest(payload, user);
+        : await createManpowerRequest(payload, user, submissionId.current ??= crypto.randomUUID());
       onSave(saved); onClose();
     } catch (submitError: any) {
       setFormError(submitError?.message || 'Failed to submit the on-call request.');
-    } finally { setIsSubmitting(false); }
+    } finally { submitInFlight.current = false; setIsSubmitting(false); }
   };
 
   return (
@@ -287,7 +295,7 @@ const ManpowerRequestModal: React.FC<ManpowerRequestModalProps> = ({ isOpen, onC
           </article>)}
         </section>
 
-        <section className="grid gap-3 rounded-2xl bg-slate-950 p-5 text-white sm:grid-cols-3"><div><p className="text-xs font-bold uppercase tracking-wide text-slate-400">Coverage days</p><p className="mt-1 text-3xl font-black">{totals.coverageDays}</p></div><div><p className="text-xs font-bold uppercase tracking-wide text-slate-400">Total staff-days</p><p className="mt-1 text-3xl font-black text-orange-300">{totals.staffDays}</p></div><div><p className="text-xs font-bold uppercase tracking-wide text-slate-400">Total request cost</p><p className="mt-1 text-3xl font-black text-emerald-300">₱{totals.cost.toLocaleString()}</p></div><p className="sm:col-span-3 text-xs text-slate-300">On-call staff needed = max(Required FTE − Reporting FTE, 0). Daily cost = On-call needed × Rate per staff per day.</p></section>
+        <section className="grid gap-3 rounded-2xl bg-slate-950 p-5 text-white sm:grid-cols-3"><div><p className="text-xs font-bold uppercase tracking-wide text-slate-400">Coverage days</p><p className="mt-1 text-3xl font-black">{totals.coverageDays}</p></div><div><p className="text-xs font-bold uppercase tracking-wide text-slate-400">Total staff-days</p><p className="mt-1 text-3xl font-black text-orange-300">{totals.staffDays}</p></div><div><p className="text-xs font-bold uppercase tracking-wide text-slate-400">Total request cost</p><p className="mt-1 text-3xl font-black text-emerald-300">₱{totals.cost.toLocaleString()}</p></div><p className="sm:col-span-3 text-xs text-slate-300">On-call staff needed = max(Required FTE − Reporting FTE, 0). Daily cost = On-call needed × Rate per staff per day. For additional coverage, enter only the extra staff-days being requested.</p></section>
       </div>
     </Modal>
   );
