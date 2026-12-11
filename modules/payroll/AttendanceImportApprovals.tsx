@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {supabase} from '../../services/supabaseClient';
 
+import {historicalPayDecisions} from './payrollTaskReview';
 import AttendancePayDecisions,{AttendancePayDecision} from './AttendancePayDecisions';
 type Change={row:number;employeeId:string;employee:string;workDate:string;beforeStatus:string;beforeSource:string;
  beforeEvents:{type:string;timestamp:string}[];afterStatus:string;afterEvents:{type:string;timestamp:string}[];
@@ -82,7 +83,7 @@ export default function AttendanceImportApprovals({scope,from,to,onApplied,onDec
       <div className="mt-4 flex flex-wrap gap-2">{stale?<button type="button" className={`${button} bg-violet-600 text-white`} disabled={busy} onClick={()=>void decide(item.id,'refresh')}>{refreshToHR?'Refresh and send to HR':'Refresh for BOD review'}</button>:<button type="button" className={`${button} bg-violet-600 text-white`} disabled={busy||!allSelected||!item.preview.ready} onClick={()=>void decide(item.id,'approve')}>{item.status==='pending_bod'?`Approve and apply ${item.preview.ready} fixes`:`Approve ${item.preview.ready} fixes → send to BOD`}</button>}<button className={button} disabled={busy||(notes[item.id]||'').trim().length<3} onClick={()=>void decide(item.id,'return')}>Return for correction</button><button className={button} disabled={busy||(notes[item.id]||'').trim().length<3} onClick={()=>void decide(item.id,'reject')}>Reject</button></div><p className="mt-2 text-xs text-slate-500">The whole eligible batch is approved in one click. To exclude a row, return the file for correction; no hidden partial import.</p></div>}
     </div></article>;
   })}</div>
-  {history.filter(item=>item.payDecisions?.length).map(item=><AttendancePayDecisions key={item.id} items={item.payDecisions||[]}/>)}
+  <AttendancePayDecisions items={historicalPayDecisions(history)}/>
   {!!history.length&&<details className="mt-5 text-sm"><summary className="cursor-pointer font-semibold">Previous attendance decisions ({history.length})</summary><ul className="mt-3 space-y-2">{history.map(item=><li key={item.id} className="rounded-lg border p-3">{item.filename} · {label(item.status)} · {item.preview.ready} rows{item.decision_note?` · ${item.decision_note}`:''}</li>)}</ul></details>}
  </section>;
 }
