@@ -87,7 +87,8 @@ export const saveOtRequest = async (
   request: Partial<OTRequest>,
   status: OTStatus,
   user: User,
-  managerIsBOD: boolean = false
+  managerIsBOD: boolean = false,
+  filingId?: string
 ): Promise<OTRequest> => {
   let finalStatus = status;
   if (status === OTStatus.Submitted && managerIsBOD) {
@@ -114,9 +115,12 @@ export const saveOtRequest = async (
 
   const query = request.id
     ? supabase.from('ot_requests').update(payload).eq('id', request.id).select().single()
-    : supabase.from('ot_requests').insert(payload).select().single();
+    : supabase.from('ot_requests').insert(filingId ? { ...payload, id: filingId } : payload).select().single();
 
   const { data, error } = await query;
+  if (error?.code === '23505' && error.message.includes('ot_requests_pkey') && filingId) {
+    throw new Error(`This filing was already saved as OT-${filingId.slice(0, 8).toUpperCase()}. Close the form and open My Requests to view it.`);
+  }
   if (error) throw new Error(error.message || 'Failed to save OT request');
   return mapRow(data as OtRequestRow);
 };
