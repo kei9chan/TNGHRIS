@@ -23,7 +23,7 @@ import {
 interface OTRequestModalProps {
     isOpen: boolean;
     onClose: () => void;
-    onSave: (request: Partial<OTRequest>, status: OTStatus) => void;
+    onSave: (request: Partial<OTRequest>, status: OTStatus, filingId?: string) => Promise<void> | void;
     onApproveOrReject: (request: Partial<OTRequest>, newStatus: OTStatus.Approved | OTStatus.Rejected, details: { approvedHours?: number, managerNote?: string }) => void | Promise<void>;
     requestToEdit: OTRequest | null;
     attendanceRecords: AttendanceRecord[];
@@ -94,6 +94,9 @@ const OTRequestModal: React.FC<OTRequestModalProps> = ({ isOpen, onClose, onSave
     useEffect(()=>setConfirmedOvernight(false),[request.startTime,request.endTime,request.date,request.endDate,isOpen]);
     const [rejecting, setRejecting] = useState(false);
     const [deciding, setDeciding] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const saveInFlight = useRef(false);
+    const filingId = useRef<string | undefined>(undefined);
     const decisionInFlight = useRef(false);
     const [warnings, setWarnings] = useState<string[]>([]);
     const [shiftInfo, setShiftInfo] = useState<string>('');
@@ -114,6 +117,7 @@ const OTRequestModal: React.FC<OTRequestModalProps> = ({ isOpen, onClose, onSave
             return;
         }
         initializedRef.current = currentKey;
+        filingId.current = undefined;
 
         const initialRequest = requestToEdit || {
             employeeId: user?.id,
@@ -274,7 +278,8 @@ const OTRequestModal: React.FC<OTRequestModalProps> = ({ isOpen, onClose, onSave
         setRequest(prev => ({ ...prev, attachmentUrl: key }));
     };
 
-    const handleSaveDraftOrSubmit = (status: OTStatus) => {
+    const handleSaveDraftOrSubmit = async (status: OTStatus) => {
+        if (saveInFlight.current) return;
         setError('');
         if (!request.date || (!request.requestedMinutes && (!request.startTime || !request.endTime)) || !request.reason) {
             setError('Please fill out all required fields.');
@@ -289,7 +294,17 @@ const OTRequestModal: React.FC<OTRequestModalProps> = ({ isOpen, onClose, onSave
             setError('Confirm the overnight dates and AM/PM times shown below before submitting.');
             return;
         }
-        onSave(request, status);
+        saveInFlight.current = true;
+        setSaving(true);
+        try {
+            if (!request.id && !filingId.current) filingId.current = crypto.randomUUID();
+            await onSave(request, status, filingId.current);
+        } catch (error) {
+            setError(error instanceof Error ? error.message : 'Could not save this overtime request.');
+        } finally {
+            saveInFlight.current = false;
+            setSaving(false);
+        }
     };
 
     const recordDecision = async (status: OTStatus.Approved | OTStatus.Rejected, hours: number) => {
@@ -372,9 +387,9 @@ const OTRequestModal: React.FC<OTRequestModalProps> = ({ isOpen, onClose, onSave
                     Duration: {formatApprovalNumber(plannedHours)} Hours
                 </span>
                 <div className="flex flex-col gap-2 w-full sm:w-auto sm:flex-row sm:gap-2">
-                    <Button variant="secondary" onClick={onClose} className="w-full sm:w-auto">Cancel</Button>
-                    <Button onClick={() => handleSaveDraftOrSubmit(OTStatus.Draft)} className="w-full sm:w-auto">Save Draft</Button>
-                    <Button variant="primary" onClick={() => handleSaveDraftOrSubmit(OTStatus.Submitted)} className="w-full sm:w-auto">Submit</Button>
+                    <Button variant="secondary" disabled={saving} onClick={onClose} className="w-full sm:w-auto">Cancel</Button>
+                    <Button disabled={saving} onClick={() => handleSaveDraftOrSubmit(OTStatus.Draft)} className="w-full sm:w-auto">Save Draft</Button>
+                    <Button variant="primary" disabled={saving} onClick={() => handleSaveDraftOrSubmit(OTStatus.Submitted)} className="w-full sm:w-auto">Submit</Button>
                 </div>
             </div>
         )
@@ -383,7 +398,7 @@ const OTRequestModal: React.FC<OTRequestModalProps> = ({ isOpen, onClose, onSave
     return (
         <Modal acknowledgmentRequestType={!requestToEdit || requestToEdit.status === OTStatus.Draft ? "Overtime" : undefined} acknowledgmentDraft={!!requestToEdit}
             isOpen={isOpen}
-            onClose={() => { if (!decisionInFlight.current) onClose(); }}
+            onClose={() => { if (!decisionInFlight.current && !saveInFlight.current) onClose(); }}
             title={requestToEdit ? `Overtime Request: ${requestToEdit.id}` : 'New Overtime Request'}
             footer={renderFooter()}
         >

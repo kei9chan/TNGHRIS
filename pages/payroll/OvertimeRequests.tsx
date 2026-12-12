@@ -376,7 +376,7 @@ const OvertimeRequests: React.FC = () => {
         }
     };
 
-    const handleSaveRequest = async (requestToSave: Partial<OTRequest>, status: OTStatus) => {
+    const handleSaveRequest = async (requestToSave: Partial<OTRequest>, status: OTStatus, filingId?: string) => {
         if (!user) return;
         if (!otAccess.canRequest) {
             alert('You do not have permission to file an OT request.');
@@ -399,7 +399,7 @@ const OvertimeRequests: React.FC = () => {
         };
 
         try {
-            const saved = await saveOtRequest(updatedRequestData, status, user, false);
+            const saved = await saveOtRequest(updatedRequestData, status, user, false, filingId);
             setRequests(prev => {
                 const existing = prev.find(r => r.id === saved.id);
                 if (existing) {
@@ -427,7 +427,7 @@ const OvertimeRequests: React.FC = () => {
                 }
             }
         } catch (error: any) {
-            alert(error?.message || 'Failed to save OT request.');
+            throw new Error(error?.message || 'Failed to save OT request.');
         }
     };
 
