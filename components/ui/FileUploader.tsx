@@ -9,6 +9,7 @@ interface FileUploaderProps {
   onFileRemove?: () => void | Promise<void>;
   maxSize?: number; // in bytes
   inputId?: string;
+  selectedFileName?: string; // Retain selection when the careers step remounts.
   existingFileUrl?: string; // URL of previously uploaded file
   readOnly?: boolean; // If true, hide upload UI and only show existing file
   disabled?: boolean; // If true, disable file input and show uploading state
@@ -43,6 +44,7 @@ const FileUploader: React.FC<FileUploaderProps> = ({
   onFileRemove,
   maxSize,
   inputId,
+  selectedFileName,
   existingFileUrl,
   readOnly,
   disabled,
@@ -100,6 +102,7 @@ const FileUploader: React.FC<FileUploaderProps> = ({
       setFile(selectedFile);
       onFileUpload(selectedFile);
     } else {
+        if (selectedFileName !== undefined) onFileRemove?.();
         setFile(null);
     }
   };
@@ -113,9 +116,10 @@ const FileUploader: React.FC<FileUploaderProps> = ({
         setFile(droppedFile);
         onFileUpload(droppedFile);
     } else {
+        if (selectedFileName !== undefined) onFileRemove?.();
         setFile(null);
     }
-  }, [onFileUpload]);
+  }, [onFileUpload, selectedFileName, onFileRemove]);
 
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -145,7 +149,7 @@ const FileUploader: React.FC<FileUploaderProps> = ({
   const acceptedTypesLabel = allowedExtensions.join(', ').toUpperCase();
 
   // Show the preview of the newly selected file
-  const showNewFilePreview = file && !error;
+  const showNewFilePreview = (file || selectedFileName) && !error;
   // Show the existing uploaded file (for reviewers or returning users)
   const showExistingFile = !file && existingFileUrl;
 
@@ -182,7 +186,7 @@ const FileUploader: React.FC<FileUploaderProps> = ({
   return (
     <div>
         {/* Dropzone - hide if file is selected */}
-        {!file && !existingFileUrl && (
+        {!file && !selectedFileName && !existingFileUrl && (
           <div 
               onDrop={disabled ? undefined : handleDrop}
               onDragOver={disabled ? undefined : handleDragOver}
@@ -215,9 +219,11 @@ const FileUploader: React.FC<FileUploaderProps> = ({
           <div className="flex items-center justify-between mb-3">
             <div>
               <p className="font-semibold text-gray-800 dark:text-gray-200">Selected file:</p>
-              <p className="text-sm text-gray-600 dark:text-gray-400">{file.name} ({(file.size / 1024 / 1024).toFixed(2)} MB)</p>
+              <p className="break-all text-sm text-gray-600 dark:text-gray-400">{file?.name || selectedFileName} {file && <>({(file.size / 1024 / 1024).toFixed(2)} MB)</>}</p>
             </div>
             <button
+              type="button"
+              disabled={disabled && selectedFileName !== undefined}
               onClick={handleRemoveFile}
               className="text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 p-1 rounded-full hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors"
               title="Remove file"
@@ -243,7 +249,7 @@ const FileUploader: React.FC<FileUploaderProps> = ({
               <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8 text-indigo-500 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
-              <span className="text-sm text-gray-600 dark:text-gray-300">{file.name}</span>
+              <span className="break-all text-sm text-gray-600 dark:text-gray-300">{file?.name || selectedFileName}</span>
             </div>
           )}
         </div>

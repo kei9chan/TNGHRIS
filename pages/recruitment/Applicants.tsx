@@ -474,14 +474,22 @@ const Applicants: React.FC = () => {
 
 
     const handleSaveApplicant = async ({ candidateData, jobPostId, coverLetter, resumeFile, resumeLink }: { candidateData: Omit<Candidate, 'id'>, jobPostId: string, coverLetter: string, resumeFile?: File | null, resumeLink?: string }) => {
-        let resumeUrl = resumeLink || '';
+        let filePath: string | null = null;
         try {
-            // Upload file if provided
+            const applicationId = crypto.randomUUID();
             if (resumeFile) {
-                const path = `resumes/${Date.now()}-${resumeFile.name}`;
-                const { error: uploadError } = await supabase.storage.from('recruitment-uploads').upload(path, resumeFile, { upsert: false });
+                const types: Record<string, string> = {
+                    'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png',
+                    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+                    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+                };
+                const ext = types[resumeFile.type] || resumeFile.name.split('.').pop()?.toLowerCase();
+                if (!ext || !['pdf', 'png', 'jpg', 'jpeg', 'docx', 'xlsx'].includes(ext)) throw new Error();
+                filePath = 'resumes/staff/' + applicationId + '.' + ext;
+                const body = new File([resumeFile], 'resume.' + ext, { type: resumeFile.type });
+                const { error: uploadError } = await supabase.storage.from('recruitment-uploads')
+                    .upload(filePath, body, { upsert: false, cacheControl: '0' });
                 if (uploadError) throw uploadError;
-                resumeUrl = path;
             }
 
             const { data: insertedCandidate, error: candErr } = await supabase.from('job_candidates').insert({
@@ -490,7 +498,7 @@ const Applicants: React.FC = () => {
                 email: candidateData.email,
                 phone: candidateData.phone,
                 source: candidateData.source,
-                portfolio_url: candidateData.portfolioUrl || resumeUrl || null,
+                portfolio_url: candidateData.portfolioUrl || null,
                 tags: candidateData.tags || [],
                 consent_at: candidateData.consentAt || new Date(),
             }).select().single();
@@ -498,12 +506,15 @@ const Applicants: React.FC = () => {
 
             const jobPost = jobPosts.find(post => post.id === jobPostId);
             const { data: insertedApp, error: appErr } = await supabase.from('job_applications').insert({
+                id: applicationId,
                 candidate_id: insertedCandidate.id,
                 job_post_id: jobPostId,
                 requisition_id: jobPost?.requisitionId || null,
                 stage: ApplicationStage.New,
                 cover_letter: coverLetter,
-                resume_url: resumeUrl || null,
+                resume_file_path: filePath,
+                resume_link: resumeLink?.trim() || null,
+                resume_url: resumeLink?.trim() || null,
             }).select().single();
             if (appErr) throw appErr;
 
@@ -527,6 +538,8 @@ const Applicants: React.FC = () => {
                 stage: insertedApp.stage as ApplicationStage,
                 notes: insertedApp.notes || '',
                 coverLetter: insertedApp.cover_letter || undefined,
+                resumeFilePath: insertedApp.resume_file_path || undefined,
+                resumeLink: insertedApp.resume_link || undefined,
                 resumeUrl: insertedApp.resume_url || undefined,
                 createdAt: insertedApp.created_at ? new Date(insertedApp.created_at) : new Date(),
                 updatedAt: insertedApp.updated_at ? new Date(insertedApp.updated_at) : new Date(),
@@ -535,9 +548,8 @@ const Applicants: React.FC = () => {
             setApplications(prev => [...prev, newApp]);
             logActivity(user, 'CREATE', 'Application', newApp.id, `Added new applicant: ${newCand.firstName} ${newCand.lastName}`);
             setIsAddModalOpen(false);
-        } catch (err: any) {
-            console.error('Failed to save applicant', err);
-            alert(err?.message || 'Failed to save applicant.');
+        } catch {
+            alert('Failed to save applicant. Check the applicant list before retrying.');
         }
     };
 
