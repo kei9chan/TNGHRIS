@@ -1,3 +1,4 @@
+import { externalCareerLink } from '../../services/careerResume';
 import React, { useState, useMemo, useEffect } from 'react';
 import { Candidate, CandidateSource, JobPostStatus, JobPost, BusinessUnit, JobRequisition } from '../../types';
 import Modal from '../ui/Modal';
@@ -75,13 +76,17 @@ const AddApplicantModal: React.FC<AddApplicantModalProps> = ({ isOpen, onClose, 
             return;
         }
 
+        if (resumeLink && !externalCareerLink(resumeLink.trim())) {
+            setError('Enter an external resume link or clear the link and attach a file.');
+            return;
+        }
         const candidateData = {
             firstName,
             lastName,
             email,
             phone,
             source,
-            portfolioUrl: resumeLink || '',
+            portfolioUrl: '',
             tags: [],
             consentAt: new Date(),
         };
@@ -148,7 +153,7 @@ const AddApplicantModal: React.FC<AddApplicantModalProps> = ({ isOpen, onClose, 
                     </div>
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Resume / CV</label>
-                        <FileUploader onFileUpload={setResumeFile} maxSize={5 * 1024 * 1024} />
+                        <FileUploader onFileUpload={setResumeFile} selectedFileName={resumeFile?.name || ''} onFileRemove={() => setResumeFile(null)} maxSize={5 * 1024 * 1024} />
                         <div className="relative my-3">
                             <div className="absolute inset-0 flex items-center" aria-hidden="true">
                                 <div className="w-full border-t border-gray-300 dark:border-gray-600" />

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { externalCareerLink as isValidUrl, noticeVersion, privateResume, recruitmentController } from '../../services/careerResume';
 import FileUploader from '../ui/FileUploader';
 import {
   ApplicantPageTheme,
@@ -45,8 +46,8 @@ interface FormState {
   earliestStartDate: string;
   resumeLink: string;
   resumeFileName: string;
-  resumeFileUrl: string;
-  resumeFilePath: string;
+  resumeProof: string;
+  resumeExtension: string;
   resumeUploadStatus: UploadStatus;
   resumeUploadError: string;
   roleAnswers: Record<string, string>;
@@ -68,8 +69,8 @@ const initialForm: FormState = {
   earliestStartDate: '',
   resumeLink: '',
   resumeFileName: '',
-  resumeFileUrl: '',
-  resumeFilePath: '',
+  resumeProof: '',
+  resumeExtension: '',
   resumeUploadStatus: 'idle',
   resumeUploadError: '',
   roleAnswers: {},
@@ -83,15 +84,6 @@ const newId = (): string => {
   bytes[8] = (bytes[8] & 63) | 128;
   const hex = Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-};
-
-const isValidUrl = (value: string): boolean => {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:';
-  } catch {
-    return false;
-  }
 };
 
 const asDateInput = (daysFromNow: number): string => {
@@ -205,6 +197,7 @@ const CareerApplicationPage: React.FC = () => {
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [submission, setSubmission] = useState<SubmissionResult | null>(null);
   const submitLock = useRef(false);
+  const uploadSequence = useRef(0);
   const submissionToken = useRef(newId());
 
   useEffect(() => {
@@ -282,50 +275,40 @@ const CareerApplicationPage: React.FC = () => {
   const updateForm = (changes: Partial<FormState>) => setForm(previous => ({ ...previous, ...changes }));
 
   const handleResumeUpload = async (file: File) => {
+    if (!theme || submitLock.current) return;
+    const seq = ++uploadSequence.current;
     updateForm({
-      resumeFileName: file.name,
-      resumeFileUrl: '',
-      resumeFilePath: '',
-      resumeUploadStatus: 'uploading',
-      resumeUploadError: '',
+      resumeFileName: file.name, resumeProof: '', resumeExtension: '',
+      resumeUploadStatus: 'uploading', resumeUploadError: '',
     });
     setValidationError('');
     try {
-      if (file.size > MAX_RESUME_SIZE) throw new Error(RESUME_SIZE_ERROR);
-      const lowerName = file.name.toLowerCase();
-      const validType = RESUME_MIME_TYPES.includes(file.type) || (file.type === '' && RESUME_EXTENSIONS.some(extension => lowerName.endsWith(extension)));
-      if (!validType) throw new Error(`Unsupported resume type. Use ${RESUME_EXTENSIONS.join(', ')}.`);
-
-      const safeName = file.name.replace(/[^a-z0-9._-]/gi, '-').replace(/-+/g, '-');
-      const path = `resumes/public/${newId()}-${safeName}`;
-      const uploadOptions: { upsert: boolean; contentType?: string } = { upsert: false };
-      if (file.type) uploadOptions.contentType = file.type;
-      const { error: uploadError } = await supabase.storage.from(RESUME_BUCKET).upload(path, file, uploadOptions);
-      if (uploadError) throw new Error(uploadError.message || 'The resume could not be uploaded.');
-
-      const { data: publicUrlData } = supabase.storage.from(RESUME_BUCKET).getPublicUrl(path);
-      updateForm({
-        resumeFileUrl: publicUrlData?.publicUrl || path,
-        resumeFilePath: path,
-        resumeUploadStatus: 'success',
-        resumeUploadError: '',
+      if (file.size > MAX_RESUME_SIZE || !file.size ||
+          (file.type && !RESUME_MIME_TYPES.includes(file.type))) throw new Error();
+      const upload = await privateResume(file, submissionToken.current, theme.slug, selectedJob?.id || null, newId());
+      if (seq !== uploadSequence.current) return;
+      const { error } = await supabase.storage.from(RESUME_BUCKET).upload(upload.path, upload.body, {
+        upsert: false, contentType: upload.body.type, cacheControl: '0',
       });
-    } catch (error: any) {
-      console.error('Resume upload failed', error);
-      updateForm({
-        resumeFileUrl: '',
-        resumeFilePath: '',
+      if (error) throw new Error();
+      if (seq === uploadSequence.current) updateForm({
+        resumeProof: upload.proof, resumeExtension: upload.ext, resumeUploadStatus: 'success',
+      });
+    } catch {
+      if (seq === uploadSequence.current) updateForm({
         resumeUploadStatus: 'error',
-        resumeUploadError: error?.message || 'Resume upload failed. Please remove the file and try again.',
+        resumeUploadError: 'Upload failed. Remove the file and try again, or choose a replacement.',
       });
     }
   };
 
   const handleResumeRemove = () => {
+    if (submitLock.current) return;
+    ++uploadSequence.current;
     updateForm({
       resumeFileName: '',
-      resumeFileUrl: '',
-      resumeFilePath: '',
+      resumeProof: '',
+      resumeExtension: '',
       resumeUploadStatus: 'idle',
       resumeUploadError: '',
     });
@@ -338,14 +321,15 @@ const CareerApplicationPage: React.FC = () => {
       if (!form.email.trim() || !/^\S+@\S+\.\S+$/.test(form.email.trim())) errors.push('Enter a valid email address.');
       if (!form.mobile.trim()) errors.push('Enter your mobile number.');
       if (collectCurrentCity && !form.currentCity.trim()) errors.push('Enter your current city or location.');
+      if (collectLinkedIn && form.linkedinUrl.trim() && !isValidUrl(form.linkedinUrl.trim())) errors.push('Enter an external LinkedIn or portfolio link.');
       const resumeLinkValue = form.resumeLink.trim();
       const hasValidResumeLink = allowResumeLink && Boolean(resumeLinkValue) && isValidUrl(resumeLinkValue);
-      const hasUploadedResume = form.resumeUploadStatus === 'success' && Boolean(form.resumeFileUrl);
+      const hasUploadedResume = form.resumeUploadStatus === 'success' && Boolean(form.resumeProof);
       if (!hasUploadedResume && !hasValidResumeLink) {
         errors.push(resumeLinkValue ? 'Please enter a valid resume link.' : MISSING_RESUME_ERROR);
       }
-      if (form.resumeUploadStatus === 'uploading' && !hasValidResumeLink) errors.push('Wait for the resume upload to finish.');
-      if (form.resumeUploadStatus === 'error' && !hasValidResumeLink) errors.push('Fix the resume upload error before continuing.');
+      if (form.resumeUploadStatus === 'uploading') errors.push('Wait for the resume upload to finish.');
+      if (form.resumeUploadStatus === 'error') errors.push('Fix the resume upload error before continuing.');
     }
     if (targetStep === 2 && hasRoleQuestions) {
       roleQuestions.filter(question => question.required && !String(form.roleAnswers[question.id] || '').trim()).forEach(question => errors.push(`Answer: ${question.label}`));
@@ -364,7 +348,7 @@ const CareerApplicationPage: React.FC = () => {
 
   const goToPreviousStep = () => {
     setValidationError('');
-    if (hasRoleQuestions && step > 1) setStep(1);
+    if (!submitLock.current && hasRoleQuestions && step > 1) setStep(1);
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -393,32 +377,42 @@ const CareerApplicationPage: React.FC = () => {
       const firstName = nameParts[0] || 'Applicant';
       const lastName = nameParts.slice(1).join(' ') || 'Applicant';
       const resumeLinkValue = allowResumeLink && isValidUrl(form.resumeLink.trim()) ? form.resumeLink.trim() : null;
-      const resumeValue = form.resumeFileUrl || resumeLinkValue || null;
-
 
       const { data, error } = await supabase.rpc('submit_public_career_application', {
         p_slug: theme.slug, p_job: liveJob?.id || null, p_token: submissionToken.current,
         p_candidate: {
           first_name: firstName, last_name: lastName, email: form.email.trim(), phone: form.mobile.trim(),
-          portfolio_url: (collectLinkedIn ? form.linkedinUrl.trim() : '') || resumeLinkValue || resumeValue,
+          portfolio_url: collectLinkedIn ? (form.linkedinUrl.trim() || null) : null,
           current_city: collectCurrentCity ? form.currentCity.trim() : null,
           linkedin_url: collectLinkedIn ? (form.linkedinUrl.trim() || null) : null,
           current_employer: collectCurrentEmployer ? (form.currentEmployer.trim() || null) : null,
           earliest_start_date: collectEarliestStartDate ? (form.earliestStartDate || null) : null,
         },
-        p_application: {consent: form.consent, resume_url: resumeValue, resume_link: resumeLinkValue,
-          resume_file_url: form.resumeFileUrl || null, resume_file_path: form.resumeFilePath || null,
+        p_application: {consent: form.consent, notice_version: noticeVersion, resume_link: resumeLinkValue,
+          upload_proof: form.resumeProof || null, upload_extension: form.resumeExtension || null,
           role_answers: form.roleAnswers},
       });
+      if (error?.message === 'Reattach your resume before submitting.') {
+        setStep(1);
+        updateForm({resumeProof: '', resumeExtension: '', resumeUploadStatus: 'error',
+          resumeUploadError: 'Reattach your resume before submitting.'});
+        submitLock.current = false;
+        return;
+      }
+      if (error?.message === 'This role is no longer accepting applications. Choose another open role.') setRoleClosed(true);
+      if (error?.message === 'Reload the current privacy notice.') {
+        submitLock.current = false;
+        setSubmitError('The privacy notice has changed. Refresh this page to read it and start again.');
+        return;
+      }
       if (error) throw error;
       const expectedReference = `APP-${submissionToken.current.replaceAll('-', '').toUpperCase()}`;
       if (data?.reference !== expectedReference) throw new Error('We could not confirm your application was saved. Your details are still here; please retry.');
       setSubmission({ reference: data.reference, roleTitle: liveJob?.title || 'General Application' });
       setHasSubmitted(true);
-    } catch (error: any) {
-      console.error('Application submission failed', error);
+    } catch {
       submitLock.current = false;
-      setSubmitError(error?.message || 'We could not submit your application. Please try again.');
+      setSubmitError('We could not confirm your application. Your details are still here. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -456,7 +450,7 @@ const CareerApplicationPage: React.FC = () => {
             <p className="mt-4 text-gray-600">Your application for <strong>{submission.roleTitle}</strong> has been submitted successfully.</p>
             <div className="mt-7 rounded-xl bg-gray-50 p-5 text-left">
               <p className="text-sm text-gray-500">Application reference</p>
-              <p className="mt-1 font-mono text-lg font-bold text-gray-900">{submission.reference}</p>
+              <p className="mt-1 break-all font-mono text-lg font-bold text-gray-900">{submission.reference}</p>
               <p className="mt-4 text-sm leading-6 text-gray-600">Our hiring team will review your information and contact you if your experience is a match. We typically respond within 2–3 business days.</p>
             </div>
             <Link to={openRolesPath} className="mt-8 inline-flex items-center justify-center rounded-md px-5 py-3 font-semibold text-white" style={{ backgroundColor: theme.primaryColor }}>Return to Open Roles</Link>
@@ -518,11 +512,19 @@ const CareerApplicationPage: React.FC = () => {
                 {collectCurrentCity && <div><FieldLabel htmlFor="current-city" required>Current city / location</FieldLabel><input id="current-city" value={form.currentCity} onChange={event => updateForm({ currentCity: event.target.value })} className={INPUT_CLASS} placeholder="e.g. Olongapo City, Zambales" /></div>}
                 {collectLinkedIn && <div className="md:col-span-2"><FieldLabel htmlFor="linkedin">LinkedIn or portfolio link <span className="font-normal text-gray-500">(optional)</span></FieldLabel><input id="linkedin" type="url" value={form.linkedinUrl} onChange={event => updateForm({ linkedinUrl: event.target.value })} className={INPUT_CLASS} placeholder="https://linkedin.com/in/yourprofile" /></div>}
                 <div className="md:col-span-2">
+                  <aside aria-labelledby="career-privacy" className="mb-4 space-y-2 rounded-lg bg-gray-50 p-4 text-sm leading-5 text-gray-700">
+                    <h3 id="career-privacy" className="font-semibold">Recruitment privacy notice</h3>
+                    <p>{recruitmentController(theme.slug)} Selecting a file uploads it immediately, even if you leave before submitting.</p>
+                    <p>Authorized HR staff, hiring managers and offer reviewers use your details to assess your application and contact you. Our hosting providers store the records.</p>
+                    <p>We keep unfinished uploads for 30 days and unsuccessful applications for 12 months after rejection. If hired, your records follow our employee records policy. A legal hold may require longer storage.</p>
+                    <p>To request access, correction or erasure, object to processing or withdraw consent, email <a className="break-all underline" href="mailto:hrs@thenextperience.com">hrs@thenextperience.com</a>.</p>
+                  </aside>
                   <FieldLabel htmlFor="resume-upload" required>Resume / CV</FieldLabel>
-                  <p className="mb-3 text-xs text-gray-500">Provide either a resume link or upload a file under 1 MB.</p>
-                  {allowResumeLink && !form.resumeFileUrl && <div className="mb-4"><FieldLabel htmlFor="resume-link">Resume link <span className="font-normal text-gray-500">(optional if you upload a file)</span></FieldLabel><input id="resume-link" type="url" value={form.resumeLink} onChange={event => updateForm({ resumeLink: event.target.value })} className={INPUT_CLASS} placeholder="https://drive.google.com/..." />{form.resumeLink.trim() && !hasValidResumeLink && <p className="mt-1 text-sm text-red-600">Please enter a valid resume link.</p>}</div>}
+                  <p className="mb-3 text-xs text-gray-500">{allowResumeLink ? 'Provide either a resume link or upload a file under 1 MB.' : 'Upload a file under 1 MB.'}</p>
+                  {allowResumeLink && !form.resumeProof && <div className="mb-4"><FieldLabel htmlFor="resume-link">Resume link <span className="font-normal text-gray-500">(optional if you upload a file)</span></FieldLabel><input id="resume-link" type="url" value={form.resumeLink} onChange={event => updateForm({ resumeLink: event.target.value })} className={INPUT_CLASS} placeholder="https://drive.google.com/..." />{form.resumeLink.trim() && !hasValidResumeLink && <p className="mt-1 text-sm text-red-600">Please enter a valid resume link.</p>}</div>}
                   <FileUploader
                     inputId="resume-upload"
+                    selectedFileName={form.resumeFileName}
                     onFileUpload={handleResumeUpload}
                     onFileRemove={handleResumeRemove}
                     disabled={form.resumeUploadStatus === 'uploading' || isSubmitting}
@@ -533,7 +535,7 @@ const CareerApplicationPage: React.FC = () => {
                     maxSizeErrorMessage={RESUME_SIZE_ERROR}
                     sizeLimitLabel="1MB"
                   />
-                  {form.resumeUploadStatus === 'uploading' && <p className="mt-2 text-sm font-medium text-indigo-600">Uploading {form.resumeFileName}…</p>}
+                  {form.resumeUploadStatus === 'uploading' && <p className="mt-2 break-all text-sm font-medium text-indigo-600">Uploading {form.resumeFileName}…</p>}
                   {form.resumeUploadStatus === 'success' && <p className="mt-2 text-sm font-medium text-green-600">Resume uploaded successfully. You can replace or remove it before submitting.</p>}
                   {form.resumeUploadError && <p className="mt-2 text-sm font-medium text-red-600" role="alert">{form.resumeUploadError}</p>}
                 </div>
@@ -550,13 +552,13 @@ const CareerApplicationPage: React.FC = () => {
 
             {((!hasRoleQuestions && step === 1) || (hasRoleQuestions && step === 2)) && <section className="space-y-6">
               <div><h2 className="text-2xl font-bold text-gray-900">{hasRoleQuestions ? 'Review your application' : 'Before you submit'}</h2><p className="mt-1 text-sm text-gray-600">Review your details and confirm your consent.</p></div>
-              {hasRoleQuestions && <div className="rounded-xl border border-gray-200 bg-gray-50 p-5"><h3 className="font-bold text-gray-900">Application review</h3><dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-gray-500">Applicant</dt><dd className="font-semibold text-gray-900">{form.fullName || 'Not provided'}</dd></div><div><dt className="text-gray-500">Email</dt><dd className="font-semibold text-gray-900">{form.email || 'Not provided'}</dd></div><div><dt className="text-gray-500">Role</dt><dd className="font-semibold text-gray-900">{roleTitle}</dd></div><div><dt className="text-gray-500">Resume</dt><dd className="font-semibold text-gray-900">{form.resumeFileName || (form.resumeLink ? 'Resume link provided' : 'Not provided')}</dd></div></dl></div>}
-              <label className="flex items-start gap-3 rounded-xl border border-gray-200 p-4 text-sm text-gray-700"><input type="checkbox" checked={form.consent} onChange={event => updateForm({ consent: event.target.checked })} className="mt-1 h-4 w-4 rounded border-gray-300" /> <span>I agree that the hiring team may use the information in this application to evaluate me for this opportunity and related recruitment communications.</span></label>
+              {hasRoleQuestions && <div className="rounded-xl border border-gray-200 bg-gray-50 p-5"><h3 className="font-bold text-gray-900">Application review</h3><dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-gray-500">Applicant</dt><dd className="font-semibold text-gray-900">{form.fullName || 'Not provided'}</dd></div><div><dt className="text-gray-500">Email</dt><dd className="font-semibold text-gray-900">{form.email || 'Not provided'}</dd></div><div><dt className="text-gray-500">Role</dt><dd className="font-semibold text-gray-900">{roleTitle}</dd></div><div><dt className="text-gray-500">Resume</dt><dd className="break-all font-semibold text-gray-900">{form.resumeFileName || (form.resumeLink ? 'Resume link provided' : 'Not provided')}</dd></div></dl></div>}
+              <label className="flex items-start gap-3 rounded-xl border border-gray-200 p-4 text-sm text-gray-700"><input type="checkbox" checked={form.consent} onChange={event => updateForm({ consent: event.target.checked })} className="mt-1 h-4 w-4 rounded border-gray-300" /> <span>I have read the recruitment privacy notice and agree that the hiring team may use the information in this application to evaluate me for this opportunity and related recruitment communications.</span></label>
             </section>}
 
             <div className="mt-9 flex flex-col-reverse gap-3 border-t border-gray-200 pt-6 sm:flex-row sm:items-center sm:justify-between">
               {hasRoleQuestions && step > 1 ? <button type="button" onClick={goToPreviousStep} className="rounded-md border border-gray-300 px-5 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-50">Back</button> : <Link to={openRolesPath} className="text-center text-sm font-semibold text-gray-600 hover:text-gray-900 sm:text-left">Back to Open Roles</Link>}
-              {hasRoleQuestions && step === 1 ? <button type="button" onClick={goToNextStep} className="rounded-md px-5 py-3 text-sm font-bold text-white" style={{ backgroundColor: theme.primaryColor }}>Continue to Role Questions →</button> : <button type="submit" disabled={isSubmitting || (form.resumeUploadStatus === 'uploading' && !hasValidResumeLink)} className="rounded-md px-5 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-60" style={{ backgroundColor: theme.primaryColor }}>{isSubmitting ? 'Submitting application…' : 'Submit Application'}</button>}
+              {hasRoleQuestions && step === 1 ? <button type="button" onClick={goToNextStep} className="rounded-md px-5 py-3 text-sm font-bold text-white" style={{ backgroundColor: theme.primaryColor }}>Continue to Role Questions →</button> : <button type="submit" disabled={isSubmitting || form.resumeUploadStatus === 'uploading'} className="rounded-md px-5 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-60" style={{ backgroundColor: theme.primaryColor }}>{isSubmitting ? 'Submitting application…' : 'Submit Application'}</button>}
             </div>
             <p className="mt-4 text-xs text-gray-500">* Required fields</p>
           </form>
