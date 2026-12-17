@@ -52,8 +52,9 @@ type Props={
     evaluations:Evaluation[];assignments:Assignment[];viewer:string;
     onCompliance:(e:Evaluation)=>void;onExtend?:(e:Evaluation)=>void;
     canPerform:(id:string)=>boolean;
+    removalControl?:(review:Review)=>React.ReactNode;
 };
-export default function ReviewMonitor({controls,evaluations,assignments,viewer,onCompliance,onExtend,canPerform}:Props){
+export default function ReviewMonitor({controls,evaluations,assignments,viewer,onCompliance,onExtend,canPerform,removalControl}:Props){
     const [data,setData]=useState<Review[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[retry,setRetry]=useState(0);
     const [chosen,setChosen]=useState<Cohort|null>(null),[metric,setMetric]=useState<Metric>('all');
     const [search,setSearch]=useState(''),[dept,setDept]=useState(''),[step,setStep]=useState('');
@@ -128,7 +129,8 @@ export default function ReviewMonitor({controls,evaluations,assignments,viewer,o
                         <div>{canPerform(r.evaluation.id)&&!r.done&&<Link to={'/evaluation/perform/'+r.evaluation.id}>Evaluate</Link>}
                         <Link to={'/evaluation/report/'+r.evaluation.id}>View evaluation</Link>
                         {r.evaluation.status==='InProgress'&&r.evaluation.evaluators.length>0&&<button onClick={()=>onCompliance(r.evaluation)}>Compliance report</button>}
-                        {onExtend&&r.evaluation.status==='InProgress'&&r.evaluation.dueDate&&<button onClick={()=>onExtend(r.evaluation)}>Extend deadline</button>}</div></div>)}</td></tr>}</React.Fragment>;
+                        {onExtend&&r.evaluation.status==='InProgress'&&r.evaluation.dueDate&&<button onClick={()=>onExtend(r.evaluation)}>Extend deadline</button>}
+                        {removalControl?.(r)}</div></div>)}</td></tr>}</React.Fragment>;
             })}</tbody></table></div>}
             {!loading&&<footer>{grouped.size} {grouped.size===1?'employee':'employees'}<span>Select a period to view details</span></footer>}
         </section>

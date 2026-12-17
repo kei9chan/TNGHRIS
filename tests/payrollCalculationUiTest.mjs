@@ -8,9 +8,14 @@ import {previewDifferences,employeeDifferences} from '../modules/payroll/calcula
 function compile(path,dependencies={},globals={}){const output=ts.transpileModule(fs.readFileSync(path,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText;const exports={};new Function('exports','require',...Object.keys(globals),output)(exports,name=>{if(!(name in dependencies))throw new Error(`Unexpected dependency ${name}`);return dependencies[name];},...Object.values(globals));return exports;}
 const types=compile('types.ts'),constants=compile('constants.ts',{'./types':types}),workspace=compile('modules/payroll/workspace.ts');
 const Link=({to,children,...props})=>React.createElement('a',{href:to,...props},children);
-const router={Link,useLocation:()=>({pathname:'/payroll/pilot'}),useNavigate:()=>()=>{}};
+let pathname='/payroll/gross-pay';
+const router={Link,useLocation:()=>({pathname}),useNavigate:()=>()=>{}};
 const Navigation=compile('components/layout/PayrollSubNav.tsx',{react:React,'react-router-dom':router,'../../hooks/useAuth':{useAuth:()=>({user:{role:'Admin',roles:['Admin']}})},'../../hooks/usePermissions':{usePermissions:()=>({can:()=>true})},'../../constants':constants,'../../modules/payroll/workspace':workspace}).default;
-const nav=renderToStaticMarkup(React.createElement(Navigation));assert.match(nav,/aria-current="page">Run Payroll/);assert.ok(nav.indexOf('Gross Pay Review')<nav.indexOf('Take-home Pay Review'));assert.ok(nav.indexOf('Take-home Pay Review')<nav.indexOf('Compare &amp; Pilot'));assert.match(nav,/value="\/payroll\/pilot" selected/);
+const nav=renderToStaticMarkup(React.createElement(Navigation));assert.match(nav,/aria-current="page">Run Payroll/);assert.match(nav,/Gross Pay Review.*Take-home Pay Review.*Payroll Approvals/);
+assert.match(nav,/href="\/payroll\/ready"/);assert.match(nav,/href="\/payroll\/run"/);
+pathname='/payroll/pilot';
+const pilot=renderToStaticMarkup(React.createElement(Navigation));
+assert.match(pilot,/aria-current="page">Reports &amp; Settings/);assert.match(pilot,/value="\/payroll\/pilot" selected/);
 const HiddenNavigation=compile('components/layout/PayrollSubNav.tsx',{react:React,'react-router-dom':router,'../../hooks/useAuth':{useAuth:()=>({user:{role:'Employee'}})},'../../hooks/usePermissions':{usePermissions:()=>({can:()=>false})},'../../constants':constants,'../../modules/payroll/workspace':workspace}).default;assert.equal(renderToStaticMarkup(React.createElement(HiddenNavigation)),'');
 const workbook=compile('modules/payroll/comparisonWorkbook.ts',{exceljs:ExcelJS},{Blob,URL,Uint8Array});
 const template={runId:'saved-net-v1',sourceHash:'immutable-source',from:'2026-06-01',to:'2026-06-15',rows:[{employeeId:'a',employeeName:'Synthetic A',key:'gross',label:'Gross',amount:'15000.00'},{employeeId:'a',employeeName:'Synthetic A',key:'otherDeductions:1',label:'Reviewed deduction',amount:'100.00'},{employeeId:'b',employeeName:'Synthetic B',key:'gross',label:'Gross',amount:'8000.00'}]};

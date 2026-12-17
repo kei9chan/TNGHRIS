@@ -14,6 +14,7 @@ import { formatEmployeeName } from '../../services/formatEmployeeName';
 import { mergePanParticulars } from '../../services/panUtils';
 import { resolveEmployeePosition } from '../../services/employeeProfile';
 import { JobRequisitionStatus, JobRequisitionRole, JobRequisitionStepStatus, Role, NotificationType, ResignationStatus, Notification, TicketStatus, UserDocumentStatus, OnboardingTaskStatus, ChangeHistoryStatus, PANStatus, PANActionTaken, PANStepStatus, PAN, AssetAssignment, ManpowerRequest, ManpowerRequestStatus, OnboardingChecklist, OnboardingChecklistTemplate, COEDocumentData, COERequest, COERequestStatus, COETemplate, BenefitRequestStatus, IRStatus, IncidentReport, User, Evaluation, EvaluatorType, Memo, MemoAcknowledgement, OTRequest, OTStatus, BenefitRequest, EvaluationSubmission, JobRequisition, Resignation, LeaveRequest, LeaveRequestStatus, WFHRequest, WFHRequestStatus, isPendingCoeRequestStatus } from '../../types';
+import {useEvaluationRemovalAction} from '../evaluation/ReviewRemoval';
 import ActionItemCard from './ActionItemCard';
 import QuickAnalyticsPreview from './QuickAnalyticsPreview';
 import UpcomingEventsWidget from './UpcomingEventsWidget';
@@ -150,6 +151,7 @@ const mapMemoRow = (row: any): Memo => ({
 
 const HRDashboard: React.FC<{ personalServiceAction?: React.ReactNode }> = ({ personalServiceAction }) => {
     const { user } = useAuth();
+    const removalAction = useEvaluationRemovalAction();
     const { isUserEligibleEvaluator, getCoeAccess } = usePermissions(); // Added hook
     const isHR = user && [Role.Admin, Role.HRManager, Role.HRStaff].includes(user.role);
     
@@ -1521,9 +1523,10 @@ const HRDashboard: React.FC<{ personalServiceAction?: React.ReactNode }> = ({ pe
             <ShiftVarianceInbox />
             <ApprovalWidget />
 
-            {(personalServiceAction || actionItems.length > 0) ? (
+            {(removalAction || personalServiceAction || actionItems.length > 0) ? (
                 <Card title="Action Items">
                     <div className="space-y-4">
+                        {removalAction}
                         {personalServiceAction}
                         {actionItems.map(itemProps => (
                             <ActionItemCard

@@ -9,6 +9,7 @@ import { User, Permission, ChangeHistory, ChangeHistoryStatus, Role, UserDocumen
 import { usePermissions } from '../../hooks/usePermissions';
 import { ClassEditor } from '../../components/employees/ClassificationControls';
 import { classifications, DirectoryRow, exportEmployees, lifecycle } from '../../services/employeeLifecycle';
+import InactiveHistory from '../../components/employees/InactiveHistory';
 import EmployeeTable from '../../components/employees/EmployeeTable';
 import ProfileEditModal from '../../components/employees/ProfileEditModal';
 import { useAuth } from '../../hooks/useAuth';
@@ -42,7 +43,7 @@ const EmployeeList: React.FC = () => {
   const [userToEdit, setUserToEdit] = useState<User | null>(null);
   
   const queryParams = new URLSearchParams(location.search);
-  const initialTab = queryParams.get('tab') === 'review' ? 'review' : 'list';
+  const initialTab = queryParams.get('tab') === 'review' ? 'review' : queryParams.get('tab') === 'inactive' ? 'inactive' : 'list';
   const [activeTab, setActiveTab] = useState(initialTab);
 
   const { businessUnits } = useBusinessUnits();
@@ -53,7 +54,9 @@ const EmployeeList: React.FC = () => {
       const tab = params.get('tab');
       if (tab === 'review') {
           setActiveTab('review');
-      } else if (tab === 'list') {
+      } else if (tab === 'inactive') {
+          setActiveTab('inactive');
+      } else {
           setActiveTab('list');
       }
   }, [location.search]);
@@ -69,6 +72,7 @@ const EmployeeList: React.FC = () => {
     || activeRoles.has(Role.HRStaff)
     || (activeRoles.has(Role.Admin) && !activeRoles.has(Role.IT));
 
+  const canSeeHistory = canEditEmploymentDetails || activeRoles.has(Role.BOD);
   const accessControl = useMemo(() => {
     const role = currentUser?.role;
     const base = { canView: false, canEdit: false, scope: 'none' as 'none' | 'global' | 'buDept' | 'bu' | 'team' | 'logs' };
@@ -346,10 +350,13 @@ const EmployeeList: React.FC = () => {
         {isBod(currentUser) && <button onClick={() => navigate('/employee-snapshot?mode=browse')} className="rounded-xl bg-violet-600 px-4 py-3 font-semibold text-white">Open Employee Snapshot · BOD only</button>}
         
         <div className="border-b border-gray-200 dark:border-gray-700">
-            <nav className="-mb-px flex space-x-8" aria-label="Tabs">
+            <nav className="-mb-px flex flex-wrap gap-x-6" aria-label="Tabs">
                 <button onClick={() => handleTabChange('list')} className={tabClass('list')}>
                     Employee List
                 </button>
+                {canSeeHistory && <button onClick={() => handleTabChange('inactive')} className={tabClass('inactive')}>
+                    Inactive &amp; resigned
+                </button>}
                 {(currentUser?.role === Role.Admin || currentUser?.role === Role.HRManager || currentUser?.role === Role.HRStaff) && (
                   <button onClick={() => handleTabChange('review')} className={tabClass('review')}>
                       HR Review Queue
@@ -363,7 +370,9 @@ const EmployeeList: React.FC = () => {
             </nav>
         </div>
 
-        {activeTab === 'list' && (
+        {activeTab === 'inactive' && canSeeHistory &&
+          <InactiveHistory key={currentUser?.id} users={users} loading={usersLoading} error={usersError} retry={refetchUsers}/>}
+        {(activeTab === 'list' || (activeTab === 'inactive' && !canSeeHistory)) && (
             <>
                 {canFullyEditEmployees && canEditEmploymentDetails && <><button type="button" aria-expanded={showWorkbook} className="font-semibold text-indigo-700 underline dark:text-indigo-300" onClick={()=>setShowWorkbook(!showWorkbook)}>Connect employee profiles</button>{showWorkbook && <React.Suspense fallback={<p>Loading profile review…</p>}><ProfileWorkbookReview users={users} reload={refetchUsers} loading={usersLoading} failed={!!usersError}/></React.Suspense>}</>}
                 <EditableDescription descriptionKey="employeeListDesc" className="mt-1" />
