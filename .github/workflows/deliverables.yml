@@ -1,0 +1,45 @@
+name: Deliverables
+on:
+  pull_request:
+    paths:
+      - 'modules/deliverables/**'
+      - 'supabase/migrations/*deliverables*.sql'
+      - 'server/telegram*.ts'
+      - 'tests/deliverables*'
+      - '.github/workflows/deliverables.yml'
+  push:
+    branches: [main]
+    paths: ['modules/deliverables/**']
+permissions:
+  contents: read
+jobs:
+  deliverables:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: node tests/deliverablesDatabase.mjs
+      - run: node tests/deliverablesBrowser.mjs
+      - run: node tests/telegramServerTest.mjs
+  public-assets:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          for attempt in {1..18}; do
+            if python3 tests/deliverablesPublicBuild.py; then exit 0; fi
+            sleep 15
+          done
+          exit 1

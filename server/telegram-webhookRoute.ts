@@ -1,11 +1,29 @@
 import { stock86Update } from './telegramStock86.js';
-import { validWebhook, telegramRpc, telegramControl } from './telegram.js';
+import { validWebhook, telegramRpc, telegramControl, deliverableUpdate, deliverableReply } from './telegram.js';
 export const config={maxDuration:30};
 export default async function handler(req:any,res:any) {
  res.setHeader('Cache-Control','no-store');
  if(req.method!=='POST') return res.status(405).json({error:'Method not allowed'});
  if(!validWebhook(req.headers?.['x-telegram-bot-api-secret-token'])) return res.status(401).json({error:'Unauthorized'});
  const m=req.body?.message;
+ const event=deliverableUpdate(req.body);
+ if(event){
+  try{
+   const outcome=await telegramRpc('group_event',event);
+   if(event.command==='deliverable_connect'){
+    if(outcome.status==='connected')await deliverableReply(event.chat_id,'Group connected. An Admin or the HR Head can now select this group for reminders.','/deliverables?view=schedules',false);
+   }else if('cycle' in event&&outcome.status!=='duplicate'){
+    const path='/deliverables?cycle='+event.cycle;
+    const prompt=outcome.status==='open'||outcome.status==='invalid';
+    const text=outcome.status==='submitted'?'Update recorded. No further response is needed for this cycle.':
+      outcome.status==='connect'?'Connect Telegram in My Profile first, then open the reminder again.':
+      prompt?((outcome.status==='invalid'?outcome.message:outcome.name)+'\nReply to this message with your update or “No pending items”.\nHRIS ref '+event.cycle):
+      'This update is unavailable for your linked account.';
+    await deliverableReply(event.chat_id,text,outcome.status==='connect'?'/my-profile':path,prompt);
+   }
+   return res.status(200).json({ok:true});
+  }catch{return res.status(503).json({error:'Please retry'});}
+ }
  if(['group','supergroup'].includes(m?.chat?.type)) {
   try {
    if(Number.isSafeInteger(m.migrate_to_chat_id)&&m.migrate_to_chat_id<0)await telegramRpc('group_migrate',{old_chat:String(m.chat.id),new_chat:String(m.migrate_to_chat_id)});
