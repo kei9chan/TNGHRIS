@@ -19,7 +19,8 @@ assert.match(packages, /z-\[100\]/, 'Search results must layer above the package
 assert.match(packages, /<PayPackageApprovalModal/, 'Pending packages must open a review modal');
 
 assert.match(packageModal, /title="Review Pay Package"/);
-assert.match(packageModal, /size="2xl"/);
+assert.match(packageModal, /title="Review Pay Package" size="xl"/);
+assert.match(packageModal, /disabled=\{busy \|\| note\.trim\(\)\.length < 3\}/);
 assert.match(packageModal, /Approval note/);
 assert.match(packageModal, />Reject</);
 assert.match(packageModal, />Approve</);

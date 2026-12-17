@@ -23,7 +23,7 @@ assert.match(incidentModal, /grid grid-cols-2 gap-2/);
 assert.match(preview, /overflow: visible/);
 assert.match(preview, /objectFit: 'contain'/);
 
-assert.match(detail, /Your NTE Approval Is Required/);
+assert.match(detail, /Your NTE approval is required/i);
 assert.match(detail, /isApprovalActionBusy/);
 assert.match(detail, /Approve NTE/);
 assert.match(detail, /role="status"/);

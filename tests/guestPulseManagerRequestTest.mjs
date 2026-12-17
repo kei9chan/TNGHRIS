@@ -71,6 +71,12 @@ try{
  const questions=(await admin('select questions from guest_pulse.forms limit 1')).rows[0].questions;
  const answers=questions.map(q=>q.type==='rating'?{value:'4'}:q.type==='choice'?{value:q.options[0]}:{tags:[],note:'Private guest concern'});
  await db.exec('reset role;set role anon');
+ const anonymous=randomUUID();
+ await rpc('guest_pulse_submit',[token,anonymous,new Date().toISOString().slice(0,10),JSON.stringify(questions),JSON.stringify(answers),false,'']);
+ assert.equal((await admin('select contact from guest_pulse.reviews where id=$1',[anonymous])).rows[0].contact,'');
+ assert.equal((await admin('select count(*)::int n from guest_pulse.manager_requests where review_id=$1',[anonymous])).rows[0].n,0);
+ assert.equal((await jobRows(anonymous)).length,0);
+ await db.exec('reset role;set role anon');
  await rpc('guest_pulse_submit',[token,request,new Date().toISOString().slice(0,10),JSON.stringify(questions),JSON.stringify(answers),true,'PRIVATE GUEST CONTACT']);
  await rpc('guest_pulse_submit',[token,request,new Date().toISOString().slice(0,10),JSON.stringify(questions),JSON.stringify(answers),true,'PRIVATE GUEST CONTACT']);
  assert.equal((await row(request)).status,'New');

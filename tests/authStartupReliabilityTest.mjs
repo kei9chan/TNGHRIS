@@ -19,7 +19,7 @@ function fixture() {
   const f={session:{user:{id:'auth-a',email:'a@example.invalid'}},profile:{id:'employee-a',full_name:'Employee A',role:'Employee',status:'Active'},rbac:{authorized:true,roles:['Employee'],primaryRole:'Employee'},bootstrap:null};
   const supabase={auth:{getSession:async()=>f.sessionRead?await f.sessionRead.promise:({data:{session:f.session},error:null}),getUser:async()=>{getUserCalls++;throw Error('Startup should verify through server RPCs');},onAuthStateChange:cb=>{listener=cb;return {data:{subscription:{unsubscribe(){}}}};},signOut:async()=>({error:null}),signInWithPassword:async()=>{passwordCalls++;listener('SIGNED_IN',f.session);return {data:{user:f.session.user,session:f.session},error:null};}},
     rpc:()=>({abortSignal:()=>{bootstrapCalls++;return f.bootstrap?f.bootstrap.promise:Promise.resolve({data:f.profile,error:null});}})};
-  const common={...clock,performance:{now:()=>now},console:{log(){},warn(){},error(){}},URL,Request,AbortController,localStorage:{setItem(){}},window:{...clock,setInterval:()=>0,clearInterval(){},addEventListener(){},removeEventListener(){}},document:{addEventListener(){},removeEventListener(){}}};
+  const common={alert:()=>{f.alerted=true;},...clock,performance:{now:()=>now},console:{log(){},warn(){},error(){}},URL,Request,AbortController,localStorage:{setItem(){}},window:{...clock,setInterval:()=>0,clearInterval(){},addEventListener(){},removeEventListener(){}},document:{addEventListener(){},removeEventListener(){}}};
   const deadline={exports:{}};vm.runInNewContext(transpile('services/authDeadline.ts'),{...common,exports:deadline.exports});
   const module={exports:{}};
   vm.runInNewContext(transpile(process.env.AUTH_CONTEXT_SOURCE || 'context/AuthContext.tsx'),{...common,exports:module.exports,require:name=>{
@@ -125,3 +125,21 @@ for (const stage of ['profile', 'permissions']) for (const denied of [false, tru
   else { assert.equal(f.render().user.id,'employee-a');assert.equal(f.render().user.mustChangePassword,true); }
 }
 console.log('PASS: password accepted → typed profile timeout → access-only retry, fresh RBAC denial, and password reset routing metadata.');
+
+// Google is currently a placeholder. It must not establish a staff session.
+f=fixture();f.session=null;f.render();await flush();
+assert.equal(await f.render().loginWithGoogle(),null);
+assert.equal(f.alerted,true);assert.equal(f.passwordCalls(),0);
+assert.equal(f.render().user,null);
+for(const provider of ['google','email']){
+  for(const state of ['missing','pending','approved','revoked']){
+    const a=fixture();
+    a.session.user.app_metadata={provider};
+    if(state==='missing')a.profile=null;
+    if(state==='pending')a.profile.status='Inactive';
+    if(state==='revoked')a.rbac.authorized=false;
+    a.render();await flush();
+    assert.equal(a.render().user?.id??null,state==='approved'?'employee-a':null);
+  }
+}
+console.log('PASS: Google placeholder and synthetic session checks for missing, pending, approved and revoked profiles.');

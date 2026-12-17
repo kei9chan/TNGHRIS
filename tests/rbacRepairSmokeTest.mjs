@@ -49,9 +49,16 @@ assert.match(app, /Authorization unavailable/);
 assert.match(app, /routePermissions/);
 assert.match(approvals, /approvalError/);
 assert.doesNotMatch(approvals, /isGlobalHrAuthority/, 'approval queues must not be granted by a broad global-role shortcut');
-assert.match(approvals, /fetchMyPendingTimeApprovalAssignments/);
+const tasks = read('services/actionableApprovalService.ts');
+assert.match(tasks, /supabase\.rpc\('get_my_actionable_approval_tasks'\)/);
+assert.match(approvals, /fetchActionableApprovalTasks\(user\.id\)/);
+assert.match(approvals, /row\.request_type === kind[\s\S]*row\.request_id/);
+for (const kind of ['leave','wfh','overtime','manpower']) {
+  assert.ok(approvals.includes("assignedIds('" + kind + "')"));
+}
+assert.match(timeApprovalService, /fetchMyPendingTimeApprovalAssignments/);
 assert.match(timeApprovalService, /get_my_pending_time_approval_ids/);
-assert.match(approvals, /fetchMyPendingManpowerApprovalIds/);
+assert.match(manpowerService, /fetchMyPendingManpowerApprovalIds/);
 assert.match(manpowerService, /get_my_pending_manpower_approval_ids/);
 
 assert.doesNotMatch(signUp, /roleOptions\.map|name=["']role["']/, 'public signup must not expose authorization roles');

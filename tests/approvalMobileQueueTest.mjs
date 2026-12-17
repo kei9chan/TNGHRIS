@@ -53,18 +53,20 @@ failure=true;await listeners.focus();assert.match(renderOb(),/Fixture load faile
 
 // Render the full actual Approval Center with empty server queues plus one
 // pending schedule and OB count; summary precedes every queue and history.
+const stateNames=Array.from(fs.readFileSync('pages/ApprovalCenter.tsx','utf8').matchAll(/const\s+\[(\w+),[^\]]+\]\s*=\s*useState/g),m=>m[1]);
 let index=0;
 const approvalHooks=new Proxy({}, {get:(_,name)=>String(name).startsWith('pending')?[]:false});
 let pendingScroll=0,pageEffects=[];
 const ReactFixture={...React,useRef:()=>({current:{scrollIntoView:()=>pendingScroll++}}),useLayoutEffect:fn=>pageEffects.push(fn),useEffect:noop,useMemo:fn=>fn(),useState:initial=>{
- const n=index++;return[n===13?[{id:'schedule-one',employeeName:'Test schedule',week:'2026-10-19'}]:n===14?1:typeof initial==='function'?initial():initial,noop];
+ const n=stateNames[index++];return[n==='schedulePending'?[{id:'schedule-one',employeeName:'Test schedule',week:'2026-10-19'}]:n==='obPendingCount'?1:typeof initial==='function'?initial():initial,noop];
 }};
 const pageDeps={
  react:ReactFixture,'react-router-dom':{Link:link,useLocation:()=>route,useNavigate:()=>noop,useSearchParams:()=>[new URLSearchParams()]},
  '../hooks/useAuth':{useAuth:()=>({user:{id:'fixture',role:'Board of Director',roles:[]}})},
  '../hooks/useApprovals':{useApprovals:()=>approvalHooks},
  '../hooks/useAdditionalApprovals':{useAdditionalApprovals:()=>approvalHooks},
- '../services/attendanceIssues':{useAttendanceIssues:()=>({pending:[],loading:false,error:null})},
+ '../modules/payroll/useAttendanceFixBatches':{useAttendanceFixBatches:()=>({batches:[],error:'',loading:false})},
+ '../services/attendanceIssues':{useAttendanceIssues:()=>({pending:[],rows:[],loading:false,error:null})},
  '../context/SettingsContext':{useSettings:()=>({approverConfigs:{conditionalTimeApprovals:{valid:true}}})},
  '../types':{Role:{HRStaff:'HR Staff'},OTStatus:{}},
  '../services/approvalDeepLinks':{getApprovalRequestId:()=>null},
@@ -85,10 +87,11 @@ assert.match(pageHtml,/text-2xl font-bold bg-blue-50 text-blue-700">2<\/div>/,'P
 // BOD rows expose the cost directly below manager-approved minutes on mobile.
 const svc=load('services/manualOtService.ts',{'./supabaseClient':{supabase:{}}});
 const ot=load('components/overtime/OtRequestReviewList.tsx',{
+ '../../utils/otReviewDisplay':load('utils/otReviewDisplay.ts',{}),
  react:React,'../../services/manualOtService':svc,'../../services/supabaseClient':{supabase:{}}});
 const request={id:'ot-one',updated_at:'v1',date:'2026-09-30',start_time:'22:00',end_time:'02:00',end_date:'2026-10-01',reason:'Closing work',status:'PendingBOD',requestedMinutes:240,reviewedMinutes:180,finalMinutes:null,manager_night_minutes:null,canDecide:true,blocked:null,history_log:[],costEstimate:{available:true,total:412.5,currency:'PHP',nightPremium:37.5,nightMinutes:180,estimated:true}};
 const week={employeeId:'employee',employee:{name:'Test employee',position:'Staff',businessUnit:'Test BU'},summary:{weekStart:'2026-09-28',weekEnd:'2026-10-04',requiresBod:true,reviewedMinutes:180,baselineMissing:false,quantitiesMissing:false,reviewOnly:true}};
-function renderOt(row){return renderToStaticMarkup(React.createElement(ot.BulkRows,{groups:[{week,rows:[row]}],readOnly:false,onChanged:noop}));}
+function renderOt(row){return renderToStaticMarkup(React.createElement(ot.BulkRows,{groups:[{week:{...week,requests:[row]},rows:[row]}],readOnly:false,onChanged:noop}));}
 let otHtml=renderOt(request);
 const cells=otHtml.match(/<td\b[^>]*>[\s\S]*?<\/td>/g);
 assert.match(cells[1],/3h manager-approved/);assert.match(cells[1],/OT cost est\. ₱412\.50/);

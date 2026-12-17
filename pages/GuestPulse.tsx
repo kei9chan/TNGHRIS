@@ -27,6 +27,11 @@ export function GuestCard(){
    {done?<section className="guest-paper" role="status"><h2>Salamat for sharing!</h2><p>Your feedback has been recorded.{manager&&' Your manager request has been recorded for follow-up. For immediate help during your visit, please also tell a team member.'}</p></section>
    :card?<form className="guest-paper" onSubmit={send}>
      <div><small className="guest-time">About 60 seconds</small><h2>How was your {isBalay?'meal':'visit'}?</h2><p>A quick rating helps. A little detail tells us what to keep or change.</p></div>
+     <aside className="guest-privacy" aria-label="Feedback privacy">
+       <strong>You can leave feedback without giving your name.</strong>
+       <p>Authorized managers, operations leaders, directors and administrators can review your feedback. If you ask for a manager, the branch team receives an alert.</p>
+       <p>Contact details are optional. Leave them only if you want a reply. If you’re under 18, please leave out your name and contact details and ask an adult to help with follow-up.</p>
+     </aside>
      <div className="visit-info"><label>Visit date<input required type="date" value={date} max={today()} onChange={e=>setDate(e.target.value)}/></label><div>Your table<strong>{card.table}</strong><small>From your QR code</small></div></div>
      {card.questions.map((q:any,i:number)=>{
        const rating=q.type==='rating', tags=q.type==='tags', required=rating||q.type==='choice';
@@ -46,7 +51,6 @@ export function GuestCard(){
      <label className="guest-manager"><input type="checkbox" checked={manager} onChange={e=>setManager(e.target.checked)}/> I’d like to speak with a manager today.<small>For immediate help, please tell a team member.</small></label>
      <details><summary>Leave your name or contact details (optional)</summary><input aria-label="Name or contact" placeholder="Name, phone or email" maxLength={300} value={contact} onChange={e=>setContact(e.target.value)}/></details>
      {error&&<p role="alert">{error}</p>}<button className="primary" disabled={busy}>{busy?'Sending…':'Share my feedback ♡'}</button>
-     <small className="guest-footer">Shared with our management team. Contact details are optional.</small>
    </form>:<p role="status">{error||'Loading feedback form…'}</p>}
  </article></main>;
 
