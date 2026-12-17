@@ -38,6 +38,7 @@ export const CURRENCIES = [
 
 // Navigation Links
 export const NAV_LINKS: NavLink[] = [
+    { name: 'Deliverables', path: '/deliverables', requiredPermission: { resource: 'Dashboard', permission: Permission.View } },
     { name: 'Operations Station', path: '/operations', requiredPermission: { resource: 'Dashboard', permission: Permission.View } },
     {
         name: 'Dashboard',

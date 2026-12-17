@@ -6,7 +6,7 @@ import {randomUUID} from 'node:crypto';
 const dir=new URL('../node_modules/.telegram-tests/',import.meta.url);fs.mkdirSync(dir,{recursive:true});
 for(const file of ['phonePush','telegram','telegramStock86','telegramRoute','telegram-webhookRoute','telegram-dispatchRoute']) fs.writeFileSync(new URL(`${file}.js`,dir),ts.transpileModule(fs.readFileSync(new URL(`../server/${file}.ts`,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
 process.env.TELEGRAM_BOT_TOKEN='test-token';process.env.PHONE_PUSH_SIGNING_SECRET='test-signing';
-const {validWebhook,webhookSecret,validDispatch,drainTelegram,telegramSend,telegramMessage,telegramUrl}=await import(new URL('telegram.js',dir));
+const {validWebhook,webhookSecret,validDispatch,drainTelegram,telegramSend,telegramMessage,telegramUrl,deliverableUpdate}=await import(new URL('telegram.js',dir));
 const {signPush}=await import(new URL('phonePush.js',dir));
 assert.ok(validWebhook(webhookSecret()));for(const value of [null,'bad','é'.repeat(64),'a'.repeat(64)])assert.equal(validWebhook(value),false);
 const timestamp=Math.floor(Date.now()/1000),nonce=randomUUID();const signature=signPush(timestamp,nonce,'telegram:dispatch','{}');
@@ -72,3 +72,36 @@ assert.match(taskWarning,/Opening checklist/);assert.match(taskWarning,/automati
 assert.match(telegramMessage({category:'task_overdue',payload:{title:'Kitchen checklist',escalated:true}}),/has been escalated/);
 assert.match(telegramMessage({category:'task_escalation',payload:{title:'Kitchen checklist',assignee:'Employee'}}),/Assigned to: Employee/);
 console.log('Task messages: concrete titles, deadlines, red overdue flags, escalation warnings, overflow and privacy passed.');
+
+const cycle=randomUUID();
+const group={from:{id:13},chat:{type:'supergroup',id:-1001,title:'HR'},text:'/connectdeliverables@TNGHRIS_BOT'};
+const parse=message=>deliverableUpdate({update_id:900,message});
+assert.equal(parse(group).command,'deliverable_connect');
+for(const extra of [{text:'Noted'},{sender_chat:{}},{from:{id:1,is_bot:true}},{forward_origin:{}},{text:'/connectdeliverables@OtherBot'}]){
+ assert.equal(parse({...group,...extra}),null);
+}
+const prompt={chat:{id:13},from:{username:'TNGHRIS_BOT',is_bot:true},text:'Reply privately\nHRIS ref '+cycle};
+const answer={...group,chat:{id:13,type:'private'},text:'No pending items',reply_to_message:prompt};
+assert.equal(parse({...answer,text:'/start due_'+cycle}).command,'deliverable_open');
+assert.equal(parse(answer).command,'deliverable_answer');
+assert.equal(parse(answer).cycle,cycle);
+assert.equal(parse({...answer,chat:group.chat}),null);
+assert.equal(parse({...answer,reply_to_message:undefined}),null);
+assert.equal(parse({...answer,reply_to_message:{...prompt,from:{username:'Other_Bot',is_bot:true}}}),null);
+const batch={id:'test',lease:'lease',kind:'group',group:true,category:'deliverable',chat_id:'-1001',path:'/deliverables?cycle='+cycle,
+ payload:{cycle,name:'One & <two> @everyone',deadline:'2026-12-17T02:00:00Z',people:[{id:'13',name:'Sample <A>'},{name:'Unlinked'}],
+ approval:true,pending:2,follow:true,note:'HIDDEN',instructions:'HIDDEN'}};
+let packet,finished;
+try {
+ globalThis.fetch=async(_url,opts)=>{packet=JSON.parse(opts.body);return {json:async()=>({ok:true})};};
+ await drainTelegram(batch.id,async(action,args)=>{if(action==='claim')return [batch];finished=args.results[0];});
+ assert.equal(finished.status,'sent');assert.ok(finished.group);assert.equal(packet.parse_mode,'HTML');
+ assert.match(packet.text,/Overdue update/);assert.match(packet.text,/tg:\/\/user\?id=13/);assert.match(packet.text,/assignees · 2/);
+ assert.match(packet.text,/Sample &lt;A&gt;/);assert.match(packet.text,/Unlinked/);assert.doesNotMatch(packet.text,/@everyone|<two>|HIDDEN/);
+ const links=packet.reply_markup.inline_keyboard;
+ assert.equal(links[0][0].url,'https://hris.thenextperience.com'+batch.path);
+ assert.equal(links[1][0].url,'https://t.me/TNGHRIS_BOT?start=due_'+cycle);
+ await telegramSend('13','Reply',batch.path,'Open',{reply:true});
+ assert.equal(packet.reply_markup.force_reply,true);
+}finally{globalThis.fetch=originalFetch;}
+console.log('Deliverables passed private replies, group commands, protected details, mentions and both submission links.');

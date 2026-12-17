@@ -16,7 +16,7 @@ export async function telegramRpc(action: string, args: any) {
   return data;
 }
 export function telegramUrl(path: unknown) {
-  if (typeof path !== 'string' || !/^\/(?:dashboard|my-profile|notifications|approvals|operations|feedback|employees|evaluation|helpdesk|payroll)(?:[/?#]|$)/.test(path) || /[\\\r\n]/.test(path)) return 'https://hris.thenextperience.com/notifications';
+  if (typeof path !== 'string' || !/^\/(?:dashboard|deliverables|my-profile|notifications|approvals|operations|feedback|employees|evaluation|helpdesk|payroll)(?:[/?#]|$)/.test(path) || /[\\\r\n]/.test(path)) return 'https://hris.thenextperience.com/notifications';
   const url = new URL(path, 'https://hris.thenextperience.com');
   return url.origin === 'https://hris.thenextperience.com' ? url.href : 'https://hris.thenextperience.com/notifications';
 }
@@ -26,7 +26,21 @@ const deadline = (value: unknown) => {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(value) || !Number.isFinite(Date.parse(value))) return '';
   return new Intl.DateTimeFormat('en-PH', {timeZone:'Asia/Manila',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(value)) + ' Philippine time';
 };
+const escapeText=(input:unknown,max:number)=>String(input||'').replace(/[\x00-\x1f]/g,' ').slice(0,max)
+ .replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('@','＠');
+function deliverableMessage(p:any){
+ const names=(Array.isArray(p.people)?p.people:[]).slice(0,50).map((person:any)=>{
+   const name=escapeText(person.name,28)||'Team member';
+   return /^[1-9]\d{0,15}$/.test(person.id||'')?`<a href="tg://user?id=${person.id}">${name}</a>`:name;
+ });
+ const countLine=p.approval?(Number.isSafeInteger(p.pending)&&p.pending>=0?
+   `Pending approvals for this group of assignees · ${p.pending}`:'Open HRIS to check pending approvals.'):'';
+ return [`<b>${p.follow?'Overdue update':'Update due'} · ${escapeText(p.name,100)}</b>`,
+    deadline(p.deadline),names.join(', '),countLine,
+    'Please send your own update or confirm “No pending items”. Keep details private.'].filter(Boolean).join('\n\n');
+}
 export function telegramMessage(job: any): string {
+  if(job.kind==='group'&&job.category==='deliverable')return deliverableMessage(job.payload||{});
   if (job.kind === 'group' && job.category === 'stock86') return typeof job.payload?.text==='string'?job.payload.text.slice(0,3500):'Open HRIS to review the 86 report.';
   if (job.category === 'theft_live') return 'Urgent · Live staff report. Open the private BOD inbox to review and acknowledge.';
   if (job.kind === 'test') return 'TNG HRIS: Your Telegram connection is working.';
@@ -109,11 +123,15 @@ export function telegramMessage(job: any): string {
   return `TNG HRIS: ${message}`;
 }
 export type TelegramDelivery = {status:'sent'|'blocked'|'retry'; retry_after?:number};
-export async function telegramSend(chatId: string, text: string, path: string = '/notifications', buttonText: string = 'Open in HRIS'): Promise<TelegramDelivery> {
+export async function telegramSend(chatId: string, text: string, path: string = '/notifications', buttonText: string = 'Open in HRIS', options:{cycle?:string;reply?:boolean}={}): Promise<TelegramDelivery> {
   try {
+    const cycle=options.cycle&&/^[a-f0-9-]{36}$/.test(options.cycle)?options.cycle:null;
+    const buttons=[[{text:buttonText,url:telegramUrl(path)}]];
+    if(cycle)buttons.push([{text:'Reply privately in Telegram',url:'https://t.me/TNGHRIS_BOT?start=due_'+cycle}]);
     const response=await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`,{
       method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(7000),
-      body:JSON.stringify({chat_id:chatId,text,protect_content:true,allow_paid_broadcast:false,link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[[{text:buttonText,url:telegramUrl(path)}]]}})
+      body:JSON.stringify({chat_id:chatId,text,protect_content:true,allow_paid_broadcast:false,link_preview_options:{is_disabled:true},...(cycle?{parse_mode:'HTML'}:{}),
+       reply_markup:options.reply?{force_reply:true,input_field_placeholder:'Your update or No pending items'}:{inline_keyboard:buttons}})
     });
     const data=await response.json();
     if (data.ok) return {status:'sent'};
@@ -133,7 +151,9 @@ export async function drainTelegram(jobId?: string, rpc=telegramRpc, send=telegr
     if (!jobs?.length) break;
     const job=jobs[0];
     const isDigest=job.category==='approval_digest' || job.category==='digest';
-    const delivery=await send(job.chat_id,telegramMessage(job),isDigest ? dashboardApprovalsPath : job.path,job.group?'Open Operations Station':job.category==='guest_manager_request'?'Acknowledge guest request':job.category==='oncall'?'Review on-call request':isDigest?'Open Pending Approvals':job.category?.startsWith('task_')?'Open task in HRIS':'Open in HRIS');
+    const delivery=job.category==='deliverable'&&job.kind==='group'
+      ?await send(job.chat_id,telegramMessage(job),job.path,'Submit update in HRIS',{cycle:job.payload.cycle})
+      :await send(job.chat_id,telegramMessage(job),isDigest ? dashboardApprovalsPath : job.path,job.group?'Open Operations Station':job.category==='guest_manager_request'?'Acknowledge guest request':job.category==='oncall'?'Review on-call request':isDigest?'Open Pending Approvals':job.category?.startsWith('task_')?'Open task in HRIS':'Open in HRIS');
     const result={id:job.id,lease:job.lease,...(job.group?{group:true}:{}),...delivery};
     await rpc('finish',{results:[result]}); results.push(result);
     if (jobId || delivery.status==='retry') break;
@@ -146,4 +166,32 @@ export async function telegramControl(chatId:string,text:string) {
   if (!slot.lease) return; // Interactive help can be retried; workflow jobs remain queued.
   const delivery=await telegramSend(chatId,text,'/my-profile');
   await telegramRpc('control_finish',{lease:slot.lease,retry_after:delivery.retry_after});
+}
+
+// Only explicit commands and replies to this bot's private prompt enter the workflow.
+export function deliverableUpdate(update:any){
+ const m=update?.message;
+ if(!m||typeof m.text!=='string'||m.from?.is_bot||m.sender_chat||m.forward_origin||m.forward_date||
+   !Number.isSafeInteger(m.from?.id)||m.from.id<=0||!Number.isSafeInteger(m.chat?.id)||
+   !Number.isSafeInteger(update.update_id)||update.update_id<0)return null;
+ const base={sender_id:String(m.from.id),chat_id:String(m.chat.id),update_id:update.update_id};
+ if(['group','supergroup'].includes(m.chat.type)&&m.chat.id<0&&/^\/connectdeliverables(?:@TNGHRIS_BOT)?$/i.test(m.text.trim()))
+    return {...base,command:'deliverable_connect',chat_title:String(m.chat.title||'').slice(0,100)};
+ if(m.chat.type!=='private'||m.chat.id!==m.from.id)return null;
+ const open=m.text.trim().match(/^\/start(?:@TNGHRIS_BOT)? due_([a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12})$/i);
+ if(open)return {...base,command:'deliverable_open',cycle:open[1]};
+ const prompt=m.reply_to_message;
+ if(!prompt?.from?.is_bot||prompt.from.username?.toLowerCase()!=='tnghris_bot'||prompt.chat?.id!==m.chat.id)return null;
+ const code=String(prompt.text||'').match(/\nHRIS ref ([a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12})$/i);
+ if(code&&m.text.trim()&&!m.text.startsWith('/'))return {...base,command:'deliverable_answer',cycle:code[1],note:m.text.trim()};
+ return null;
+}
+export async function deliverableReply(chat:string,text:string,path:string,prompt:boolean){
+ for(let i=0;i<4;i++){
+   const slot=await telegramRpc('control',{});
+   if(!slot.lease){await pause(1200);continue;}
+   const delivery=await telegramSend(chat,text,path,'Open deliverables', {reply:prompt});
+   await telegramRpc('control_finish',{lease:slot.lease,retry_after:delivery.retry_after});
+   return;
+ }
 }

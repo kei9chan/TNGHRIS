@@ -46,6 +46,7 @@ const SignUp = React.lazy(() => import('./pages/SignUp'));
 const RegistrationSuccess = React.lazy(() => import('./pages/RegistrationSuccess'));
 const ForgotPassword = React.lazy(() => import('./pages/ForgotPassword'));
 const ResetPassword = React.lazy(() => import('./pages/ResetPassword'));
+const DeliverablesPage = React.lazy(() => import('./modules/deliverables/DeliverablesPage'));
 const Dashboard = React.lazy(() => import('./pages/Dashboard'));
 const OfficialBusinessPage = React.lazy(() => import('./modules/official-business/OfficialBusinessPage'));
 import { preloadApprovalPage } from './services/approvalPageLoader';
@@ -366,6 +367,7 @@ const AppRoutes: React.FC = () => {
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="loan-acknowledgments/:id" element={<LoanAcknowledgmentForm />} />
         <Route path="dashboard" element={<Dashboard />} />
+        <Route path="deliverables" element={<ProtectedRoute><DeliverablesPage /></ProtectedRoute>} />
         <Route path="case-questions" element={<ProtectedRoute><CaseQuestionsPage /></ProtectedRoute>} />
         <Route path="payments" element={<ProtectedRoute><PayrollPaymentsPage /></ProtectedRoute>} />
             <Route path="acknowledgments" element={<ProtectedRoute><EmployeeAcknowledgments /></ProtectedRoute>} />

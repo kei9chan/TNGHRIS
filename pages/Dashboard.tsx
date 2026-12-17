@@ -1,3 +1,4 @@
+import DeliverablesCard from '../modules/deliverables/Card';
 import {ScheduleHelpCard} from '../modules/schedule-help';
 import LoanAcknowledgments from '../modules/payroll/LoanAcknowledgments';
 import OperationsTasksCard from '../components/dashboard/OperationsTasksCard';
@@ -45,6 +46,7 @@ const Dashboard: React.FC = () => {
     <div className="mx-auto w-full max-w-7xl">
         <h1 className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-white mb-3">Welcome back{greetingName ? `, ${greetingName}` : ''}!</h1>
         <AttendanceMission />
+        {user?.id && <DeliverablesCard key={user.id} />}
         {user?.id&&<OperationsTasksCard key={user.id} userId={user.id}/>}
         <PersonalNTECard />
         {user?.id&&<LoanAcknowledgments key={user.id}/>}
