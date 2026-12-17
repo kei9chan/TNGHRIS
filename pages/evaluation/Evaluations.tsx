@@ -6,6 +6,7 @@ import Button from '../../components/ui/Button';
 import { Evaluation, EvaluatorType, User, Permission, EvaluatorConfig } from '../../types';
 import { useAuth } from '../../hooks/useAuth';
 import { usePermissions } from '../../hooks/usePermissions';
+import {useReviewRemoval} from '../../components/evaluation/ReviewRemoval';
 import ReviewMonitor from '../../components/evaluation/ReviewMonitor';
 import type { Assignment } from '../../components/evaluation/reviewMonitorModel';
 import '../../components/evaluation/reviewMonitor.css';
@@ -21,6 +22,8 @@ import { formatEvaluationDeadline, isEvaluationDeadlinePassed } from '../../util
 const Evaluations: React.FC = () => {
     const { user } = useAuth();
     const navigate = useNavigate();
+    const [revision,refresh]=useState(0);
+    const removal=useReviewRemoval(()=>refresh(n=>n+1));
     const { getAccessibleBusinessUnits, isUserEligibleEvaluator, can } = usePermissions();
     const canView = can('Evaluation', Permission.View);
     const canAssign = can('Evaluation', Permission.Assign);
@@ -119,8 +122,10 @@ const Evaluations: React.FC = () => {
                 });
                 setEvaluatorsByEval(evalerMap);
 
+                const retired = new Set((assignmentsData || []).filter((a:any)=>a.status==='Cancelled').map((a:any)=>a.evaluation_id+':'+a.employee_id));
                 const submissionMap: Record<string, Set<string>> = {};
                 (submissionsData || []).forEach((row: any) => {
+                    if (retired.has(row.evaluation_id+':'+row.subject_employee_id)) return;
                     if (!submissionMap[row.evaluation_id]) {
                         submissionMap[row.evaluation_id] = new Set<string>();
                     }
@@ -166,7 +171,7 @@ const Evaluations: React.FC = () => {
         return () => {
             active = false;
         };
-    }, []);
+    }, [user?.id,revision]);
 
     useEffect(() => {
         if (!user) {
@@ -462,12 +467,14 @@ const Evaluations: React.FC = () => {
                     {error}
                 </div>
             )}
+            {isAdminView && removal.panel}
             {deadlineSuccess && <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-800 dark:bg-green-950/40 dark:text-green-200">{deadlineSuccess}</p>}
             
             {(!isAdminView || display==='cycles') && workspaceControls}
             {isAdminView && display==='schedule' && employeeProfileId && !error && <ReviewMonitor
                 controls={workspaceControls} evaluations={viewableEvaluations} assignments={assignmentRows} viewer={employeeProfileId}
                 canPerform={id=>(assignedTargetIdsByEvaluation[id]?.size||0)>0}
+                removalControl={removal.button}
                 onCompliance={handleViewCompliance}
                 onExtend={canExtendDeadline?e=>{setDeadlineSuccess(null);setDeadlineEvaluation(e);}:undefined}/>}
             {(!isAdminView || display==='cycles') && <>

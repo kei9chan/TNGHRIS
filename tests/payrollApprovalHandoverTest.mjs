@@ -84,4 +84,54 @@ assert.equal((await db.query('select processing_mode from payroll_access_scopes 
 assert.equal((await db.query("select count(*)::int n from payroll_gross_audit where action='pilot_explicit_live_authorization'")).rows[0].n,1);
 assert.equal((await db.query('select count(*)::int n from payroll_disbursements')).rows[0].n,0);
 const acl=(await db.query("select has_function_privilege('anon','public.authorize_payroll_pilot_activation(uuid,uuid,date,date,text,text,boolean)','execute') anon,has_function_privilege('authenticated','private.payroll_activate_certified_pilot(uuid,text)','execute') bypass")).rows[0];assert.equal(acl.anon,false);assert.equal(acl.bypass,false);
+// Now exercise the regular payroll path with the actual role matrix, Finance
+// submission and post-HR approval wrapper. Only accounts and gross inputs are fixtures.
+await db.exec(`
+ alter table payroll_approval_runs alter column id set default gen_random_uuid(),
+   add column settlement_key text,add column submitted_by uuid;
+ alter table payroll_disbursements add column settlement_key text;
+ alter function private.payroll_approval_state(uuid) rename to payroll_phase8_approval_state;
+ drop function private.payroll_approval_role(integer,uuid);
+ create or replace function private.workflow_user_has_role(uuid,text) returns boolean language sql as $$
+ select case $2 when 'HR Staff' then $1 in ('${id(1)}','${id(2)}')
+ when 'HR Manager' then $1='${id(3)}' when 'Finance Staff' then $1='${id(4)}'
+ when 'Board of Director' then $1 in ('${id(5)}','${id(6)}') else false end $$;
+ create or replace function private.payroll_has_access(text,uuid) returns boolean language sql as $$
+ select $2='${scope}' and case $1 when 'review_endorse' then auth.uid() in ('${id(1)}','${id(2)}')
+ when 'authorize_hr' then auth.uid()='${id(3)}' when 'authorize_finance' then auth.uid()='${id(4)}'
+ when 'approve_bod' then auth.uid() in ('${id(5)}','${id(6)}') else false end $$;
+ create or replace function private.payroll_approval_source(uuid,uuid) returns jsonb language sql as $$
+ select jsonb_build_object('hash','ready','scope','${scope}','key','fixture:'||$1::text,'kind','regular','version',1,
+ 'from','2026-10-11','to','2026-10-25','employees',jsonb_build_array(jsonb_build_object('employeeId','${id(40)}')),
+ 'editors',jsonb_build_array('${id(4)}')) $$;
+ create function private.payroll_live_window(uuid,date,date) returns boolean language sql as $$select false$$;
+`);
+for(const name of ['private.payroll_approval_role','public.submit_payroll_for_approval'])await db.exec(definition(phase7,name));
+const normal=fs.readFileSync('supabase/migrations/20261003113000_normal_payroll_approval_handoff.sql','utf8');
+await db.exec(normal.slice(normal.indexOf('create or replace function private.payroll_approval_state'),normal.indexOf('create or replace function private.notify_normal_payroll_reviewers')));
+await db.exec(definition(phase7,'public.get_payroll_approval'));
+await db.exec('set role authenticated');
+const submit=()=>call('public.submit_payroll_for_approval',[id(501),null,'Synthetic cutoff','HR Manager']);
+await cfg('actor',id(1));await assert.rejects(submit,/Scoped Finance preparer/);
+await cfg('actor',id(4));const route=await submit();
+assert.equal(await submit(),route,'submit retry must reuse the existing version');
+const view=()=>call('public.get_payroll_approval',[route]);
+const sign=(step)=>call('public.act_on_payroll_approval',[route,step,'approve','Synthetic test']);
+for(let step=0;step<6;step++){
+ await cfg('actor',id(4));
+ assert.equal((await view()).canAct,step===3,'preparer must wait for HR authorization');
+ if(step!==3)await assert.rejects(()=>sign(step),/different authorized reviewer/);
+ if(step===3){
+   await db.exec(`reset role; update payroll_approval_runs set source_snapshot=jsonb_set(source_snapshot,'{employees,0,employeeId}','"${id(4)}"') where id='${route}';set role authenticated;`);
+   await assert.rejects(()=>sign(step),/different authorized reviewer/);
+   await db.exec(`reset role;update payroll_approval_runs set source_snapshot=jsonb_set(source_snapshot,'{employees,0,employeeId}','"${id(40)}"') where id='${route}';set role authenticated;`);
+ }
+ if(step===5){await cfg('actor',id(5));await assert.rejects(()=>sign(step),/different authorized reviewer/);}
+ await cfg('actor',id(step+1));assert.ok((await view()).canAct);await sign(step);
+ assert.equal((await view()).step,step+1);
+}
+assert.equal((await view()).canDisburse,false);
+assert.equal((await view()).paid,false);
+assert.equal((await view()).actions.length,6);
+console.log('PASS: Finance submission and idempotent retry, staff review, HR head, preparer as Finance after HR, own-pay denial, distinct board approvals and no payment.');
 await db.close();console.log('PASS: actual six-stage engine and distinct BODs; completed decisions survive refresh; stale/source/BU/employee access; scoped pagination; test release blocked; explicit live authorization; original evidence/BOD/parent gates and transactional rollback; scoped activation and audit; legacy/bypass/anonymous calls denied. Local fixtures only.');

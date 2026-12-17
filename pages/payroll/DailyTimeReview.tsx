@@ -1,7 +1,7 @@
 
-import {useSearchParams} from 'react-router-dom';
+import {Link, useSearchParams} from 'react-router-dom';
 import React, { useState, useMemo, useEffect } from 'react';
-import { AttendanceRecord, AttendanceStatus, TimeEventSource, Permission } from '../../types';
+import { Role, AttendanceRecord, AttendanceStatus, TimeEventSource, Permission } from '../../types';
 import Card from '../../components/ui/Card';
 import Input from '../../components/ui/Input';
 import Button from '../../components/ui/Button';
@@ -20,6 +20,9 @@ const DailyTimeReview: React.FC = () => {
     const attendance=useAttendanceIssues();
     const { user } = useAuth();
     const { getAccessibleBusinessUnits, getVisibleEmployeeIds, can } = usePermissions();
+    const roles = user?.roles?.length ? user.roles : user ? [user.role] : [];
+    const showHistory = roles.some(role=>[Role.HRManager,Role.HRStaff,Role.BOD].includes(role))
+      || (roles.includes(Role.Admin) && !roles.includes(Role.IT));
     const canView = can('DailyTimeReview', Permission.View);
     const canManage = can('DailyTimeReview', Permission.Manage);
     const [records, setRecords] = useState<AttendanceRecord[]>([]);
@@ -184,6 +187,7 @@ const DailyTimeReview: React.FC = () => {
             <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Daily Timekeeping Review</h1>
             <p className="text-gray-600 dark:text-gray-400">Review daily logs, flag discrepancies, and correct attendance records before payroll.</p>
 
+            {showHistory && <Link className="inline-block font-semibold text-indigo-700 underline dark:text-indigo-300" to="/employees/list?tab=inactive">Inactive &amp; resigned employees · Time records</Link>}
             {employeeFilter&&<p role="status" className="rounded-lg bg-violet-50 p-3 text-violet-900">Showing {employees.find(employee=>employee.id===employeeFilter)?.name||'the selected employee'} only. <Button variant="secondary" onClick={()=>{const next=new URLSearchParams(params);next.delete('employee');setParams(next);}}>Show all accessible employees</Button></p>}
             <Card>
                 <div className="flex flex-wrap gap-4 p-4 items-end">

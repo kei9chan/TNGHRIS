@@ -60,7 +60,9 @@ const wanted=new Set(['private.payroll_audit_immutable','private.validate_payrol
 const definitions=new Map();
 let serviceChargeBase,inputAdditionsBase;
 for(const file of fs.readdirSync('supabase/migrations').sort()){
- if(file==='20260929151000_manual_ot_payroll_evidence.sql')continue;
+ // Load wrappers separately in migration order. The final interval
+ // function delegates to a renamed predecessor, which the scanner cannot reconstruct.
+ if(file==='20260929151000_manual_ot_payroll_evidence.sql'||file==='20260930074000_cap_confirmed_regular_minutes.sql')continue;
  const sql=read(`supabase/migrations/${file}`);
  if(sql.includes('alter function private.calculate_payroll_gross_v1(jsonb) rename to calculate_payroll_gross_without_service_charge_phase3'))serviceChargeBase=definitions.get('private.calculate_payroll_gross_v1').replace('private.calculate_payroll_gross_v1','private.calculate_payroll_gross_without_service_charge_phase3');
  if(sql.includes('alter function private.calculate_payroll_gross_v1(jsonb) rename to calculate_payroll_gross_before_input_additions'))inputAdditionsBase=definitions.get('private.calculate_payroll_gross_v1').replace('private.calculate_payroll_gross_v1','private.calculate_payroll_gross_before_input_additions');
