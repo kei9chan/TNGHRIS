@@ -28,12 +28,15 @@ assert.doesNotMatch(
 assert.match(login, /authorization_unavailable/);
 assert.match(supabaseClient, /retryTransientSupabaseRead/);
 assert.match(supabaseClient, /failed to fetch\|fetch failed/);
-assert.match(authContext, /Promise\.all\(\[/);
+assert.match(authContext, /Promise\.allSettled\(\[/);
+for (const result of ['bootstrapResult', 'rbacResult']) {
+  assert.ok(authContext.includes("if ("+result+".status === 'rejected') throw "+result+".reason"));
+}
 assert.match(authContext, /fetchEffectiveRbacSnapshot/);
 assert.match(rbacService, /effective-rbac:/);
 assert.match(readCache, /cached\.promise/);
 assert.doesNotMatch(approvals, /reporteeIds\s*=\s*\[\]/);
-assert.match(approvals, /\}, \[user\?\.id\]\);/);
+assert.match(approvals, /\}, \[user\?\.id, kind, enabled\]\);/);
 assert.match(performanceMigration, /leave_requests_pending_manager_queue_idx/);
 assert.match(performanceMigration, /select request_type, request_id from assigned[\s\S]*union[\s\S]*select request_type, request_id from manager_queue/);
 assert.match(authContext, /window\.setTimeout\(\(\) => \{[\s\S]*hydrateSupabaseUser/);

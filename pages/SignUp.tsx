@@ -304,13 +304,11 @@ const SignUp: React.FC = () => {
       });
 
       if (signUpError || !signUpData.user) {
-        console.error(signUpError);
-
         const code = (signUpError as any)?.code;
         if (code === 'user_already_exists') {
           setError('An account with this email already exists. Please log in instead.');
         } else {
-          setError(signUpError?.message || 'Could not create account. Please try again.');
+          setError('Could not create account. Check your details and try again.');
         }
         return;
       }
@@ -358,7 +356,6 @@ const SignUp: React.FC = () => {
       });
 
       if (insertError) {
-        console.error(insertError);
         const message = `${(insertError as any)?.message || ''} ${(insertError as any)?.details || ''}`.toLowerCase();
         const isConflict =
           (insertError as any)?.code === '23505' ||
@@ -381,8 +378,7 @@ const SignUp: React.FC = () => {
         state: { fromSignUp: true },
         replace: true,
       });
-    } catch (err) {
-      console.error(err);
+    } catch {
       setError('Unexpected error. Please try again.');
     } finally {
       setIsSubmitting(false);
@@ -507,6 +503,13 @@ const SignUp: React.FC = () => {
             <div className={`h-2 w-12 rounded-full transition-colors duration-300 ${step >= 1 ? 'bg-indigo-600' : 'bg-gray-200'}`}></div>
             <div className={`h-2 w-12 rounded-full transition-colors duration-300 ${step >= 2 ? 'bg-pink-500' : 'bg-gray-200'}`}></div>
           </div>
+
+          <aside aria-labelledby="registration-privacy" className="mb-6 space-y-2 rounded-xl bg-indigo-50 p-4 text-sm leading-5 text-gray-700">
+            <h3 id="registration-privacy" className="font-semibold text-indigo-950">Employee registration privacy</h3>
+            <p>HR checks your identity and employment details before approving access. An account alone does not give you access to staff records.</p>
+            <p>Authorized HR and payroll staff use the details you provide for employee records, benefits and pay. Please tell your emergency contact that you are sharing their details for use in an emergency.</p>
+            <p>For questions or corrections, contact your HR team.</p>
+          </aside>
 
           {/* Error Message */}
           {(error || Object.keys(fieldErrors).length > 0) && (

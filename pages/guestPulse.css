@@ -57,3 +57,5 @@
 .dark .gp:not(.guest) .gp-request-status.review,
 .dark .gp:not(.guest) .gp-manager-warning{background:#451a03;color:#fde68a}
 .dark .gp:not(.guest) .qr img{background:#fff;padding:6px;border-radius:6px}
+.seaside .guest-privacy{border-left:3px solid #37705a;padding:4px 0 4px 14px;font-size:14px;line-height:1.5;color:#385144}
+.seaside .guest-privacy p{margin:6px 0 0}
