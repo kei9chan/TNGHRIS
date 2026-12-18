@@ -12,9 +12,11 @@ Open **Punch Station** beside **Operations Station** in the HRIS menu. The dedic
 
 The live check has five steps. Look ahead with both eyes open. At step 2 follow the first arrow, look forward and wait, then follow the second arrow. They can point the same way. Return to center for step 3. Wait for step 4 before closing. Hold for two seconds or open at the chime. If the iPad is silent, reopen after two seconds and check for the green confirmation. A partial blink or a missed eye is explained on the screen. Setup and the movement check each have a separate 45-second limit.
 
+An oval follows the visible camera image. The instruction above it shows the step, direction and action. If the view becomes unclear, the station retries the same image at a second detector scale. A missed frame earns no movement credit. Brief interruptions preserve completed steps and require two fresh matching frames before resuming. After 2.6 seconds of interrupted tracking the movements start over with the same face. A sustained loss of 7.5 seconds ends the attempt. The 45-second limit stays in effect. Multiple people and clear identity mismatches stop the check.
+
 The app measures each eye against its own centered readings and checks for sustained closure and reopening. All observations still require one matching face. It uses the existing local models with WebGL, a same-origin single-threaded TensorFlow.js 4.22.0 WASM fallback, or plain CPU. No microphone or external audio service is used. The in-browser tests use simulated motion and a separate real-model fixture. Test the front camera, sound and silent mode on the physical iPad before staff use.
 
-Run `node tests/moaFaceMotion.mjs`, `node tests/moaPilotDatabase.mjs`, `node tests/punchStationTest.mjs`, `npm run build` and `node tests/moaStationBrowser.mjs`. The browser tests use isolated fake RPCs and the model vendor’s test fixture.
+Run `node tests/moaTracking.mjs`, `node tests/moaFaceMotion.mjs`, `node tests/moaPilotDatabase.mjs`, `node tests/punchStationTest.mjs`, `npm run build` and `node tests/moaStationBrowser.mjs`. The browser tests use isolated fake RPCs and the model vendor’s test fixture.
 
 ### Phase 4 · Test the paired camera before enrollment
 
@@ -43,6 +45,16 @@ The encrypted reference stays on the paired iPad. No face images or vectors are 
 
 Run `node tests/moaVolunteers.mjs` and `node tests/moaHRBrowser.mjs` in addition to the station tests. These use the migrations in an isolated database with synthetic identities and a simulated scheduler. Never smoke-test by enrolling a real employee or submitting an official punch.
 
+### Phase 6 · Compare test punches with official attendance
+
+On the paired station, a successful local check allows a single confirmation for the same volunteer slot, ticket and action within 20 seconds. The server checks the paired device, authorized test window, participant, ticket and action. The camera decision runs on the trusted tablet. The server receives no face data and cannot independently attest the camera result.
+
+In Attendance Devices, open **Gootopia MOA → Volunteer enrollment & test punches → Compare attendance**. Access requires scoped MOA HR attendance authority and Timekeeping view permission. During the active pilot, filter by volunteer or Manila work date. Open a day to see the roster, official attendance, first attempt and confirmed iPad times. Only days with confirmed volunteer punches appear.
+
+The read-only comparison uses the current timekeeping inputs, including corrections and selected imports. For unambiguous pairs it replays the interpreter in memory with the confirmed times and official breaks. It shows changes to clock, regular, late and undertime minutes. Review missing or duplicate punches, ambiguous schedules and break conflicts before drawing conclusions. No final pay amounts or frozen cutoff results are calculated. Ending the trial or removing a volunteer removes access to the related comparison.
+
+Run `node tests/moaComparison.mjs` and `node tests/moaAttendanceComparison.mjs` with synthetic test records.
+
 ## Badge and PIN clock
 
 The dedicated public entry point does not mount HRIS Auth/Settings providers. Its RPC client always uses the anonymous project role and an expiring device capability, never the employee's HRIS session. Only explicitly paired active devices may submit. HR can revoke via Attendance Devices or rotate pairing. No employee credentials are provisioned automatically.
@@ -52,6 +64,10 @@ The dedicated public entry point does not mount HRIS Auth/Settings providers. It
 Configure ACR1552U **keyboard emulation**, alphanumeric UID output, terminating Enter, using ACS's Windows configuration utility before connecting through compatible USB OTG. ACS documents keyboard mode and Android support at https://www.acs.com.hk/en/products/575/. Raw PC/SC mode is not implemented by this web app. Physical reader, OTG, concurrent charging and tablet browser testing are still required. UID badges are cloneable identifiers, not cryptographic proof of identity. Badge possession plus disclosed audit photo is the requested workflow; employee-ID + PIN is the online fallback.
 
 ## Photo and evidence safeguards
+
+The station shows a photo notice before the employee selects a punch action. Tapping a clock or break action opens the camera and starts a cancellable two-second countdown once the preview is ready. The station closes the camera after capture, cancellation, handoff or failure. An authorized supervisor can separately request a ten-second preview. Valid online credentials and attendance checks allow automatic acceptance. Only authorized staff can inspect the saved photo when needed. The badge and PIN flow does not automatically match faces. Fingerprint readers remain outside this release.
+
+Run `node tests/punchPhotoNotice.mjs` and, after building, `node tests/punchOfflineShell.mjs`.
 
 Each accepted punch has a JPEG in a private database schema, atomically committed with the original attendance event/time_events row. No public storage URLs exist. HR photo reads are authorized using existing scoped attendance authority and audited. The UI takes a still, not a recording; no facial encodings/matching are performed. Employee PINs are bcrypt-hashed and per-subject/device attempt limits are enforced. Supervisor PIN is a separate 8–12 digit credential with active role checks, short-lived tickets and limited diagnostic actions.
 

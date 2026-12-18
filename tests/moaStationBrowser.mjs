@@ -143,6 +143,11 @@ try{
     const canvas=document.createElement('canvas')
     canvas.width=canvas.height=480
     const ctx=canvas.getContext('2d')
+    // At detector size 416 this crop is strong at 0, weak near 10 and can
+    // disappear at 12 pixels of drift. The subject never leaves the frame.
+    const drift=[0,4,8,10,12,14,20,26,32,24,16,12,10,8,4,0,-4,-8,-12,-4]
+    const shifted=i=>ctx.drawImage(image,147+drift[i%drift.length],723,648,648,0,0,480,480)
+    window.driftFrames=0
     // Entirely in memory. Record a short moving crop of the vendor fixture,
     // then play it back independent of the challenge or camera controller.
     let clip
@@ -152,8 +157,8 @@ try{
       rec.ondataavailable=e=>chunks.push(e.data)
       const stopped=new Promise(resolve=>{rec.onstop=resolve})
       rec.start()
-      for(let i=0;i<20;i++){
-        ctx.drawImage(image,147+Math.round(2*Math.sin(i*.33)),723,648,648,0,0,480,480)
+      for(let i=0;i<drift.length;i++){
+        shifted(i)
         await new Promise(r=>setTimeout(r,85))
       }
       rec.stop()
@@ -171,6 +176,7 @@ try{
       const draw=()=>{
         if(window.multiple)return ctx.drawImage(image,0,0,480,480)
         if(window.scene==='clip')return ctx.drawImage(clip,0,0)
+        if(window.scene==='drift')return shifted(window.driftFrames++)
         if(window.scene==='photo')return ctx.drawImage(image,147,723,648,648,0,0,480,480)
         ctx.fillStyle={dark:'#000',glare:'#fff',blank:'#939393'}[window.scene]
         ctx.fillRect(0,0,480,480)
@@ -188,11 +194,23 @@ try{
   await page.evaluate(()=>{window.scene='glare'})
   await wait('#feedback','Too bright',12000)
   await page.evaluate(()=>{window.scene='blank'})
-  await wait('#feedback','No face in view',12000)
+  await wait('#feedback','inside the guide',12000)
   await page.evaluate(()=>{window.scene='photo'})
-  await wait('#ask','Turn slightly',22000)
-  await new Promise(r=>setTimeout(r,1200))
+  await wait('#stage','Arrow 1',22000)
+  const arrow=await msg('#ask')
+  assert.match(arrow,/Turn (left|right)/i)
+  await page.evaluate(()=>{window.scene='drift'})
+  await page.waitForFunction(()=>window.driftFrames>=20)
+  assert.equal(await page.$eval('#scan',e=>e.hidden),false)
   assert.match(await msg('#stage'),/Arrow 1/)
+  await page.evaluate(()=>{window.scene='blank'})
+  await wait('#feedback','inside the guide')
+  assert.equal(await page.evaluate(()=>window.track.readyState),'live')
+  await page.evaluate(()=>{window.scene='photo'})
+  await wait('#ask',arrow)
+  await page.waitForFunction(()=>!document.querySelector('#feedback').textContent.includes('inside the guide'))
+  assert.match(await msg('#stage'),/Arrow 1/)
+  console.log('PASS: vendor sample pan, temporary occlusion, same turn after reacquisition and no movement credit for drift.')
   if(process.env.MOA_FULL_REPLAY==='1'){
     await page.evaluate(()=>{window.scene='clip'})
     await page.waitForFunction(()=>window.fixtureClip.currentTime>0.3)

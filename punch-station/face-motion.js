@@ -39,15 +39,15 @@ export function movement(){
   const turn=i=>directions[i]===1?'left':'right'
   // Keep eye closure at step four. Both arrows belong to the turn exercise.
   const steps=[1,2,2,2,3,4,5]
-  const titles=['Face the camera','Turn slightly to your '+turn(0),'Face front and wait',
-    'Turn slightly to your '+turn(1),'Look forward again','Close both eyes','Open both eyes']
+  const titles=['Face the camera','Turn '+turn(0),'Face front and wait',
+    'Turn '+turn(1),'Look forward again','Close both eyes','Open both eyes']
   const help=[
-    'Look straight ahead with both eyes open. Two arrows will guide your turns.',
-    'Follow the first arrow with your head. Keep both eyes open.',
+    'Look straight ahead. Keep both eyes open.',
+    'Turn your head a little, then hold. Keep both eyes open.',
     'Look straight ahead. Wait for the second arrow.',
-    'Follow the second arrow with your head, even if it points the same way.',
+    'Follow this arrow too, even if it points the same way.',
     'Face the camera with both eyes open. Wait for the next step.',
-    'Hold for two seconds, then open. You can open sooner if you hear a chime.',
+    'Hold for 2 seconds or until you hear the chime.',
     'Look straight at the camera. Hold still to finish.'
   ]
   const limits=[
@@ -63,7 +63,7 @@ export function movement(){
   const icons=['center',turn(0),'center',turn(1),'center','closed','open']
   let step=0, first, baseline, feedback=status[0], since, lastTime=-1, hold=false
   // Keep a missed attempt visible long enough to read it after reopening.
-  let closedEarly
+  let closedEarly,reopening=false
   let lastMiss='', showUntil=0
   let samples=[]
   const reset=()=>{samples=[];since=undefined;hold=false}
@@ -90,7 +90,10 @@ export function movement(){
       return {step:steps[step],cue:step,title:titles[step],help:help[step],icon:icons[step],feedback,
         turn:step===1?1:step===3?2:null,accepted:step===6,timeout:limits[step]}
     },
-    missing(reason){
+    missing(reason,rewind=false){
+      // After a sustained interruption re-establish neutral, open eyes.
+      // A valid closure may not be joined to a later, unrelated reopening.
+      if(rewind&&step===6){step=4;reopening=true}
       reset()
       closedEarly=undefined
       feedback=reason
@@ -104,7 +107,7 @@ export function movement(){
       }
       // Do not stitch together two loops of an old one-turn/slow-blink
       // clip. Ordinary short blinks do not end or advance a turn.
-      if(step>=1&&step<=4&&center(s)&&closing(s,first).both){
+      if(!reopening&&step>=1&&step<=4&&center(s)&&closing(s,first).both){
         closedEarly??=time
         if(time-closedEarly>=425){
           throw Object.assign(new Error('Early eye closure'),{
@@ -132,7 +135,7 @@ export function movement(){
         const reading=calibrate(s,time)
         if(!reading)return false
         if(step===0)first=reading
-        else if(step===4)baseline=reading
+        else if(step===4){baseline=reading;reopening=false}
         passed=true
       }else if(step===1 || step===3){
         const delta=(s.offset-first.offset)*directions[step===1?0:1]

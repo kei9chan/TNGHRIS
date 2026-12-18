@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from 'react'
 import {channelRpc} from '../../services/attendanceChannels'
+import MoaAttendanceComparison from './MoaAttendanceComparison'
 
 type Person={id:string;name:string;code:string|null}
 type Member=Person & {activated:string|null;pendingUntil:string|null;inProgress:boolean}
@@ -26,10 +27,11 @@ export default function MoaVolunteers({revision}:{revision:string}){
   const [witnessed,setWitnessed]=useState(false)
   const [confirm,setConfirm]=useState('')
   const [code,setCode]=useState<{digits:string;until:string;name:string}>()
-  const [tab,setTab]=useState<'team'|'log'>('team')
+  const [tab,setTab]=useState<'team'|'log'|'compare'>('team')
   const [open,setOpen]=useState(false)
   const seq=React.useRef(0)
   const hide=()=>{setCode(undefined);setConfirm('');setWitnessed(false);setChecked([]);setSelected('')}
+  const selectTab=(value:typeof tab)=>{if(value!==tab){hide();setTab(value)}}
   async function run(action:Action='status',subject?:string){
     const call=++seq.current
     setBusy(true);setError('');hide()
@@ -37,6 +39,7 @@ export default function MoaVolunteers({revision}:{revision:string}){
       const next=await channelRpc<State>('moa_volunteer_hr',{p_action:action,p_subject:subject||null,p_confirmed:action!=='status'})
       if(call!==seq.current)return
       const {invitation,invitedSlot,...clean}=next
+      if(!clean.until)setTab(value=>value==='log'?'team':value)
       setState(clean)
       const who=clean.members?.find(m=>m.id===invitedSlot)
       if(!document.hidden&&invitation&&who?.pendingUntil)setCode({digits:invitation,until:who.pendingUntil,name:who.name})
@@ -76,17 +79,20 @@ export default function MoaVolunteers({revision}:{revision:string}){
       <p className="text-sm">Gootopia MOA only · Up to 10 volunteers · 14 days or until pairing expires. Continue official clock-ins, clock-outs and breaks as usual.</p>
       {!state.hr?<p className="rounded-xl bg-slate-100 p-3 text-slate-800">MOA HR staff and HR managers with attendance access can enroll volunteers and review test punches. The personal face check remains available on the iPad.</p>
       :!state.paired?<p>Pair the test iPad above before opening enrollment.</p>
-      :!state.until?<div className="space-y-2 rounded-xl bg-indigo-50 p-4 text-indigo-950">
+      :<>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Pilot views">
+          <button type="button" aria-pressed={tab==='team'} className={tab==='team'?solid:plain} onClick={()=>selectTab('team')}>{state.until?'Volunteers · '+enrolled+' enrolled':'Pilot setup'}</button>
+          {state.until&&<button type="button" aria-pressed={tab==='log'} className={tab==='log'?solid:plain} onClick={()=>selectTab('log')}>Test activity</button>}
+          <button type="button" aria-pressed={tab==='compare'} className={tab==='compare'?solid:plain} onClick={()=>selectTab('compare')}>Compare attendance</button>
+          <button type="button" className={plain} disabled={busy} onClick={()=>run()}>{busy?'Checking…':'Refresh'}</button>
+        </div>
+        {tab==='compare'?busy?<p role="status">Checking access…</p>:<MoaAttendanceComparison pilot={state}/>
+        :!state.until?<div className="space-y-2 rounded-xl bg-indigo-50 p-4 text-indigo-950">
         <strong>Ready for a supervised pilot?</strong>
         <p className="text-sm">The encrypted face reference stays on the paired iPad. Removal or expiry destroys the server key share and test records. The iPad clears unusable encrypted data on its next sync. Administrative audit entries use a random slot ID for up to 30 days.</p>
         {readiness.map((label,i)=><label className={check} key={i}><input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0" checked={!!checked[i]} onChange={e=>{const values=[...checked];values[i]=e.target.checked;setChecked(values)}}/>{label}</label>)}
         <button className={solid} disabled={busy||!readiness.every((_,i)=>checked[i])} onClick={()=>run('start')}>Open volunteer pilot</button>
       </div>:<>
-        <div className="flex flex-wrap gap-2">
-          <button className={tab==='team'?solid:plain} onClick={()=>setTab('team')}>Volunteers · {enrolled} enrolled</button>
-          <button className={tab==='log'?solid:plain} onClick={()=>setTab('log')}>Test activity</button>
-          <button className={plain} disabled={busy} onClick={()=>run()}>{busy?'Checking…':'Refresh'}</button>
-        </div>
         {code&&<div role="status" className="rounded-xl bg-emerald-50 p-4 text-emerald-950">
           <p className="font-semibold">With {code.name} at the iPad, tap Enroll with HR.</p>
           <code className="my-2 block text-2xl font-bold tracking-wider">{code.digits.match(/.{4}/g)?.join(' ')}</code>
@@ -124,6 +130,7 @@ export default function MoaVolunteers({revision}:{revision:string}){
           <button className={warning} disabled={busy} onClick={()=>removing?run('remove',removing.id):run('end')}>Confirm erasure</button>
           <button className={plain} onClick={()=>setConfirm('')}>Keep</button>
         </div>}
+      </>}
       </>}
     </div>}
   </section>
