@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#f7f7fc">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self' https://kpogfmwsxwikfilxhcqh.supabase.co; style-src 'self' 'unsafe-inline'; img-src 'self'; manifest-src 'self'; media-src 'self' blob:; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://kpogfmwsxwikfilxhcqh.supabase.co; style-src 'self' 'unsafe-inline'; img-src 'self'; manifest-src 'self'; media-src 'self' blob:; object-src 'none'; form-action 'none'; base-uri 'none'">
 <link rel="manifest" href="/punch-station/manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="/punch-station/icons/clock-180.png">
 <link rel="icon" type="image/png" href="/punch-station/icons/clock-192.png">
@@ -117,7 +117,7 @@
       <section id="notice" hidden>
         <div class="eyebrow">Personal camera test</div>
         <h1>One face at a time</h1>
-        <p>The front camera will take a temporary reference. Turn and blink when prompted, then try a new match with your own face.</p>
+        <p>The front camera will take a temporary reference. Follow five prompts. A chime tells you when to open your eyes. Then try a new match with your own face.</p>
         <p>Your test reference stays in memory on this device for up to five minutes. Leaving the app or ending the trial clears it. No photos or face data are uploaded.</p>
         <label><input type="checkbox" id="agree"><span>I am testing my own face in a private space, away from staff and guests.</span></label>
         <button class="primary" disabled id="create">Start front camera</button>
@@ -133,14 +133,26 @@
         <button class="primary" id="go" disabled>Check face</button>
       </section>
       <section id="scan" hidden>
-        <div id="stage" class="eyebrow"></div>
-        <h1 id="ask" role="status">Look ahead</h1>
         <div id="monitor">
           <video autoplay muted playsinline></video>
           <img src="/punch-station/icons/clock-192.png" id="fake" alt="Simulated check" hidden>
         </div>
-        <p id="explain"></p>
-        <button class="secondary" id="cancel">Cancel check</button>
+        <div id="directions">
+          <div id="stage" class="eyebrow"></div>
+          <div id="progress" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><i></i></div>
+          <div id="gesture" aria-hidden="true" hidden>
+            <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+              <g class="center"><path d="M8 21v-7a6 6 0 0 1 6-6h7m22 0h7a6 6 0 0 1 6 6v7m0 22v7a6 6 0 0 1-6 6h-7m-22 0h-7a6 6 0 0 1-6-6v-7M22 22v6m20-6v6M21 39q11 12 22 0"/></g>
+              <g class="turn"><path d="M9 32h46M30 11 9 32l21 21"/></g>
+              <g class="closed"><path d="M6 27q26 28 52 0M15 35l-6 7m16-2-2 9m16-9 2 9m8-14 6 7"/></g>
+              <g class="open"><path d="M4 32q28-37 56 0-28 37-56 0Z"/><circle cx="32" cy="32" r="9"/></g>
+            </svg>
+          </div>
+          <h1 id="ask" role="status" aria-atomic="true">Look ahead</h1>
+          <p id="explain"></p>
+          <div id="feedback" hidden></div>
+          <div id="scanActions"><button class="secondary" id="cancel">Cancel check</button><span id="remaining" hidden></span></div>
+        </div>
       </section>
       <section id="decision" hidden>
         <div class="result">✓</div>

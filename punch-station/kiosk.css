@@ -158,3 +158,52 @@ footer #camera.on::before{background:#109675}
 #codeInput label{background:transparent;padding:0;margin:10px 0 6px;font-weight:600}
 #pairCode{display:block;width:100%;height:54px;font-size:1.18rem;letter-spacing:.06em;border:1px solid #b9b4d3;border-radius:12px;padding:0 12px;text-transform:uppercase;user-select:text;-webkit-user-select:text}
 @media(max-width:440px){header strong{font-size:1.1rem}.flat{padding:7px 10px}.flat svg{display:none}}
+
+/* During the live check, give the camera and each instruction a full panel. */
+#scan:not(.guided){display:flex;flex-direction:column}
+#scan:not(.guided) #monitor{order:1}
+#scan:not(.guided) #directions{display:contents}
+#scan:not(.guided) #explain,#scan:not(.guided) #scanActions{order:2}
+.stage.scanning{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.scanning aside{display:none}
+.scanning article,.scanning #scan{display:contents}
+.scanning #monitor{margin:0;width:100%;height:100%;max-width:none;aspect-ratio:auto;border-radius:0;background:#211849;min-height:0}
+.scanning video{background:#211849}
+#directions{width:100%;align-self:center;padding:clamp(20px,4vw,58px);text-align:center}
+#progress{display:flex;gap:6px;width:min(100%,330px);margin:14px auto 0}
+#progress i{height:7px;flex:1;background:#e9e7f4;border-radius:10px}
+#progress .done{background:#098466}
+#progress .current{background:#5636ca}
+#gesture{margin:clamp(16px,4vh,40px) auto 0;width:clamp(68px,11vh,106px);aspect-ratio:1;display:grid;place-items:center;background:#efebff;color:#5031c3;border-radius:30%}
+#gesture svg{width:65%}
+#gesture g{display:none}
+#gesture[data-icon=center] .center,#gesture[data-icon=open] .open,#gesture[data-icon=closed] .closed,#gesture[data-icon=left] .turn,#gesture[data-icon=right] .turn{display:block}
+#gesture[data-icon=right] svg{transform:scaleX(-1)}
+#gesture[data-icon=open]{background:#dff9ee;color:#05745b}
+#scan.guided h1{font-size:clamp(2rem,3.8vw,3.4rem);margin:.52em 0 .25em;text-wrap:balance}
+.guided #explain{font-size:clamp(1.1rem,2vw,1.42rem);line-height:1.38;text-wrap:balance}
+#feedback{margin:20px auto 0;padding:12px 10px;background:#efecfc;color:#493299;font-size:clamp(1.02rem,1.75vw,1.18rem);line-height:1.35;font-weight:660;border-radius:14px}
+#feedback[data-state=success]{color:#035f49;background:#def8ed}
+#feedback[data-state=attention]{color:#873e0e;background:#fff1d9}
+.guided #scanActions{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:clamp(18px,4vh,40px)}
+.guided #cancel{width:auto;min-height:48px;margin:0;font-size:1.02rem;background:white;border:1px solid #d4cee8}
+#remaining{color:var(--muted);font-variant-numeric:tabular-nums;font-size:1rem;font-weight:600}
+#remaining.ending{color:#9b4213}
+@media (orientation:portrait),(max-width:730px){
+ .stage.scanning{grid-template-columns:100%;grid-template-rows:minmax(200px,1fr) auto}
+ .scanning #monitor{height:100%;min-height:clamp(200px,34vh,450px)}
+ #directions{padding:clamp(17px,3vh,32px) 6%}
+ #gesture{width:clamp(50px,7vh,77px);margin-top:18px}
+ #scan.guided h1{font-size:clamp(1.7rem,5vw,2.7rem);margin-top:.35em}
+ #feedback{margin-top:14px;padding:9px}
+ .guided #scanActions{margin-top:18px}
+}
+@media (max-height:730px),(max-width:590px){
+ #directions{padding:16px 6%}
+ #gesture{width:58px;margin-top:12px}
+ #progress{margin-top:9px}
+ #scan.guided h1{font-size:clamp(1.55rem,3.5vw,2.2rem);margin:.4em 0 .2em}
+ .guided #explain,#feedback{font-size:1.02rem}
+ #feedback{margin-top:12px;padding:9px}
+ .guided #scanActions{margin-top:14px}
+}

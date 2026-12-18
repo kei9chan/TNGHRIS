@@ -15,6 +15,12 @@ function stationAssets(): Plugin {
   for (const model of ['tiny_face_detector_model','face_landmark_68_model','face_recognition_model']) {
     for (const ext of ['-weights_manifest.json', '.bin']) files[model + ext] = 'model/' + model + ext;
   }
+  // Match the TensorFlow.js version bundled by face-api. The runtime only
+  // downloads one of these CPU variants if WebGL is unavailable.
+  for (const variant of ['', '-simd']) {
+    const name = 'tfjs-backend-wasm' + variant + '.wasm';
+    files[name] = '../../@tensorflow/tfjs-backend-wasm/dist/' + name;
+  }
   const prefix = 'punch-station/vision/';
   return {
     name: 'station-assets',
@@ -22,7 +28,7 @@ function stationAssets(): Plugin {
       server.middlewares.use('/' + prefix, (req,res,next) => {
         const file = (req.url || '').split('?')[0].slice(1);
         if (!Object.prototype.hasOwnProperty.call(files,file)) return next();
-        res.setHeader('Content-Type', file.endsWith('.js') ? 'application/javascript' : file.endsWith('.json') ? 'application/json' : 'application/octet-stream');
+        res.setHeader('Content-Type', file.endsWith('.js') ? 'application/javascript' : file.endsWith('.json') ? 'application/json' : file.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream');
         res.end(readFileSync(path.join(base,files[file])));
       });
     },

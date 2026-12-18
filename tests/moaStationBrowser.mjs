@@ -5,6 +5,7 @@ import {createServer} from 'node:http'
 import {once} from 'node:events'
 import chrome from '@sparticuz/chromium'
 import puppeteer from 'puppeteer-core'
+import {guidedBlink} from './moaGuidedBlink.mjs'
 
 const nav=await readFile('constants.ts','utf8')
 assert.match(nav,/name: 'Operations Station'.*\n\s*\{ name: 'Punch Station', path: '\/punch-station\/'/)
@@ -17,7 +18,7 @@ const server=createServer(async(req,res)=>{
     if(req.method!=='GET'|| !/^\/(assets|punch-station)\//.test(route))throw Error()
     const file='dist'+route+(route.endsWith('/')?'index.html':'')
     const data=await readFile(file)
-    const type=({html:'text/html',css:'text/css',js:'application/javascript',json:'application/json',webmanifest:'application/manifest+json',png:'image/png'})[file.split('.').at(-1)]
+    const type=({html:'text/html',css:'text/css',js:'application/javascript',wasm:'application/wasm',json:'application/json',webmanifest:'application/manifest+json',png:'image/png'})[file.split('.').at(-1)]
     res.setHeader('Content-Type',type||'application/octet-stream')
     res.end(data)
   }catch{res.writeHead(404);res.end()}
@@ -128,6 +129,8 @@ try{
   await click('#agree')
   await click('#create')
   await wait('#ask','Turn slightly',42000)
+  assert.equal(await page.evaluate(()=>window.faceapi.tf.getBackend()),'wasm')
+  assert.equal(assets.filter(url=>url.endsWith('.wasm')).length,1)
   await page.evaluate(()=>{window.multiple=true})
   await wait('#detail','More than one face',20000)
   assert.equal(await page.evaluate(()=>window.track.readyState),'ended')
@@ -137,6 +140,8 @@ try{
   await shown('#stopped')
   assert.match(await msg('#pauseReason'),/rotated/)
   console.log('PASS: code, reconnect, consent, real local models with test pattern, multi-face refusal, camera shutdown and rotation pause.')
+  await guidedBlink({page,go,click,wait,shown,msg,snap})
+  assert.ok(rpc.every(fields=>fields==='p_code,p_key'))
   await page.goto(host+'/punch-station/?mode=badge')
   await shown('input[aria-label="Device pairing token"]')
   assert.ok((await page.evaluate(()=>document.body.innerText)).includes('Camera off'))

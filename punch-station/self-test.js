@@ -1,4 +1,5 @@
 // One-to-one owner self-test. No names, roster, server validation, or punch endpoint.
+import {geometry,movement} from './face-motion.js'
 let init
 const problem=feedback=>{throw Object.assign(new Error('Incomplete camera test'),{feedback})}
 async function load(){
@@ -12,7 +13,7 @@ async function load(){
     })
   }
   const {nets,tf}=window.faceapi
-  // Don't auto-select an unbundled WASM backend when WebGL is disabled.
+  // Load only same-origin assets, including the CPU accelerator on older tablets.
   const probe=document.createElement('canvas')
   let accelerated=false
   try{
@@ -22,6 +23,16 @@ async function load(){
       accelerated=await tf.setBackend('webgl')
     }
   }catch{accelerated=false}
+  if(!accelerated && typeof WebAssembly!=='undefined' && tf.setWasmPaths){
+    try{
+      tf.setWasmPaths('/punch-station/vision/')
+      // Disable worker selection explicitly. A thread count of one can still
+      // start a blob worker, which the station intentionally does not allow.
+      tf.env().set('WASM_HAS_MULTITHREAD_SUPPORT',false)
+      tf.setThreadsCount(1)
+      accelerated=await tf.setBackend('wasm')
+    }catch{ /* Use the existing JS backend if this iPad cannot run WASM. */ }
+  }
   if(!accelerated && !await tf.setBackend('cpu'))throw new Error('Missing local backend')
   await tf.ready()
   for(const net of [nets.tinyFaceDetector,nets.faceLandmark68Net,nets.faceRecognitionNet]){
@@ -51,68 +62,42 @@ export async function testPattern(){
       problem('This device could not finish the software check. Try updating Safari and reopening the link.')
   }finally{sample?.fill(0);canvas.width=0}
 }
-const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
-function blinkRatio(eye){
-  return (distance(eye[1],eye[5])+distance(eye[2],eye[4]))/(2*distance(eye[0],eye[3]))
-}
-function geometry(points){
-  const l=points.getLeftEye(), r=points.getRightEye()
-  const nose=points.getNose()[3]
-  const a=l[0], b=r[3]
-  const offset=((nose.x-a.x)*(b.x-a.x)+(nose.y-a.y)*(b.y-a.y))/distance(a,b)**2-.5
-  return {offset,openness:Math.max(blinkRatio(l),blinkRatio(r))}
-}
 function matches(x,y){
   if(!x||!y||x.length!==128||y.length!==128||!x.some(Boolean)||!y.some(Boolean))return false
   return window.faceapi.euclideanDistance(x,y)<0.47
 }
-async function measure(canvas){
+// Yield between the expensive inference stages on unaccelerated tablets.
+// This lets video, Cancel and the visible prompt update between computations.
+async function measure(canvas,validate){
   const lib=window.faceapi
+  const cpu=lib.tf.getBackend()==='cpu'
   const detected=await lib.detectAllFaces(canvas,new lib.TinyFaceDetectorOptions({scoreThreshold:.38,inputSize:416}))
   if(detected.length>1)problem('More than one face appeared. Move to a private space and retry alone.')
-  if(!detected.length)return null
+  if(!detected.length)return {reason:'No face in view · Face the light'}
   const detection=detected[0], {x,y,width,height}=detection.box
-  if(detection.score<.62||width<.22*Math.min(canvas.width,canvas.height)||
-    x<0||y<0||x+width>canvas.width||y+height>canvas.height||
-    Math.abs((x+width/2)/canvas.width-.5)>.22||
-    Math.abs((y+height/2)/canvas.height-.5)>.24)return null
+  if(width<.22*Math.min(canvas.width,canvas.height))return {reason:'Move a little closer'}
+  if(x<0||y<0||x+width>canvas.width||y+height>canvas.height)return {reason:'Move back so your whole face is visible'}
+  if(Math.abs((x+width/2)/canvas.width-.5)>.22||Math.abs((y+height/2)/canvas.height-.5)>.24)
+    return {reason:'Move into the center of the camera'}
+  if(detection.score<.62)return {reason:'Face the light so your eyes are clear'}
+  if(cpu){
+    await new Promise(resolve=>requestAnimationFrame(resolve))
+    validate()
+  }
   const [portrait]=await lib.extractFaces(canvas,detected)
   let aligned
   try{
     const marks=await lib.detectFaceLandmarks(portrait)
-    const {offset,openness}=geometry(marks)
-    if(!Number.isFinite(offset)||!Number.isFinite(openness))return null
+    const pose=geometry(marks)
+    if(!Object.values(pose).every(Number.isFinite)||Math.min(pose.left,pose.right)<=0)
+      return {reason:'Keep both eyes visible in the frame'}
     const rect=marks.align(detection,{useDlibAlignment:true})
     aligned=(await lib.extractFaces(canvas,[rect]))[0]
     const vector=await lib.computeFaceDescriptor(aligned)
-    return {offset,openness,vector}
+    return {...pose,vector}
   }finally{
     portrait.width=0
     if(aligned)aligned.width=0
-  }
-}
-
-// User-relative left appears on the right of the unmirrored camera frame.
-// Two centered observations, a random turn, a return and a slow blink.
-// A movement prompt does not establish resistance to video replay.
-export function movement(){
-  const sign=crypto.getRandomValues(new Uint8Array(1))[0]>127 ? 1:-1
-  const messages=['Face the camera','Turn slightly '+(sign>0?'to your left':'to your right'),'Look forward again','Close both eyes slowly','Open your eyes']
-  let position=0, since, anchor, rest
-  return {
-    get message(){return messages[position]},
-    accept({offset,openness},time){
-      const open=openness>.205
-      const front=Math.abs(offset)<.09
-      const valid=[front&&open, (offset-anchor)*sign>.115&&open, front&&open,
-        front&&openness<Math.min(.18,rest*.69),front&&open]
-      if(!valid[position]){since=undefined;return false}
-      if(position===0 && since==null){anchor=offset;rest=openness}
-      since??=time
-      if(position!==3 && time-since<140)return false
-      since=undefined
-      return ++position===messages.length
-    }
   }
 }
 
@@ -131,37 +116,39 @@ export async function verify(video,signal,reference,onPrompt){
       problem('The camera was interrupted. Restart in good light.')
   }
   try{
-    onPrompt(task.message)
+    onPrompt(task.prompt)
     while(!signal.aborted){
       await new Promise(resolve=>window.requestAnimationFrame(resolve))
       validate()
       if(video.readyState<2||video.currentTime<=previous)continue
       previous=video.currentTime
       const scale=Math.min(1,640/Math.max(video.videoWidth,video.videoHeight))
-      buffer.width=Math.round(video.videoWidth*scale)
-      buffer.height=Math.round(video.videoHeight*scale)
+      const w=Math.round(video.videoWidth*scale), h=Math.round(video.videoHeight*scale)
+      if(buffer.width!==w)buffer.width=w
+      if(buffer.height!==h)buffer.height=h
+      const capturedAt=performance.now()
       context.drawImage(video,0,0,buffer.width,buffer.height)
-      const reading=await measure(buffer)
+      const reading=await measure(buffer,validate)
       try{
         validate()
         context.clearRect(0,0,buffer.width,buffer.height)
-        const now=performance.now()
-        if(!reading){
-          if(witness)problem('Your face left the frame. Please restart the check.')
-          onPrompt('Center your face in good light')
+        if(reading.reason){
+          if(witness)problem('I lost a clear view during step '+task.prompt.step+'. '+reading.reason+'. Please retry.')
+          task.missing(reading.reason)
+          onPrompt(task.prompt)
           continue
         }
-        if(sampleTime!=null && now-sampleTime>3500)problem('Video paused. Restart the check.')
-        sampleTime=now
+        if(sampleTime!=null && capturedAt-sampleTime>3500)problem('Video paused. Restart the check.')
+        sampleTime=capturedAt
         const vector=reading.vector
         if(!(vector instanceof Float32Array)||!matches(vector,reference||vector)||(witness&&!matches(vector,witness)))
-          problem('The match was unclear. Please retry with even lighting.')
-        if(!witness && Math.abs(reading.offset)<.09 && reading.openness>.205)witness=vector.slice()
-        if(task.accept(reading,now)){
+          problem('I couldn’t confirm the same face at step '+task.prompt.step+'. Keep your whole face in view and retry in even light.')
+        if(!witness && Math.abs(reading.offset)<.09)witness=vector.slice()
+        if(task.accept(reading,capturedAt)){
           if(!witness)problem('The check was incomplete. Please restart.')
           return vector.slice()
         }
-        onPrompt(task.message)
+        onPrompt(task.prompt)
       }finally{reading?.vector.fill(0)}
     }
     signal.throwIfAborted()
