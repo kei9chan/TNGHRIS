@@ -15,6 +15,34 @@ setInterval(refresh,1000)
 
 let page, trial, timeout, sessionTimer
 let digits='', operation, actionDeadline=0
+// Start audio inside the button gesture for iPadOS. A muted or unsupported
+// device still has the two-second instruction and visual acknowledgement.
+function setupChime(signal){
+  let context
+  try{
+    const Audio=window.AudioContext || window.webkitAudioContext
+    if(!Audio)return
+    context=new Audio()
+    signal.addEventListener('abort',()=>{context.close().catch(()=>{})},{once:true})
+    context.resume().catch(()=>{})
+  }catch{return}
+  return ()=>{
+    if(signal.aborted || context.state!=='running')return
+    try{
+      const tone=context.createOscillator(), volume=context.createGain()
+      const start=context.currentTime
+      tone.frequency.setValueAtTime(750,start)
+      tone.frequency.setValueAtTime(990,start+.105)
+      volume.gain.setValueAtTime(.001,start)
+      volume.gain.exponentialRampToValueAtTime(.12,start+.012)
+      volume.gain.exponentialRampToValueAtTime(.001,start+.255)
+      tone.connect(volume)
+      volume.connect(context.destination)
+      tone.start(start)
+      tone.stop(start+.265)
+    }catch{ /* The on-screen cue is always available. */ }
+  }
+}
 function mediaOff(){
   if(operation) operation.abort()
   operation=null
@@ -27,6 +55,9 @@ function show(id){
   mediaOff()
   clearTimeout(timeout)
   actionDeadline=0
+  document.querySelector('.stage').classList.remove('scanning')
+  by('scan').classList.remove('guided')
+  for(const name of ['progress','gesture','feedback','remaining'])by(name).hidden=true
   page=id
   document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==id)
   by('how').hidden=id!=='welcome'
@@ -114,7 +145,7 @@ function offer(){
   if(!active())return
   show('decision')
   const label=trial.clocked?'clock out':'clock in'
-  by('reason').textContent=trial.live?'Face matched for this test':'Simulated match'
+  by('reason').textContent=trial.live?'Blink confirmed · Face matched for this test':'Simulated match'
   by('question').textContent='Test '+label+'?'
   by('confirm').textContent='Confirm test '+label
   actionDeadline=Date.now()+12000
@@ -161,7 +192,11 @@ async function check(creating=false){
     timeout=setTimeout(offer,2200)
     return
   }
-  by('stage').textContent=creating?'Set up test reference':'Verify test reference'
+  document.querySelector('.stage').classList.add('scanning')
+  by('scan').classList.add('guided')
+  const ring=setupChime(attempt.signal)
+  const stage=creating?'Set up face check':'Check my face'
+  by('stage').textContent=stage
   by('explain').textContent='Keep your face centered. Follow each prompt slowly.'
   ask('Allow the front camera')
   const fail=message=>{
@@ -173,8 +208,8 @@ async function check(creating=false){
       outcome('Check paused',message, 'Try again',creating?()=>show('notice'):enter,false)
     }
   }
-  const started=performance.now()
-  timeout=setTimeout(()=>fail('Time ran out. Check the camera and lighting.'),45000)
+  let limitMessage='The front camera did not start. Check Safari camera access and try again.'
+  timeout=setTimeout(()=>fail(limitMessage),45000)
   let captured
   try{
     if(!cameraCapable())return fail('Open Punch Station directly in Safari on your iPad. Check that the browser allows the camera.')
@@ -192,20 +227,54 @@ async function check(creating=false){
     by('camera').classList.add('on')
     await video.play()
     if(!current())return
+    limitMessage='The camera software took too long to load. Check Wi-Fi and try again.'
     ask('Preparing face check')
     by('explain').textContent='The first check loads the model over Wi-Fi. Your face stays on this device.'
     const engine=await import('./self-test.js')
     await engine.ready()
     if(!current()||!active())return
-    by('explain').textContent='Keep your face centered. Follow each prompt slowly.'
-    captured=await engine.verify(video,attempt.signal,trial.template,ask)
+    // Permission and initial model download have their own bounded wait.
+    clearTimeout(timeout)
+    const started=performance.now()
+    let previousStep=0
+    limitMessage='The front camera did not provide a clear view in time. Please retry.'
+    timeout=setTimeout(()=>fail(limitMessage),45000)
+    const updateClock=()=>{
+      const seconds=Math.max(0,Math.ceil((45000-(performance.now()-started))/1000))
+      by('remaining').textContent=seconds+'s left'
+      by('remaining').classList.toggle('ending',seconds<=10)
+    }
+    updateClock()
+    const countdown=setInterval(updateClock,1000)
+    attempt.signal.addEventListener('abort',()=>clearInterval(countdown),{once:true})
+    for(const name of ['progress','gesture','feedback','remaining'])by(name).hidden=false
+    const guide=prompt=>{
+      if(!current())return
+      if(prompt.step!==previousStep){
+        by('stage').textContent=stage+' · Step '+prompt.step+' of 5'
+        for(const [i,bar] of Array.from(by('progress').children).entries()){
+          bar.className=i+1<prompt.step?'done':i+1===prompt.step?'current':''
+        }
+        ask(prompt.title)
+        by('explain').textContent=prompt.help
+        by('gesture').dataset.icon=prompt.icon
+        limitMessage=prompt.timeout
+        if(prompt.accepted)ring?.()
+        previousStep=prompt.step
+      }
+      const feedback=by('feedback')
+      if(feedback.textContent!==prompt.feedback)feedback.textContent=prompt.feedback
+      feedback.dataset.state=prompt.accepted?'success':prompt.step===4?'attention':'normal'
+    }
+    captured=await engine.verify(video,attempt.signal,trial.template,guide)
     if(!current()||!active())return
-    if(!(captured instanceof Float32Array)||captured.length!==128||performance.now()-started>=45000)return fail('Please try again with even lighting.')
+    if(performance.now()-started>=45000)return fail(limitMessage)
+    if(!(captured instanceof Float32Array)||captured.length!==128)return fail('Please try again with even lighting.')
     trial.errors=0
     if(creating){
       trial.template=captured
       captured=null
-      outcome('Reference ready','Enter the trial ID to test a fresh face match. Your reference clears when you finish or leave.','Enter trial ID',enter)
+      outcome('Reference ready','Blink confirmed. Enter the trial ID to test a fresh face match. Your reference clears when you finish or leave.','Enter trial ID',enter)
     }else offer()
   }catch(err){
     if(!current())return

@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict'
+
+// Isolated browser test. Supply scripted landmarks at the camera/model boundary
+// so the actual controller, preview, countdown, movement and matching run together.
+export async function guidedBlink({page,go,click,wait,shown,msg,snap}){
+  await page.setViewport({width:1024,height:768})
+  await go()
+  await click('#live')
+  await wait('#pairState','is paired')
+  await click('#pairAction')
+  await click('#beginStation')
+  await wait('#startLabel','Test my face')
+  await click('#live')
+  await page.evaluate(()=>{
+    const canvas=document.createElement('canvas')
+    canvas.width=640
+    canvas.height=480
+    const ctx=canvas.getContext('2d')
+    navigator.mediaDevices.getUserMedia=async opts=>{
+      if(opts.audio!==false || opts.video.facingMode.exact!=='user')throw Error('Unexpected media request')
+      const feed=canvas.captureStream(24)
+      const track=feed.getVideoTracks()[0]
+      window.track=track
+      const draw=()=>{
+        ctx.fillStyle='#34315e'
+        ctx.fillRect(0,0,640,480)
+        ctx.fillStyle='#c3fd91'
+        ctx.beginPath()
+        ctx.arc(320,235,148,0,Math.PI*2)
+        ctx.fill()
+        ctx.fillStyle='#342454'
+        const {left,right,offset}=window.reading
+        for(const [pos,gap] of [[-55,left],[55,right]]){
+          ctx.beginPath()
+          ctx.ellipse(320+pos-150*offset,220,11,gap<.23?2:19,0,0,Math.PI*2)
+          ctx.fill()
+        }
+        ctx.strokeStyle='#342454'
+        ctx.lineWidth=8
+        ctx.beginPath()
+        ctx.arc(320-150*offset,243,50,.6,Math.PI-.6)
+        ctx.stroke()
+      }
+      draw()
+      const timer=setInterval(()=>track.readyState==='live'?draw():clearInterval(timer),40)
+      return feed
+    }
+    const eye=(x,gap)=>[[0,0],[1,-2*gap],[3,-2*gap],[4,0],[3,2*gap],[1,2*gap]].map(([dx,y])=>({x:x+dx,y}))
+    window.reading={left:.33,right:.29,offset:0,identity:.1}
+    const net={isLoaded:true}
+    window.faceapi={
+      tf:{setBackend:async()=>true,getBackend:()=>'cpu',ready:async()=>{}},
+      nets:{tinyFaceDetector:net,faceLandmark68Net:net,faceRecognitionNet:net},
+      TinyFaceDetectorOptions:class{},
+      detectAllFaces:async()=>[{score:.92,box:{x:140,y:70,width:360,height:360}}],
+      extractFaces:async()=>[document.createElement('canvas')],
+      detectFaceLandmarks:async()=>({
+        getLeftEye:()=>eye(0,window.reading.left),
+        getRightEye:()=>eye(12,window.reading.right),
+        getNose:()=>[null,null,null,{x:8+16*window.reading.offset,y:5}],
+        align:()=>({})
+      }),
+      computeFaceDescriptor:async()=>new Float32Array(128).fill(window.reading.identity),
+      euclideanDistance:(a,b)=>Math.abs(a[0]-b[0])*Math.sqrt(128)
+    }
+    const makeTone=AudioContext.prototype.createOscillator
+    window.tones=0
+    AudioContext.prototype.createOscillator=function(...args){
+      window.tones++
+      return makeTone.apply(this,args)
+    }
+  })
+  const set=(left=.33,right=.29,offset=0,identity=.1)=>page.evaluate(val=>{window.reading=val},{left,right,offset,identity})
+  const untilClose=async()=>{
+    await wait('#ask','Turn slightly')
+    const sign=(await msg('#ask')).includes('left')?1:-1
+    await set(.33,.29,.17*sign)
+    await wait('#ask','Look forward')
+    await set()
+    await wait('#ask','Close both eyes')
+    assert.match(await msg('#stage'),/Step 4 of 5/)
+  }
+  await click('#agree')
+  await click('#create')
+  await untilClose()
+  await wait('#feedback','Both eyes still look open')
+  for(const [width,height] of [[1024,768],[1180,820],[1024,670],[1024,768]]){
+    await page.setViewport({width,height})
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
+      document.querySelector('#cancel').getBoundingClientRect().bottom<=innerHeight &&
+      document.querySelector('video').getBoundingClientRect().height>200),'Live camera layout '+width)
+  }
+  await snap('close-both')
+  await set(.17,.29)
+  await wait('#feedback','one eye')
+  await set()
+  await wait('#feedback','one eye')
+  assert.equal(await page.evaluate(()=>window.tones),0)
+  await set(.2,.18)
+  await wait('#ask','Open both eyes')
+  assert.match(await msg('#feedback'),/Both eyes closed/)
+  assert.equal(await page.evaluate(()=>window.tones),1)
+  await snap('open-both')
+  await set()
+  await wait('#headline','Reference ready')
+  assert.match(await msg('#detail'),/Blink confirmed/)
+  assert.equal(await page.evaluate(()=>window.track.readyState),'ended')
+  await click('#again')
+  await page.keyboard.type('1024')
+  await click('#go')
+  await untilClose()
+  await set(.2,.18)
+  await wait('#ask','Open both eyes')
+  await set()
+  await shown('#confirm')
+  assert.match(await msg('#reason'),/Blink confirmed/)
+  await click('#decline')
+  await page.keyboard.type('1024')
+  await click('#go')
+  await untilClose()
+  await set(.20,.18,0,.65)
+  await wait('#detail','same face at step 4')
+  assert.equal(await page.evaluate(()=>window.track.readyState),'ended')
+  assert.equal(await page.evaluate(()=>window.tones),2)
+  assert.equal(await page.$eval('#decision',e=>e.hidden),true)
+  console.log('PASS: guided reference and verification, progress, voice-free cue, missed wink, visible confirmation, camera cleanup, mismatch refusal.')
+}
