@@ -18,7 +18,9 @@ assert.match(picker, /BOD approver added/);
 assert.match(picker, /At least one Board of Director is required/);
 assert.match(picker, /new Set\(selected\.map/);
 assert.match(modal, /fetchEligibleNTEApprovers/);
-assert.match(modal, /selectedApprovers\.some\(item => item\.roleId === Role\.BOD\)/);
+// The approval route now comes from the required three-person list.
+assert.match(modal, /selectedApprovers\.length !== 3 \|\| approverLoading \|\| Boolean\(approverError\)/);
+assert.match(modal, /eligibleApprovers\.map\(approver => \(\{ approver, roleId: approver\.preferredRoleId/);
 assert.match(modal, /recipientEmployeeId/);
 assert.match(modal, /existingRecipientIds/);
 assert.doesNotMatch(modal, /Que, Regine/);
@@ -29,7 +31,8 @@ assert.match(incidentModal, /Create NTE/);
 assert.match(incidentModal, /Continue Draft/);
 assert.match(incidentModal, /employeeNte/);
 assert.match(cases, /selectedNteRecipientId/);
-assert.match(cases, /n\.employeeId === clickedEmployeeId/);
+assert.match(cases, /setSelectedNteRecipientId\(clickedEmployeeId \|\| null\)/);
+assert.match(cases, /const n=report\.notice;[\s\S]*navigate\('\/feedback\/nte\/'\+n\.id\+hash\)/);
 
 assert.match(service, /get_eligible_nte_approvers/);
 assert.match(service, /create_nte_for_employee/);

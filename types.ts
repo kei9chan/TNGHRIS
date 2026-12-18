@@ -1129,6 +1129,8 @@ export interface ApproverStep {
 
 export interface Resolution {
   id: string;
+  nteId?: string;
+  hasSavedDraft?: boolean;
   incidentReportId: string;
   employeeId: string;
   resolutionType: ResolutionType;

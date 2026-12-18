@@ -21,10 +21,13 @@ for (const label of ['Original Incident Report', 'Date &amp; time of incident', 
 assert.match(nteModal, /Involved employee\(s\)/);
 assert.match(incidentModal, /Create Revised NTE/);
 assert.match(incidentModal, /NTEStatus\.Rejected/);
-assert.match(cases, /case NTEStatus\.Rejected:\s*return 'ir-review'/);
-assert.match(cases, /case NTEStatus\.Issued:\s*return 'nte-sent'/);
-assert.doesNotMatch(cases, /default:\s*return 'nte-sent'/);
-assert.match(detail, /NTE Rejected/);
+const pipeline = await read('modules/nte/casePipeline.ts');
+assert.match(cases, /projectCases\(allReports, ntes, resolutions, scope\)/);
+assert.match(cases, /!n \|\| n.status===NTEStatus\.Rejected[\s\S]*setReportModalOpen\(true\)/);
+assert.match(pipeline, /linked.filter\(n=>n.status!=='Rejected'\)/);
+assert.match(pipeline, /if\(n.served\|\|n.receipt_recorded_at\)return 'nte-sent'/);
+assert.doesNotMatch(pipeline, /default:\s*return 'nte-sent'/);
+assert.match(detail, /NTE rejected/i);
 assert.match(detail, /Rejected by:/);
 assert.match(detail, /NTE_SIGNATURE_CSS/);
 

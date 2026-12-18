@@ -1,77 +1,33 @@
-import React, { useState } from 'react';
-import { IncidentReport, PipelineStage } from '../../types';
-import KanbanCard from './KanbanCard';
+import React,{useState} from 'react'
+import type {PipelineStage} from '../../types'
+import type {BoardItem} from '../../modules/nte/casePipeline'
+import KanbanCard from './KanbanCard'
 
-interface KanbanColumnProps {
-  stage: PipelineStage;
-  reports: IncidentReport[];
-  onUpdateStage: (reportId: string, newStage: string) => void;
-  onCardClick: (report: IncidentReport) => void;
-  onDragStart: (e: React.DragEvent<HTMLDivElement>, reportId: string) => void;
-  onDragEnd: () => void;
-  draggedItemId: string | null;
+type Rows={reports:BoardItem[]; onCardClick:(report:BoardItem)=>void}
+function Cards({reports,onCardClick}:Rows){
+  const [expanded,expand]=useState(false)
+  return <div className="space-y-3">
+    {(expanded?reports:reports.slice(0,5)).map(report=><KanbanCard key={report.id} report={report} onCardClick={onCardClick}/>)}
+    {reports.length>5&&<button onClick={()=>expand(!expanded)} aria-expanded={expanded}
+      className="w-full rounded-lg p-2 font-medium text-sm text-violet-700 dark:text-violet-200 hover:underline">
+      {expanded?'Show fewer':'Show '+(reports.length-5)+' more'}
+    </button>}
+  </div>
 }
-
-const KanbanColumn: React.FC<KanbanColumnProps> = ({ stage, reports, onUpdateStage, onCardClick, onDragStart, onDragEnd, draggedItemId }) => {
-    const [isDragOver, setIsDragOver] = useState(false);
-
-    const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
-        e.preventDefault();
-        const reportId = e.dataTransfer.getData('text/plain');
-        if (reportId && reportId !== draggedItemId) { // Ensure it's a new item or from another list
-             onUpdateStage(reportId, stage.code || stage.id);
-        } else if (draggedItemId) { // Handle drop within the same list or from another
-             onUpdateStage(draggedItemId, stage.code || stage.id);
-        }
-        setIsDragOver(false);
-    };
-
-    const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
-        e.preventDefault();
-        setIsDragOver(true);
-    };
-    
-    const handleDragLeave = () => {
-        setIsDragOver(false);
-    };
-    
-    const [isExpanded, setIsExpanded] = useState(false);
-    const visibleReports = isExpanded ? reports : reports.slice(0, 5);
-    
-    return (
-        <div className="flex flex-col">
-            <div className="mb-4 px-2 flex justify-between items-center">
-                <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-200">{stage.name}</h3>
-                <span className="px-2.5 py-1 text-xs font-bold text-white bg-blue-600 rounded-full">{reports.length}</span>
-            </div>
-            <div
-                onDrop={handleDrop}
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                className={`space-y-4 min-h-[400px] transition-colors rounded-lg ${isDragOver ? 'bg-gray-200 dark:bg-gray-700/50' : ''}`}
-            >
-                {visibleReports.map(report => (
-                    <KanbanCard
-                        key={report.id}
-                        report={report}
-                        onCardClick={onCardClick}
-                        onDragStart={onDragStart}
-                        onDragEnd={onDragEnd}
-                        isDragging={draggedItemId === report.id}
-                    />
-                ))}
-                
-                {reports.length > 5 && (
-                    <button
-                        onClick={() => setIsExpanded(!isExpanded)}
-                        className="w-full py-2 mt-2 text-sm font-medium text-gray-600 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 dark:text-gray-300 dark:hover:text-white dark:bg-gray-800 dark:hover:bg-gray-700 rounded-md transition-colors border border-transparent"
-                    >
-                        {isExpanded ? 'See less' : `See more (${reports.length - 5})`}
-                    </button>
-                )}
-            </div>
-        </div>
-    );
-};
-
-export default KanbanColumn;
+export default function KanbanColumn({stage,reports,onCardClick}:Rows&{stage:PipelineStage}){
+  const waiting=reports.filter(r=>r.caseBucket==='awaiting-service')
+  const placed=reports.filter(r=>r.caseBucket!=='awaiting-service')
+  return <section tabIndex={-1} aria-label={stage.name} className="w-72 max-w-[92%] flex-none snap-start rounded-2xl bg-slate-100 dark:bg-slate-800/70 p-3 min-h-[16rem] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-500">
+    <div className="flex min-h-[3rem] items-center gap-2 mb-3">
+      <h3 className="flex-1 text-base font-bold leading-tight text-slate-800 dark:text-slate-100">{stage.name}</h3>
+      <span className="bg-violet-100 dark:bg-violet-900 text-violet-800 dark:text-violet-100 tabular-nums rounded-full px-2.5 py-1 text-sm font-bold">{placed.length}</span>
+    </div>
+    <Cards reports={placed} onCardClick={onCardClick}/>
+    {!placed.length&&<p className="text-center text-slate-500 dark:text-slate-400 text-sm py-5">{waiting.length?'No confirmed service':'No cases'}</p>}
+    {waiting.length>0&&<div className="border-t border-amber-400/60 mt-3 pt-3">
+      <h4 className="text-sm font-bold text-amber-800 dark:text-amber-300">Awaiting service · {waiting.length}</h4>
+      <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 mb-3">Excluded from the served count until confirmed.</p>
+      <Cards reports={waiting} onCardClick={onCardClick}/>
+    </div>}
+  </section>
+}

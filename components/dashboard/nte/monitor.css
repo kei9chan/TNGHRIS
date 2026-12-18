@@ -62,3 +62,19 @@
 
 .nw form[aria-label="Record service"] :is(label,fieldset,input,select,textarea){display:block;min-width:0;max-width:100%;width:100%;overflow-wrap:anywhere}
 .nw form[aria-label="Record service"] input[type="checkbox"]{width:auto;display:inline-block}
+
+.nw .nw-pipeline{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0}
+.nw .nw-lane{background:var(--tint);border:1px solid var(--line);border-top:3px solid var(--lane);border-radius:12px;padding:12px;display:flex;flex-direction:column;align-items:flex-start;text-align:left;min-width:0;gap:3px}
+.nw .nw-lane:hover{border-color:var(--lane)}
+.nw .nw-lane span{display:flex;align-items:flex-start;gap:7px;line-height:1.25;font-size:13.5px;font-weight:650;flex:1}
+.nw .nw-lane span b{font-size:11px;color:var(--lane);margin-top:1px;font-variant-numeric:tabular-nums}
+.nw .nw-lane strong{font-size:25px;line-height:1.2;font-weight:720;font-variant-numeric:tabular-nums}
+.nw .nw-lane small{margin-top:0;font-size:12px}
+.nw .nw-waiting{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;background:color-mix(in srgb,var(--amber) 7%,var(--bg));border-radius:10px;padding:5px 12px}
+.nw .nw-waiting button,.nw .nw-await small{color:var(--amber)}
+.nw .nw-waiting small{margin:0}
+.nw .nw-await small{font-size:11px}
+.nw .nw-bu th:not(:first-child){min-width:108px}
+.nw .nw-bu th:nth-child(2){min-width:68px}
+@container (max-width:930px){.nw .nw-lane {padding:10px}.nw .nw-lane span{display:block;font-size:12.5px}.nw .nw-lane span b{display:block;margin-bottom:4px}}
+@container (max-width:735px){.nw .nw-pipeline{grid-template-columns:repeat(2,minmax(0,1fr))}.nw .nw-lane span{display:flex;gap:5px}.nw .nw-lane span b{margin-bottom:0}.nw .nw-lane small{font-size:11px}.nw .nw-lane strong{font-size:22px}}

@@ -2,6 +2,8 @@ import { supabase } from './supabaseClient';
 import { Resolution, ResolutionStatus, ResolutionType, ApproverStep } from '../types';
 
 type ResolutionRow = {
+  nte_id?: string | null;
+  review_fields?: Record<string, unknown> | null;
   id: string;
   incident_report_id: string;
   employee_id: string;
@@ -30,6 +32,8 @@ type ResolutionRow = {
 const mapRow = (row: ResolutionRow): Resolution => {
   return {
     id: row.id,
+    nteId: row.nte_id || undefined,
+    hasSavedDraft: !!(row.review_fields && Object.keys(row.review_fields).length) || !!row.details?.trim(),
     incidentReportId: row.incident_report_id,
     employeeId: row.employee_id,
     resolutionType: row.resolution_type as ResolutionType,
