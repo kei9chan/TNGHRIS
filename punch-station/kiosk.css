@@ -224,3 +224,35 @@ body:not(.station-only) #vOptions{display:none}
 #vError:not(:empty){color:#922f22;padding-top:9px}
 #vJoin button{margin-top:10px;min-height:46px}
 #vID:not(:empty){display:block;letter-spacing:.05em;background:#e1faef;color:#045641;font-size:2rem;padding:18px 6px;border-radius:16px;margin:16px 0}
+
+/* Local device checks are available only after pairing and starting the station. */
+body:not(.station-only) #checkDevice{display:none}
+#checkDevice{min-height:46px;font-size:1rem;margin-top:10px;background:#fff;border:1px solid #d9d4ed}
+.withPilot h1{font-size:2rem}
+.withPilot .primary{min-height:52px;margin-top:15px}
+.withPilot .secondary,.withPilot #live{min-height:46px;margin-top:8px;padding:9px}
+.withPilot .hint{margin-top:13px}
+article:has(#deviceChecks:not([hidden])){padding-block:15px}
+#deviceChecks{width:min(100%,460px)}
+#deviceChecks h1{font-size:clamp(1.8rem,3vw,2.25rem);margin:6px 0 12px}
+#checkList{display:grid;gap:4px;margin-bottom:12px}
+#checkList button{justify-content:space-between;text-align:left;gap:8px;padding:8px 12px;min-height:44px;font-size:1rem;background:#f7f7fb;color:#56536d;border:2px solid transparent;border-radius:12px}
+#checkList [aria-current=step]{border-color:var(--accent);background:#f2efff;color:var(--accent)}
+#checkList span{font-size:.9rem;font-weight:600;text-align:right}
+#checkList .done{background:#e5f9f2;color:#055944}
+#checkList .review{background:#fff4df;color:#84430c}
+#checkList .unsafe,#checkNote.danger{background:#ffece8;color:#8b261b}
+#checkNote:not(:empty){margin:5px 0;font-weight:650;color:#342570}
+#checkNote.danger{padding:9px;border-radius:10px}
+#deviceChecks p,#checkConsent{font-size:1rem;line-height:1.35;margin-top:7px}
+#checkConsent{font-size:.94rem;text-wrap:pretty;padding:10px 12px}
+#runCase,#endChecks{margin-top:9px;min-height:46px;padding:9px}
+#feedback[data-state=quality]{color:#80300a;background:#fff0d5}
+@media(orientation:landscape) and (max-height:760px){
+ article:has(#deviceChecks:not([hidden])){padding-block:10px}
+ #checkList{gap:2px;margin-bottom:6px}
+ #deviceChecks h1{font-size:1.6rem;margin:4px 0 6px}
+ #checkConsent,#deviceChecks p{font-size:.93rem;line-height:1.25}
+}
+
+#testMedia{position:absolute;top:12px;max-width:96%;padding:10px 16px;border-radius:999px;color:#fff;background:#1c1547e8;border:1px solid #bbb3e7;font-weight:700;font-size:1rem}

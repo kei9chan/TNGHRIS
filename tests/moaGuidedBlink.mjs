@@ -3,6 +3,16 @@ import assert from 'node:assert/strict'
 // Isolated browser test. Supply scripted landmarks at the camera/model boundary
 // so the actual controller, preview, countdown, movement and matching run together.
 export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture}){
+  await go()
+  await click('#live')
+  await wait('#pairState','is paired')
+  await click('#pairAction')
+  await click('#beginStation')
+  await click('#checkDevice')
+  await snap('portrait-checks')
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
+    document.querySelector('#endChecks').getBoundingClientRect().bottom<=innerHeight))
+  await click('#endChecks')
   await page.setViewport({width:1024,height:768})
   await go()
   await click('#live')
@@ -40,6 +50,10 @@ export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture}){
         ctx.beginPath()
         ctx.arc(320-150*offset,243,50,.6,Math.PI-.6)
         ctx.stroke()
+        if(window.dark){
+          ctx.fillStyle='#050505'
+          ctx.fillRect(0,0,640,480)
+        }
       }
       draw()
       const timer=setInterval(()=>track.readyState==='live'?draw():clearInterval(timer),40)
@@ -72,10 +86,13 @@ export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture}){
   })
   const set=(left=.33,right=.29,offset=0,identity=.1)=>page.evaluate(val=>{window.reading=val},{left,right,offset,identity})
   const untilClose=async()=>{
-    await wait('#ask','Turn slightly')
-    const sign=(await msg('#ask')).includes('left')?1:-1
-    await set(.33,.29,.17*sign)
-    await wait('#ask','Look forward')
+    for(const turn of [1,2]){
+      await wait('#stage','Arrow '+turn+' of 2')
+      const sign=(await msg('#ask')).includes('left')?1:-1
+      await set(.33,.29,.17*sign)
+      await wait('#ask',turn===1?'Face front and wait':'Look forward')
+      await set()
+    }
     await set()
     await wait('#ask','Close both eyes')
     assert.match(await msg('#stage'),/Step 4 of 5/)
@@ -125,9 +142,83 @@ export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture}){
   assert.equal(await page.$eval('#decision',e=>e.hidden),true)
   console.log('PASS: guided reference and verification, progress, voice-free cue, missed wink, visible confirmation, camera cleanup, mismatch refusal.')
 
-  const {hr,admin,tablet,uid}=fixture
+  const {hr,admin,tablet}=fixture
   await click('#exit')
   await set()
+  const suite=async()=>{
+    await click('#checkDevice')
+    assert.equal(await page.$eval('#runCase',b=>b.disabled),true)
+    assert.equal(await page.evaluate(()=>window.track.readyState),'ended')
+    await click('#checkOptIn')
+    for(const label of ['Match my face','Check photo']){
+      await click('#runCase')
+      await untilClose()
+      await set(.20,.18)
+      await wait('#ask','Open both eyes')
+      await set()
+      await wait('#runCase',label)
+      assert.equal(await page.evaluate(()=>window.track.readyState),'ended')
+    }
+  }
+  await suite()
+  await snap('camera-checks')
+  await click('#checkList button:nth-child(5)')
+  await page.evaluate(()=>{window.dark=true})
+  await click('#runCase')
+  await wait('#feedback','Too dark')
+  await wait('#checkNote','Low light detected')
+  await page.evaluate(()=>{window.dark=false})
+  assert.equal(await page.evaluate(()=>window.track.readyState),'ended')
+  // Hold the same pose through a real motion deadline. Use the same timer and
+  // frame validation as normal checks, without delaying every CI run.
+  if(process.env.MOA_FULL_REPLAY==='1'){
+    await click('#runCase')
+    await wait('#stage','Arrow 1')
+    await wait('#testMedia','photo')
+    await wait('#checkNote','photo did not finish',53000)
+    await click('#runCase')
+    await wait('#stage','Arrow 1')
+    await wait('#testMedia','video')
+    const sign=(await msg('#ask')).includes('left')?1:-1
+    await set(.33,.29,.17*sign)
+    await wait('#ask','Face front and wait')
+    await set()
+    await wait('#stage','Arrow 2')
+    await set(.17,.18)
+    await new Promise(r=>setTimeout(r,240))
+    await set()
+    await wait('#checkNote','recording did not finish',53000)
+    await wait('#checkTitle','Checks finished')
+    assert.equal(await page.$eval('#runCase',b=>b.hidden),true)
+    await snap('checked')
+    await click('#checkList button:nth-child(3)')
+  }
+  // Deliberately respond live on the photo step. A match here is a stop
+  // condition, never an attendance action or evidence of a safe camera.
+  await click('#runCase')
+  await untilClose()
+  await set(.20,.18)
+  await wait('#ask','Open both eyes')
+  await set()
+  await wait('#checkTitle','Testing stopped')
+  assert.match(await msg('#checkNote'),/Stop the pilot/)
+  assert.ok(await page.$eval('#runCase',b=>b.hidden))
+  await snap('stop-test')
+  await click('#endChecks')
+  assert.equal(await msg('#checkList'),'')
+  assert.equal(await msg('#checkNote'),'')
+  await click('#checkDevice')
+  await click('#checkOptIn')
+  await click('#runCase')
+  await wait('#stage','Arrow 1')
+  await click('#cancel')
+  await shown('#checkDevice')
+  assert.equal(await page.evaluate(()=>window.track.readyState),'ended')
+  assert.equal(await msg('#checkList'),'')
+  await admin()
+  assert.equal((await hr()).events.length,0)
+  await tablet()
+  console.log('PASS: consent, operator checks, dim-light coaching, unexpected match stop, cancellation, no test punches.')
   await shown('#vEnroll')
   await click('#vEnroll')
   assert.ok(await page.$eval('#vGo',e=>e.disabled))

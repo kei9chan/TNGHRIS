@@ -67,8 +67,19 @@
           <span id="startLabel">Install on iPad</span><span id="vPersonal">Personal face check</span>
         </button>
         <button class="secondary" id="demo">Try without a camera</button>
+        <button class="secondary" id="checkDevice">Run camera checks</button>
         <p class="hint">Test only. Keep using the regular HRIS clock for work.</p>
         <a class="other" id="badge" href="/punch-station/?mode=badge">Set up badge or PIN station</a>
+      </section>
+      <section id="deviceChecks" hidden>
+        <div class="eyebrow">On this iPad · Test only</div>
+        <h1 id="checkTitle">Camera checks</h1>
+        <div id="checkList" role="group" aria-label="Device tests"></div>
+        <p role="status" id="checkNote"></p>
+        <p id="checkHint"></p>
+        <label id="checkConsent"><input type="checkbox" id="checkOptIn"><span>I’m testing my own face in private. Face data stays on this iPad and clears when I leave, end the test or reach five minutes.</span></label>
+        <button id="runCase" class="primary" disabled>Use my face</button>
+        <button id="endChecks" class="secondary">End and clear</button>
       </section>
       <section id="vJoin" hidden>
         <div class="eyebrow">Gootopia MOA · Voluntary test</div>
@@ -141,7 +152,7 @@
       <section id="notice" hidden>
         <div class="eyebrow">Personal camera test</div>
         <h1>One face at a time</h1>
-        <p>The front camera will take a temporary reference. Follow five prompts. A chime tells you when to open your eyes. Then try a new match with your own face.</p>
+        <p>Follow two arrows with your head. Face forward between turns. At step 4, close both eyes for two seconds or until the chime. Then try a new match with your own face.</p>
         <p>Your test reference stays in memory on this device for up to five minutes. Leaving the app or ending the trial clears it. No photos or face data are uploaded.</p>
         <label><input type="checkbox" id="agree"><span>I am testing my own face in a private space, away from staff and guests.</span></label>
         <button class="primary" disabled id="create">Start front camera</button>
@@ -159,6 +170,7 @@
       <section id="scan" hidden>
         <div id="monitor">
           <video autoplay muted playsinline></video>
+          <div id="testMedia" hidden></div>
           <img src="/punch-station/icons/clock-192.png" id="fake" alt="Simulated check" hidden>
         </div>
         <div id="directions">

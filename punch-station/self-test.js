@@ -1,7 +1,8 @@
-// One-to-one owner self-test. No names, roster, server validation, or punch endpoint.
+// On-device one-to-one checks. No roster, identity lookup or punch endpoint.
 import {geometry,movement} from './face-motion.js'
+import {exposure,freshFrame} from './face-quality.js'
 let init
-const problem=feedback=>{throw Object.assign(new Error('Incomplete camera test'),{feedback})}
+const problem=(feedback,reason='unavailable')=>{throw Object.assign(new Error('Incomplete camera test'),{feedback,reason})}
 async function load(){
   if(!window.faceapi){
     await new Promise((yes,no)=>{
@@ -63,7 +64,7 @@ export async function testPattern(){
   }finally{sample?.fill(0);canvas.width=0}
 }
 function matches(x,y){
-  if(!x||!y||x.length!==128||y.length!==128||!x.some(Boolean)||!y.some(Boolean))return false
+  if(!x||!y||x.length!==128||y.length!==128||!x.every(Number.isFinite)||!y.every(Number.isFinite)||!x.some(Boolean)||!y.some(Boolean))return false
   return window.faceapi.euclideanDistance(x,y)<0.47
 }
 // Yield between the expensive inference stages on unaccelerated tablets.
@@ -73,12 +74,14 @@ async function measure(canvas,validate){
   const cpu=lib.tf.getBackend()==='cpu'
   const detected=await lib.detectAllFaces(canvas,new lib.TinyFaceDetectorOptions({scoreThreshold:.38,inputSize:416}))
   if(detected.length>1)problem('More than one face appeared. Move to a private space and retry alone.')
-  if(!detected.length)return {reason:'No face in view · Face the light'}
+  if(!detected.length)return exposure(canvas)||{reason:'No face in view · Face the light'}
   const detection=detected[0], {x,y,width,height}=detection.box
   if(width<.22*Math.min(canvas.width,canvas.height))return {reason:'Move a little closer'}
   if(x<0||y<0||x+width>canvas.width||y+height>canvas.height)return {reason:'Move back so your whole face is visible'}
   if(Math.abs((x+width/2)/canvas.width-.5)>.22||Math.abs((y+height/2)/canvas.height-.5)>.24)
     return {reason:'Move into the center of the camera'}
+  const issue=exposure(canvas,detection.box)
+  if(issue)return issue
   if(detection.score<.62)return {reason:'Face the light so your eyes are clear'}
   if(cpu){
     await new Promise(resolve=>requestAnimationFrame(resolve))
@@ -106,7 +109,7 @@ export async function verify(video,signal,reference,onPrompt){
   const context=buffer.getContext('2d',{willReadFrequently:true})
   const feed=video.srcObject
   const track=feed?.getVideoTracks()[0]
-  let witness, previous=-1, sampleTime
+  let witness, previous, sampleTime
   const task=movement()
   const discard=()=>{witness?.fill(0);buffer.width=0}
   signal.addEventListener('abort',discard,{once:true})
@@ -118,10 +121,10 @@ export async function verify(video,signal,reference,onPrompt){
   try{
     onPrompt(task.prompt)
     while(!signal.aborted){
-      await new Promise(resolve=>window.requestAnimationFrame(resolve))
+      const next=await freshFrame(video,signal,previous)
       validate()
-      if(video.readyState<2||video.currentTime<=previous)continue
-      previous=video.currentTime
+      if(!next)problem('Video paused. Restart the check.')
+      previous=next
       const scale=Math.min(1,640/Math.max(video.videoWidth,video.videoHeight))
       const w=Math.round(video.videoWidth*scale), h=Math.round(video.videoHeight*scale)
       if(buffer.width!==w)buffer.width=w
@@ -133,9 +136,9 @@ export async function verify(video,signal,reference,onPrompt){
         validate()
         context.clearRect(0,0,buffer.width,buffer.height)
         if(reading.reason){
-          if(witness)problem('I lost a clear view during step '+task.prompt.step+'. '+reading.reason+'. Please retry.')
+          if(witness)problem('I lost a clear view during step '+task.prompt.step+'. '+reading.reason+'. Please retry.',reading.issue||'visibility')
           task.missing(reading.reason)
-          onPrompt(task.prompt)
+          onPrompt({...task.prompt,issue:reading.issue||'visibility'})
           continue
         }
         if(sampleTime!=null && capturedAt-sampleTime>3500)problem('Video paused. Restart the check.')
@@ -148,8 +151,8 @@ export async function verify(video,signal,reference,onPrompt){
           if(!witness)problem('The check was incomplete. Please restart.')
           return vector.slice()
         }
-        onPrompt(task.prompt)
-      }finally{reading?.vector.fill(0)}
+        onPrompt({...task.prompt,observed:!!witness})
+      }finally{reading?.vector?.fill(0)}
     }
     signal.throwIfAborted()
   }finally{

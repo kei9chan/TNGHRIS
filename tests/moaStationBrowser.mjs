@@ -74,6 +74,7 @@ try{
   await go()
   await shown('#live')
   assert.equal(await msg('#startLabel'),'Install on iPad')
+  assert.equal(await page.$eval('#checkDevice',e=>getComputedStyle(e).display),'none')
   for(const [width,height] of [[1024,768],[820,1180],[1180,820],[768,1024],[390,844],[1024,670]]){
     await page.setViewport({width,height})
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.querySelector('#demo').getBoundingClientRect().bottom<=innerHeight),true,'layout '+width)
@@ -123,28 +124,84 @@ try{
   await click('#beginStation')
   await wait('#startLabel','Test my face')
   assert.equal(await page.$eval('#how',e=>getComputedStyle(e).display),'none')
+  await shown('#vPunch')
+  await snap('paired')
+  await click('#checkDevice')
+  for(const [width,height] of [[1024,768],[1024,670],[1180,820],[1024,768]]){
+    await page.setViewport({width,height})
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
+      document.querySelector('#endChecks').getBoundingClientRect().bottom<=innerHeight),'device checks '+height)
+  }
+  await snap('start-checks')
+  await click('#endChecks')
   await click('#live')
   assert.equal(await page.$eval('#create',e=>e.disabled),true)
   const vendorSample=await readFile('node_modules/@vladmandic/face-api/demo/sample5.jpg','base64')
-  await page.evaluate(async data=>{
+  await page.evaluate(async ([data,replay])=>{
     const pixels=Uint8Array.from(atob(data), c=>c.charCodeAt(0))
     const image=await createImageBitmap(new Blob([pixels],{type:'image/jpeg'}))
     const canvas=document.createElement('canvas')
     canvas.width=canvas.height=480
     const ctx=canvas.getContext('2d')
+    // Entirely in memory. Record a short moving crop of the vendor fixture,
+    // then play it back independent of the challenge or camera controller.
+    let clip
+    if(replay){
+      const stream=canvas.captureStream(12)
+      const chunks=[],rec=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp8',videoBitsPerSecond:6000000})
+      rec.ondataavailable=e=>chunks.push(e.data)
+      const stopped=new Promise(resolve=>{rec.onstop=resolve})
+      rec.start()
+      for(let i=0;i<20;i++){
+        ctx.drawImage(image,147+Math.round(2*Math.sin(i*.33)),723,648,648,0,0,480,480)
+        await new Promise(r=>setTimeout(r,85))
+      }
+      rec.stop()
+      await stopped
+      stream.getTracks().forEach(t=>t.stop())
+      clip=document.createElement('video')
+      clip.muted=true;clip.loop=true;clip.playsInline=true
+      clip.src=URL.createObjectURL(new Blob(chunks,{type:'video/webm'}))
+      await clip.play()
+      window.fixtureClip=clip
+    }
+    window.scene='dark'
     navigator.mediaDevices.getUserMedia=async opts=>{
       if(opts.audio!==false||opts.video.facingMode.exact!=='user')throw Error('Wrong camera')
-      const draw=()=>window.multiple?ctx.drawImage(image,0,0,480,480):ctx.drawImage(image,147,723,648,648,0,0,480,480)
+      const draw=()=>{
+        if(window.multiple)return ctx.drawImage(image,0,0,480,480)
+        if(window.scene==='clip')return ctx.drawImage(clip,0,0)
+        if(window.scene==='photo')return ctx.drawImage(image,147,723,648,648,0,0,480,480)
+        ctx.fillStyle={dark:'#000',glare:'#fff',blank:'#939393'}[window.scene]
+        ctx.fillRect(0,0,480,480)
+      }
       draw()
       const feed=canvas.captureStream(20)
       window.track=feed.getVideoTracks()[0]
       const timer=setInterval(()=>window.track.readyState==='live'?draw():clearInterval(timer),75)
       return feed
     }
-  },vendorSample)
+  },[vendorSample,process.env.MOA_FULL_REPLAY==='1'])
   await click('#agree')
   await click('#create')
-  await wait('#ask','Turn slightly',42000)
+  await wait('#feedback','Too dark',42000)
+  await page.evaluate(()=>{window.scene='glare'})
+  await wait('#feedback','Too bright',12000)
+  await page.evaluate(()=>{window.scene='blank'})
+  await wait('#feedback','No face in view',12000)
+  await page.evaluate(()=>{window.scene='photo'})
+  await wait('#ask','Turn slightly',22000)
+  await new Promise(r=>setTimeout(r,1200))
+  assert.match(await msg('#stage'),/Arrow 1/)
+  if(process.env.MOA_FULL_REPLAY==='1'){
+    await page.evaluate(()=>{window.scene='clip'})
+    await page.waitForFunction(()=>window.fixtureClip.currentTime>0.3)
+    await new Promise(r=>setTimeout(r,4400))
+    assert.equal(await page.$eval('#scan',e=>e.hidden),false)
+    assert.match(await msg('#stage'),/Arrow 1/)
+    await page.evaluate(()=>{window.fixtureClip.pause();URL.revokeObjectURL(window.fixtureClip.src)})
+    console.log('PASS: actual WebM playback from translated vendor still stalled at turn one with local models.')
+  }
   assert.equal(await page.evaluate(()=>window.faceapi.tf.getBackend()),'wasm')
   assert.equal(assets.filter(url=>url.endsWith('.wasm')).length,1)
   await page.evaluate(()=>{window.multiple=true})
