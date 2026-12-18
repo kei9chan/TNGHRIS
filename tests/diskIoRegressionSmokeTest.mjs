@@ -19,14 +19,14 @@ assert.match(permissions, /const getAccessibleBusinessUnits = useCallback\(/,
   'business-unit permission helper must keep a stable identity');
 assert.match(permissions, /const getIrAccess = useCallback\(/,
   'incident-report permission helper must keep a stable identity');
-assert.match(cases, /\[filterByIrAccess\]/,
+assert.match(cases, /setAllReports\(filterByIrAccess\(reports\)\)[\s\S]*\[filterByIrAccess, reload\]/,
   'incident reports must remain scoped through the existing RBAC filter');
 
 assert.match(timekeeping, /const weekStart = useMemo\(\(\) => getStartOfWeek\(viewDate\), \[viewDate\]\)/,
   'timekeeping week dependency must not change on every render');
-assert.match(timekeeping, /\.lte\('start_date', toDateOnly\(rangeEnd\)\)/,
+assert.match(timekeeping, /\.lte\('start_date',\s*toDateOnly\(rangeEnd\)\)/,
   'leave reads must be bounded to the visible schedule window');
-assert.match(timekeeping, /\.gte\('end_date', toDateOnly\(rangeStart\)\)/,
+assert.match(timekeeping, /\.gte\('end_date',\s*toDateOnly\(rangeStart\)\)/,
   'leave reads must include only records overlapping the visible schedule window');
 
 assert.doesNotMatch(incidentListRead, /\.select\('\*'\)/,

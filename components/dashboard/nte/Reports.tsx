@@ -1,5 +1,6 @@
 import React,{useState} from 'react'
-import {age,Case,category,Data,days,Drill,fmt,isOpen,mean,median,mine,oldest,ph,rate,Show,stages,times} from './model'
+import {bucketFor,pipeline,names} from '../../../modules/nte/casePipeline'
+import {age,stageDays,Case,category,Data,days,Drill,fmt,isOpen,mean,median,mine,oldest,ph,rate,Show,times} from './model'
 type Props={data:Data;drill:Drill;show:Show}
 export function Workload({data,drill,show}:Props){
  const roster=new Map(data.staff.map(s=>[s.id,s.name]))
@@ -33,7 +34,7 @@ function Reports({data}:{data:Data}){
  const quarter=(s:string)=>s.slice(0,4)+' Q'+Math.ceil(Number(s.slice(5,7))/3)
  const rows=data.cases.filter(c=>{
   const d=ph(c.created)
-  return (!owner||owner===c.hr)&&(!unit||unit===c.bu)&&(!stage||stage===c.stage)&&(!party||party===c.waiting_for)&&
+  return (!owner||owner===c.hr)&&(!unit||unit===c.bu)&&(!stage||stage===bucketFor(c))&&(!party||party===c.waiting_for)&&
    (period==='all'||!!d&&(period==='month'?d.startsWith(month):period==='quarter'?quarter(d)===quarter(month):(!from||d>=from)&&(!to||d<=to)))
  })
  const open=rows.filter(isOpen),closed=rows.filter(c=>!isOpen(c))
@@ -47,15 +48,15 @@ function Reports({data}:{data:Data}){
   'Management bumps':total(rows,'bumps'),'Unanswered':open.filter(c=>c.unanswered).length,'Missed commitments':total(rows,'misses'),
   'Commitments met':rate(total(rows,'met'),total(rows,'met')+total(rows,'misses')),
   'Blockers reported':total(rows,'blocks'),'Longest open':days(oldest(open)),
-  ...Object.fromEntries([7,15,30].map(n=>['In step > '+n+' days',open.filter(c=>(c.days??0)>n).length]))
+  ...Object.fromEntries([7,15,30].map(n=>['In step > '+n+' days',open.filter(c=>(stageDays(c,data.today)??0)>n).length]))
  }
  const choices=Array.from(new Set(data.cases.map(c=>c.waiting_for)))
- return <details className="nw-line"><summary>Performance and turnaround reports</summary>
+ return <details className="nw-line"><summary>Performance and turnaround reports</summary><small>These metrics start at NTE creation. Pre-notice incidents are shown under Case stages.</small>
   <div className="nw-form">
    <label>Business unit<select value={unit} onChange={e=>bu(e.target.value)}><option value="">All units</option>{data.units?.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
    <label>Assigned HR<select value={owner} onChange={e=>choose(e.target.value)}><option value="">All staff</option>{data.staff?.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
    <label>Responsible party<select value={party} onChange={e=>setParty(e.target.value)}><option value="">All parties</option>{choices.map(v=><option key={v}>{v}</option>)}</select></label>
-   <label>Stage<select value={stage} onChange={e=>step(e.target.value)}><option value="">All stages</option>{Object.entries(stages).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+   <label>Kanban stage<select value={stage} onChange={e=>step(e.target.value)}><option value="">All stages</option>{pipeline.filter(([k])=>k!=='ir-review').map(([k,v])=><option key={k} value={k}>{v}</option>)}<option value="awaiting-service">{names['awaiting-service']}</option></select></label>
    <label>Opened in<select value={period} onChange={e=>periodSet(e.target.value)}><option value="all">All dates</option><option value="month">Month</option><option value="quarter">Quarter</option><option value="custom">Custom dates</option></select></label>
    {period==='custom'?<><label>From<input type="date" value={from} onChange={e=>start(e.target.value)}/></label><label>To<input type="date" value={to} onChange={e=>end(e.target.value)}/></label></>:period!=='all'&&<label>{period==='quarter'?quarter(month):'Month'}<input type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label>}
   </div>

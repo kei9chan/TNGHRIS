@@ -5,10 +5,12 @@ import { createCoachingSession } from '../../services/coachingService';
 import React, { useState, useMemo, useEffect, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useLocation, Link, useSearchParams } from 'react-router-dom';
-import { IncidentReport, ChatMessage, NTE, Resolution, IRStatus, Permission, NTEStatus, PipelineStage, Role, BusinessUnit, ResolutionType, ResolutionStatus, ApproverStep, ApproverStatus, Notification, NotificationType, CoachingSession, CoachingStatus, CoachingTrigger } from '../../types';
+import { IncidentReport, ChatMessage, NTE, Resolution, IRStatus, Permission, NTEStatus, Role, BusinessUnit, ResolutionType, ResolutionStatus, ApproverStep, ApproverStatus, Notification, NotificationType, CoachingSession, CoachingStatus, CoachingTrigger } from '../../types';
 import { useAuth } from '../../hooks/useAuth';
 import { usePermissions } from '../../hooks/usePermissions';
 import { usePermissionsContext } from '../../context/PermissionsContext';
+import { boardStages, names, pipeline, projectCases, linkedDecision, type BoardItem, type BoardScope } from '../../modules/nte/casePipeline';
+import { workflowRpc } from '../../modules/nte/workflow';
 import KanbanBoard from '../../components/feedback/KanbanBoard';
 import Button from '../../components/ui/Button';
 import IncidentReportModal from '../../components/feedback/IncidentReportModal';
@@ -19,7 +21,7 @@ import Card from '../../components/ui/Card';
 import PrintableIncidentReport from '../../components/feedback/PrintableIncidentReport';
 import CaseListTable from '../../components/feedback/CaseListTable';
 import { logActivity } from '../../services/auditService';
-import { assignIncidentCaseHandler, fetchIncidentReports, saveIncidentReport, addIncidentReportMessage, fetchPipelineStages, rejectIncidentReport, resubmitIncidentReport, returnIncidentReportForRevision } from '../../services/incidentReportService';
+import { assignIncidentCaseHandler, fetchIncidentReports, saveIncidentReport, addIncidentReportMessage, rejectIncidentReport, resubmitIncidentReport, returnIncidentReportForRevision } from '../../services/incidentReportService';
 import { saveNTEs, updateNTE, fetchNTEs, resubmitNTERevision } from '../../services/nteService';
 import { fetchResolutions, createResolution, updateResolution } from '../../services/resolutionService';
 import { formatIRDisplayId } from '../../utils/formatCaseId';
@@ -41,55 +43,6 @@ const DashboardStatCard: React.FC<{ title: string; value: string | number; color
   </div>
 );
 
-const getDerivedPipelineStage = (nte: NTE, allResolutions: Resolution[], report: IncidentReport): string => {
-  if (report.status === IRStatus.Closed || report.status === IRStatus.NoAction) {
-    return 'closed';
-  }
-
-  // Check for a specific resolution for this employee within the parent incident.
-  const resolutionForEmployee = allResolutions.find(r =>
-    r.incidentReportId === nte.incidentReportId && r.employeeId === nte.employeeId
-  );
-
-  if (resolutionForEmployee) {
-    switch (resolutionForEmployee.status) {
-      case ResolutionStatus.PendingApproval:
-        return 'bod-gm-approval';
-      case ResolutionStatus.PendingAcknowledgement:
-        return 'resolution';
-      case ResolutionStatus.Approved: // Legacy status
-      case ResolutionStatus.Acknowledged:
-        return 'closed';
-      case ResolutionStatus.Rejected:
-        return 'hr-review-response'; // Send it back to HR for correction
-      default:
-        return 'resolution';
-    }
-  }
-
-  // Fallback to NTE status if no specific resolution is found
-  switch (nte.status) {
-    case NTEStatus.ResponseSubmitted:
-    case NTEStatus.Waiver:
-      return 'hr-review-response';
-    case NTEStatus.HearingScheduled:
-      return 'scheduled-hearing';
-    case NTEStatus.Closed:
-      return 'closed';
-    case NTEStatus.Draft:
-      return 'ir-review';
-    case NTEStatus.PendingApproval:
-      return 'nte-for-approval';
-    case NTEStatus.Rejected:
-      return 'ir-review';
-    case NTEStatus.Issued:
-      return 'nte-sent';
-    default:
-      return 'ir-review';
-  }
-};
-
-
 const CaseWorkflow: React.FC = () => {
   const { user } = useAuth();
   const { can, getIrAccess, getAccessibleBusinessUnits } = usePermissions();
@@ -101,7 +54,10 @@ const CaseWorkflow: React.FC = () => {
   const specialFilter = searchParams.get('filter');
 
   const [allReports, setAllReports] = useState<IncidentReport[]>([]);
-  const [stages, setStages] = useState<PipelineStage[]>([]);
+  const [scope, setScope] = useState<BoardScope>({mode:'none'});
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [reload, setReload] = useState(0);
   const [ntes, setNTEs] = useState<NTE[]>([]);
   const [resolutions, setResolutions] = useState<Resolution[]>([]);
 
@@ -149,46 +105,32 @@ const CaseWorkflow: React.FC = () => {
   }, [irAccess, user]);
 
   useEffect(() => {
-    const loadReportsAndStages = async () => {
-      try {
-        const [data, stagesData] = await Promise.all([
-          fetchIncidentReports(),
-          fetchPipelineStages()
-        ]);
-        setAllReports(filterByIrAccess(data));
-        
-        // Inject Scheduled Hearing stage if missing
-        const updatedStages = [...stagesData];
-        if (!updatedStages.some(s => s.code === 'scheduled-hearing')) {
-          const hrReviewIndex = updatedStages.findIndex(s => s.code === 'hr-review-response');
-          const newStage = { id: 'scheduled-hearing', name: 'Scheduled Hearing', isLocked: true, sort_order: 2.5, code: 'scheduled-hearing' };
-          if (hrReviewIndex !== -1) {
-             updatedStages.splice(hrReviewIndex + 1, 0, newStage);
-          } else {
-             updatedStages.push(newStage);
-          }
-        }
-        setStages(updatedStages);
-      } catch (err) {
-        console.error('Failed to load incident reports or stages', err);
-        setAllReports([]);
-      }
-    };
-    loadReportsAndStages();
-  }, [filterByIrAccess]);
+    let active = true;
+    setLoading(true);
+    setFailed(false);
+    // Do not briefly show NTEs as new incidents while the other reads are pending.
+    Promise.all([
+      fetchIncidentReports(), fetchNTEs(), fetchResolutions(),
+      workflowRpc<BoardScope>('nte_monitor',{p_action:'pipeline',p_data:{}}),
+    ]).then(([reports, notices, decisions, access]) => {
+      if (!active) return;
+      setAllReports(filterByIrAccess(reports));
+      setNTEs(notices);
+      setResolutions(decisions);
+      setScope(access);
+    }).catch(() => {
+      if (!active) return;
+      setAllReports([]);
+      setNTEs([]);
+      setResolutions([]);
+      setScope({mode:'none'});
+      setFailed(true);
+    }).finally(() => { if(active) setLoading(false); });
+    return () => {active=false};
+  }, [filterByIrAccess, reload]);
 
-  useEffect(() => {
-    const loadNTEsAndResolutions = async () => {
-      try {
-        const [nteData, resData] = await Promise.all([fetchNTEs(), fetchResolutions()]);
-        setNTEs(nteData);
-        setResolutions(resData);
-      } catch (err) {
-        console.error('Failed to load NTEs/Resolutions', err);
-      }
-    };
-    loadNTEsAndResolutions();
-  }, []);
+  const caseRows = useMemo(() => projectCases(allReports, ntes, resolutions, scope),
+    [allReports, ntes, resolutions, scope]);
 
   const handleOpenNewReportModal = () => {
     if (!irAccess.canCreate) {
@@ -208,39 +150,29 @@ const CaseWorkflow: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.state]);
 
-  // Handle opening specific cases via URL parameters (e.g. from notifications)
+  // Links from a pre-notice dashboard row must open the parent IR, even if
+  // a different employee in that report has subsequently received an NTE.
   useEffect(() => {
-    const action = searchParams.get('action');
     const caseId = searchParams.get('caseId') || searchParams.get('reportId');
-    const employeeId = searchParams.get('employeeId');
-
-    if (caseId && allReports.length > 0) {
-      const originalReport = allReports.find(r => r.id === caseId);
-      if (originalReport) {
-        // If employeeId is provided, simulate a virtual report so it opens for that specific employee
-        const reportToOpen = employeeId 
-          ? { 
-              ...originalReport, 
-              id: `${originalReport.id}_VIRTUAL_${employeeId}`,
-              involvedEmployeeIds: [employeeId] 
-            }
-          : originalReport;
-          
-        // Delay slightly to ensure state is settled before opening
-        setTimeout(() => {
-          handleCardClick(reportToOpen as IncidentReport);
-          // Remove the query params so it doesn't reopen if the user closes it and refetches
-          setSearchParams(prev => {
-            prev.delete('action');
-            prev.delete('caseId');
-            prev.delete('reportId');
-            prev.delete('employeeId');
-            return prev;
-          }, { replace: true });
-        }, 100);
-      }
-    }
-  }, [searchParams, allReports, setSearchParams]);
+    if (loading || !caseId) return;
+    const parent = allReports.find(r=>r.id===caseId);
+    if (!parent) return;
+    const employeeId=searchParams.get('employeeId');
+    const slot=Number(searchParams.get('slot'));
+    const matching=caseRows.find(row=>row.id.split('_VIRTUAL_')[0]===caseId &&
+      (!employeeId||row.involvedEmployeeIds[0]===employeeId) &&
+      (!searchParams.get('nteId')||row.notice?.id===searchParams.get('nteId')));
+    const incidentOnly=searchParams.get('action')==='open_ir';
+    setSearchParams(prev=>{
+      for(const key of ['action','caseId','reportId','employeeId','slot','nteId'])prev.delete(key);
+      return prev;
+    },{replace:true});
+    if (incidentOnly || !matching) {
+      setSelectedReport(parent);
+      setSelectedNteRecipientId(parent.involvedEmployeeIds[slot-1]||null);
+      setReportModalOpen(true);
+    } else handleCardClick(matching);
+  }, [loading,searchParams, allReports,caseRows,setSearchParams]);
 
   const yearOptions = useMemo(() => {
     const years = new Set(allReports.map(r => new Date(r.dateTime).getFullYear()));
@@ -268,88 +200,12 @@ const CaseWorkflow: React.FC = () => {
     return users.filter(u => relevantRoles.includes(u.role)).sort((a, b) => a.name.localeCompare(b.name));
   }, [users]);
 
-  const statusOptions = ['New', 'NTE receipt / response', 'HR Review', 'Rejected'];
-
-  const getStatusText = (report: IncidentReport): string => {
-    if (report.pipelineStage === 'nte-sent') return 'NTE receipt / response';
-    if (report.pipelineStage === 'hr-review-response') return 'HR Review';
-    if (report.status === IRStatus.HRReview) return 'HR Review';
-    if (report.status === IRStatus.Submitted) return 'New';
-    return report.status;
-  };
-
   const reports = useMemo(() => {
-    let baseReports = filterByIrAccess(allReports);
-
-    if (specialFilter === 'pending_my_approval' && user) {
-      const myPendingIRIds = new Set<string>();
-
-      const myPendingResolutions = resolutions
-        .filter(res =>
-          res.status === ResolutionStatus.PendingApproval &&
-          res.approverSteps.some(step => step.userId === user.id && step.status === ApproverStatus.Pending)
-        );
-      myPendingResolutions.forEach(res => myPendingIRIds.add(res.incidentReportId));
-
-      const myPendingNTEs = ntes.filter(nte =>
-        nte.status === NTEStatus.PendingApproval &&
-        nte.approverSteps?.some(step => step.userId === user.id && step.status === ApproverStatus.Pending)
-      );
-      myPendingNTEs.forEach(nte => myPendingIRIds.add(nte.incidentReportId));
-
-      baseReports = allReports.filter(r => myPendingIRIds.has(r.id));
-    }
-
-    const activeReports = baseReports; // Do not filter closed if we want to show them in 'closed' column
-
-    const expandedReports: IncidentReport[] = [];
-    activeReports.forEach(report => {
-      if (report.nteIds.length > 0) {
-        // This is an incident that has progressed to the NTE stage.
-        if (report.involvedEmployeeIds.length > 1) {
-          // Multi-person case: always keep one card per involved employee. A
-          // sibling NTE must never hide the Create NTE action for someone else.
-          report.involvedEmployeeIds.forEach((employeeId, index) => {
-            const employeeNtes = ntes
-              .filter(item => item.incidentReportId === report.id && item.employeeId === employeeId)
-              .sort((a, b) => b.issuedDate.getTime() - a.issuedDate.getTime());
-            const nte = employeeNtes.find(item => ![NTEStatus.Rejected, NTEStatus.Closed].includes(item.status)) || employeeNtes[0];
-            expandedReports.push({
-              ...report,
-              id: `${report.id}_VIRTUAL_${nte?.id || employeeId}`,
-              pipelineStage: nte ? getDerivedPipelineStage(nte, resolutions, report) : 'ir-review',
-              involvedEmployeeIds: [employeeId],
-              involvedEmployeeNames: [report.involvedEmployeeNames[index] || nte?.employeeName || 'Employee'],
-              nteIds: nte ? [nte.id] : [],
-            });
-          });
-        } else {
-          // Single-person case: Don't split, just derive the stage from its NTE.
-          const nte = ntes.find(n => n.id === report.nteIds[0]);
-          if (nte) {
-            const stageForThisNte = getDerivedPipelineStage(nte, resolutions, report);
-            const resolvedNames = report.involvedEmployeeNames.length
-              ? report.involvedEmployeeNames
-              : [nte.employeeName];
-            const resolvedIds = report.involvedEmployeeIds.length
-              ? report.involvedEmployeeIds
-              : [nte.employeeId];
-            expandedReports.push({
-              ...report,
-              pipelineStage: stageForThisNte,
-              involvedEmployeeIds: resolvedIds,
-              involvedEmployeeNames: resolvedNames,
-            });
-          } else {
-            // Fallback if NTE is somehow missing
-            expandedReports.push(report);
-          }
-        }
-      } else {
-        // No NTEs yet, so the report's own stage is the source of truth.
-        expandedReports.push(report);
-      }
-    });
+    // Filter the exact employee notice, not every sibling of a matching incident.
+    const expandedReports = !user || specialFilter !== 'pending_my_approval' ? caseRows :
+      caseRows.filter(({notice,decision}) =>
+        (notice?.status === NTEStatus.PendingApproval && notice.approverSteps?.some(s=>s.userId===user.id&&s.status===ApproverStatus.Pending)) ||
+        (decision?.status === ResolutionStatus.PendingApproval && decision.approverSteps?.some(s=>s.userId===user.id&&s.status===ApproverStatus.Pending)));
 
     const buFilteredReports = buFilter
       ? expandedReports.filter(report => {
@@ -382,15 +238,7 @@ const CaseWorkflow: React.FC = () => {
         }
       }
 
-      const getReportDisplayStatus = (r: IncidentReport): string => {
-        const resolution = resolutions.find(res => res.incidentReportId === r.id.split('_VIRTUAL_')[0]);
-        if (resolution?.status === ResolutionStatus.Rejected) {
-          return 'Rejected';
-        }
-        return getStatusText(r);
-      };
-
-      const statusMatch = !statusFilter || getReportDisplayStatus(report) === statusFilter;
+      const statusMatch = !statusFilter || report.caseBucket === statusFilter;
 
       const handlerMatch = !handlerFilter || (handlerFilter === 'Unassigned' ? !report.assignedToId : report.assignedToId === handlerFilter);
 
@@ -403,20 +251,22 @@ const CaseWorkflow: React.FC = () => {
     return dateAndStatusFilteredReports.filter(r => {
       const originalId = r.id.split('_VIRTUAL_')[0];
       return originalId.toLowerCase().includes(lowerSearch) ||
+        formatIRDisplayId(r.caseNumber)?.toLowerCase().includes(lowerSearch) ||
+        String(r.notice?.nteNumber || '').toLowerCase().includes(lowerSearch) ||
         r.nteIds.some(nteId => nteId.toLowerCase().includes(lowerSearch)) ||
         r.category.toLowerCase().includes(lowerSearch) ||
         r.involvedEmployeeNames.some(name => name.toLowerCase().includes(lowerSearch));
     });
-  }, [allReports, searchTerm, ntes, buFilter, yearFilter, monthFilter, quarterFilter, statusFilter, handlerFilter, specialFilter, user, resolutions, filterByIrAccess]);
+  }, [caseRows,searchTerm,buFilter,yearFilter,monthFilter,quarterFilter,statusFilter,handlerFilter,specialFilter,user,businessUnits,users]);
 
   const stats = useMemo(() => {
-    const activeCases = reports.length;
-    const newIRs = reports.filter(r => r.pipelineStage === 'ir-review').length;
-    const overdueNTEs = ntes.filter(nte => nte.receiptRecordedAt && nte.status === NTEStatus.Issued && new Date(nte.deadline) < new Date()).length;
-    const forResolution = reports.filter(r => r.pipelineStage === 'resolution').length;
-    return { activeCases, newIRs, overdueNTEs, forResolution };
-  }, [reports, ntes]);
-
+    const activeCases = reports.filter(r=>r.caseBucket!=='closed').length;
+    const newIRs = reports.filter(r=>r.caseBucket==='ir-review').length;
+    const overdueNTEs = reports.filter(({notice:n,caseBucket})=>caseBucket==='nte-sent' && n?.receiptRecordedAt &&
+        !n.responseDate && n.status===NTEStatus.Issued && n.deadline && n.deadline.getTime()<Date.now()).length;
+    const forResolution = reports.filter(r=>r.caseBucket==='pending-resolution').length;
+    return {activeCases,newIRs,overdueNTEs,forResolution};
+  },[reports]);
 
   const selectedNTE = useMemo(() => {
     if (!selectedReport) return undefined;
@@ -429,10 +279,11 @@ const CaseWorkflow: React.FC = () => {
   const selectedResolution = useMemo(() => {
     if (!selectedReport) return undefined;
     const originalReportId = selectedReport.id.split('_VIRTUAL_')[0];
-    const employeeId = selectedReport.involvedEmployeeIds[0];
+    const employeeId = selectedNteRecipientId || selectedReport.involvedEmployeeIds[0];
+    if (selectedNTE) return linkedDecision(selectedNTE,resolutions,ntes.filter(n=>n.incidentReportId===originalReportId && n.employeeId===employeeId).length===1);
     // Find the specific resolution for this employee
     return resolutions.find(r => r.incidentReportId === originalReportId && r.employeeId === employeeId);
-  }, [selectedReport, resolutions]);
+  }, [selectedReport, selectedNteRecipientId, selectedNTE, ntes, resolutions]);
 
   // Logic to determine if the current user is a pending approver for the selected resolution
   const isCurrentUserPendingApprover = useMemo(() => {
@@ -441,68 +292,25 @@ const CaseWorkflow: React.FC = () => {
   }, [user, selectedResolution]);
 
 
-  const handleUpdateStage = (reportId: string, newStage: string) => {
-    const originalReportId = reportId.split('_VIRTUAL_')[0];
-    setAllReports(prev => prev.map(r => r.id === originalReportId ? { ...r, pipelineStage: newStage } : r));
-  };
-
-  const handleCardClick = (report: IncidentReport) => {
-    const originalReportId = report.id.split('_VIRTUAL_')[0];
-    const originalReport = allReports.find(r => r.id === originalReportId);
-    const clickedEmployeeId = report.involvedEmployeeIds[0];
-
-    // The processing modal always receives the parent report so every involved
-    // employee remains visible. The clicked employee is tracked separately.
-    const reportForModal = originalReport || report;
-
-    setSelectedReport(reportForModal);
+  const handleCardClick = (report: BoardItem) => {
+    const originalReportId=report.id.split('_VIRTUAL_')[0];
+    const parent=allReports.find(r=>r.id===originalReportId);
+    if (!parent) return;
+    const clickedEmployeeId=report.involvedEmployeeIds[0];
+    setSelectedReport(parent);
     setSelectedNteRecipientId(clickedEmployeeId || null);
-
-    const resolutionForReport = resolutions.find(r => r.incidentReportId === originalReportId && (!clickedEmployeeId || r.employeeId === clickedEmployeeId));
-
-    const workflowNte = ntes.find(n=>n.incidentReportId===originalReportId&&n.employeeId===clickedEmployeeId);
-    if(workflowNte && ['resolution','bod-gm-approval','hr-review-response'].includes(report.pipelineStage||'')) {
-      navigate(`/feedback/nte/${workflowNte.id}`);
+    const n=report.notice;
+    if(!n || n.status===NTEStatus.Rejected) {
+      setReportModalOpen(true);
       return;
     }
-    if (report.pipelineStage === 'hr-review-response' && resolutionForReport?.status === ResolutionStatus.Rejected) {
-      setResolutionModalOpen(true);
-    } else if (report.pipelineStage === 'ir-review' || report.pipelineStage === 'hr-review-response') {
-      const nteForThisEmployee = ntes.find(n =>
-        n.incidentReportId === originalReportId
-        && n.employeeId === clickedEmployeeId
-        && ![NTEStatus.Rejected, NTEStatus.Closed].includes(n.status)
-      );
-      if (nteForThisEmployee) {
-        if (nteForThisEmployee.status === NTEStatus.Draft && nteForThisEmployee.revisionRequestedAt) {
-          setNTEModalOpen(true);
-        } else {
-          navigate(`/feedback/nte/${nteForThisEmployee.id}`);
-        }
-      } else {
-        setReportModalOpen(true);
-      }
-    } else if (report.pipelineStage === 'nte-for-approval' || report.pipelineStage === 'nte-sent') {
-      // Always navigate to NTE detail so approvers see the Approve/Reject interface
-      // Try nteIds first, then fall back to employee-based lookup
-      const nteForThisEmployee = ntes.find(n =>
-        n.incidentReportId === originalReportId &&
-        n.employeeId === clickedEmployeeId
-      );
-      const resolvedNteId = nteForThisEmployee?.id || report.nteIds?.[0];
-      if (resolvedNteId) {
-        navigate(`/feedback/nte/${resolvedNteId}`);
-      } else {
-        // No NTE found yet — open the issue form only for nte-for-approval
-        if (report.pipelineStage === 'nte-for-approval') {
-          setNTEModalOpen(true);
-        }
-      }
-    } else if (report.pipelineStage === 'resolution' || report.pipelineStage === 'bod-gm-approval') {
-      setResolutionModalOpen(true);
-    } else if (report.pipelineStage === 'converted-coaching' || report.pipelineStage === 'closed') {
-      setReportModalOpen(true);
+    if (n.status===NTEStatus.Draft && n.revisionRequestedAt) {
+      setNTEModalOpen(true);
+      return;
     }
+    const hash=['resolution','bod-gm-approval','pending-resolution','nod-drafted-on-hold'].includes(report.pipelineStage)
+      ? '#notice-of-decision' : report.caseBucket==='awaiting-service'?'#nte-receipt':'';
+    navigate('/feedback/nte/'+n.id+hash);
   };
 
   const handleCloseModals = () => {
@@ -864,6 +672,9 @@ const CaseWorkflow: React.FC = () => {
 
   const selectClasses = "appearance-none w-full px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md hover:bg-gray-50 dark:hover:bg-gray-600 pr-8";
 
+  if(loading)return <p role="status" className="p-4">Loading case stages…</p>;
+  if(failed)return <p role="alert" className="p-4">Case stages could not load. <button className="underline" onClick={()=>setReload(v=>v+1)}>Retry</button></p>;
+
   if (user?.role === Role.Employee) {
     const myReports = allReports.filter(r => r.reportedBy === user?.id);
 
@@ -936,9 +747,9 @@ const CaseWorkflow: React.FC = () => {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
         <DashboardStatCard title="Total Visible Active Cases" value={stats.activeCases} color="border-red-500" />
-        <DashboardStatCard title="Visible New IRs" value={stats.newIRs} color="border-yellow-500" />
+        <DashboardStatCard title="Incident Report" value={stats.newIRs} color="border-yellow-500" />
         <DashboardStatCard title="Visible Overdue Responses" value={stats.overdueNTEs} color="border-red-500" />
-        <DashboardStatCard title="Visible Cases for Resolution" value={stats.forResolution} color="border-green-500" />
+        <DashboardStatCard title="Pending Resolution" value={stats.forResolution} color="border-green-500" />
       </div>
 
       <div className="bg-white dark:bg-gray-800 shadow rounded-lg p-4">
@@ -975,10 +786,11 @@ const CaseWorkflow: React.FC = () => {
             <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-400"><ChevronDownIcon /></div>
           </div>
           <div className="relative">
-            <label htmlFor="status-filter" className="sr-only">Status</label>
+            <label htmlFor="status-filter" className="sr-only">Stage</label>
             <select id="status-filter" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className={selectClasses}>
-              <option value="">All Statuses</option>
-              {statusOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+              <option value="">All stages</option>
+              {pipeline.map(([code,name])=><option key={code} value={code}>{name}</option>)}
+              <option value="awaiting-service">{names['awaiting-service']}</option>
             </select>
             <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-400"><ChevronDownIcon /></div>
           </div>
@@ -1009,7 +821,8 @@ const CaseWorkflow: React.FC = () => {
         </div>
       </div>
 
-      <div className="flex justify-end">
+      <div className="flex items-center flex-wrap gap-3 justify-between">
+        <p className="text-sm text-gray-600 dark:text-gray-300">Open a card to act on it. Stages follow the recorded case history. <button className="ml-2 text-indigo-600 dark:text-indigo-300 underline" onClick={()=>setReload(v=>v+1)}>Refresh</button></p>
         <div className="inline-flex space-x-1 p-1 bg-gray-200 dark:bg-slate-800 rounded-lg">
           <button className={viewButtonClass('kanban')} onClick={() => setView('kanban')}><ViewColumnsIcon />Kanban</button>
           <button className={viewButtonClass('list')} onClick={() => setView('list')}><ListBulletIcon />List</button>
@@ -1018,7 +831,7 @@ const CaseWorkflow: React.FC = () => {
 
 
       {view === 'kanban' ? (
-        <KanbanBoard reports={reports} stages={stages} onUpdateStage={handleUpdateStage} onCardClick={handleCardClick} />
+        <KanbanBoard reports={reports} filter={statusFilter} stages={boardStages} onCardClick={handleCardClick} />
       ) : (
         <CaseListTable reports={reports} onRowClick={handleCardClick} />
       )}

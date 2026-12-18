@@ -10,6 +10,15 @@ const {outputFiles}=await build({stdin:{contents:`
  import {createRoot} from 'react-dom/client'
  import {MemoryRouter} from 'react-router-dom'
  import {useNteMonitoring} from './components/dashboard/nte/Dashboard'
+ import KanbanBoard from './components/feedback/KanbanBoard'
+ import {boardStages,projectCases} from './modules/nte/casePipeline'
+ window.testBoard=()=>{
+  const r={id:'ir1',involvedEmployeeIds:['one','two'],involvedEmployeeNames:['Person 1','Person 2'],category:'Test',dateTime:new Date(),status:'Submitted',nteIds:['n1','n2']}
+  const items=projectCases([r],[{id:'n1',incidentReportId:r.id,employeeId:'one',status:'Hearing Scheduled'},{id:'n2',incidentReportId:r.id,employeeId:'two',status:'Issued'}],[],{mode:'board'})
+  const root=document.createElement('div')
+  document.body.appendChild(root)
+  createRoot(root).render(<KanbanBoard stages={boardStages} reports={items} onCardClick={r=>window.opened=r.notice?.id}/>)
+ }
  function Screen(){return useNteMonitoring()}
  createRoot(document.querySelector('main')).render(<MemoryRouter><Screen/></MemoryRouter>)
 `,resolveDir:process.cwd(),loader:'tsx'},platform:'browser',bundle:true,write:false,outdir:'out',
@@ -51,12 +60,19 @@ const layout=async p=>assert.equal(await p.evaluate(()=>document.documentElement
 const capture=async(p,name)=>{await layout(p);if(process.env.NTE_FIXTURE_SHOTS)await p.screenshot({path:process.env.NTE_FIXTURE_SHOTS+'/'+name+'.png',fullPage:true})}
 let page
 try{
+ await db.query('insert into incident_reports (id,case_number,business_unit_id,involved_employee_ids) values ($1,501,$2,$3)',[id(24),id(10),[id(3)]])
  const data=await as(db,5,()=>rpc(db,'nte_monitor'))
  await as(db,5,()=>rpc(db,'nte_monitor',{p_action:'assign',p_data:{items:data.cases.slice(0,3),person:id(2),scope:'full'}}))
  const manager=page=await open(5)
  await has(manager,'Pending by business unit')
  await capture(manager,'nte-management')
- await manager.click('button[aria-label^="Test BU · Awaiting NTE service"]')
+ assert.equal(await manager.$$eval('.nw-lane',els=>els.length),10)
+ await manager.click('.nw-lane[aria-label="Incident Report · 1"]')
+ await manager.waitForSelector('a[href*="action=open_ir&caseId='+id(24)+'"]')
+ assert.equal(await manager.$$('input[type="checkbox"]').then(x=>x.length),0)
+ await click(manager,'By BU')
+ await manager.waitForSelector('.nw-lane[aria-label="NTE Served · 0"]')
+ await manager.click('button[aria-label^="Test BU · Awaiting service"]')
  await has(manager,'NTE-TEST-31')
  await click(manager,'Select all 6')
  await click(manager,'Bump selected',false)
@@ -76,6 +92,15 @@ try{
  await click(manager,'By BU')
  await manager.setViewport({width:375,height:812})
  await capture(manager,'nte-narrow')
+ await manager.evaluate(()=>window.testBoard())
+ await manager.waitForSelector('nav[aria-label="Jump to stage"]')
+ assert.equal(await manager.$$eval('nav[aria-label="Jump to stage"] button',els=>els.length),10)
+ await manager.click('nav[aria-label="Jump to stage"] button:nth-child(5)')
+ await manager.waitForFunction(()=>document.activeElement.getAttribute('aria-label')==='Scheduled Hearing')
+ await manager.click('section[aria-label="Scheduled Hearing"] button')
+ await manager.waitForFunction(()=>window.opened==='n1')
+ await manager.click('section[aria-label="NTE Served"] button')
+ await manager.waitForFunction(()=>window.opened==='n2')
  const staff=page=await open(2,390,false)
  await has(staff,'Needs My Attention Today')
  await has(staff,'NTE-TEST-31')

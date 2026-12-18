@@ -2,12 +2,13 @@
 
 import React from 'react';
 import { IncidentReport, IRStatus, ResolutionStatus } from '../../types';
+import { names, type BoardItem } from '../../modules/nte/casePipeline';
 import { formatIRDisplayId, formatNTEDisplayId } from '../../utils/formatCaseId';
 import Card from '../ui/Card';
 import Button from '../ui/Button';
 
 interface CaseListTableProps {
-  reports: IncidentReport[];
+  reports: BoardItem[];
   showBusinessUnit?: boolean;
   onRowClick: (report: IncidentReport) => void;
   ntes?: { id: string; incidentReportId?: string; status?: string; hearingDetails?: any }[];
@@ -89,9 +90,12 @@ const CaseListTable: React.FC<CaseListTableProps> = ({
                     </thead>
                     <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                         {reports.map(report => {
-                            const tag = getTag(report, resolutions);
-                            const nte = report.nteIds.length > 0 ? (ntes || []).find(n => n.id === report.nteIds[0]) : null;
-                            const isNteStage = report.pipelineStage === 'nte-sent' || report.pipelineStage === 'hr-review-response';
+                            const tag = report.caseBucket ? {
+                                text: names[report.caseBucket],
+                                color: report.caseBucket==='awaiting-service'?'bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-100':'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-200'
+                            } : getTag(report,resolutions);
+                            const nte = report.notice || ntes.find(n=>n.id===report.nteIds[0]);
+                            const isNteStage = !!report.notice || report.pipelineStage === 'nte-sent' || report.pipelineStage === 'hr-review-response';
                             const displayId = isNteStage && nte
                               ? (formatNTEDisplayId((nte as any).nteNumber) || nte.id)
                               : (formatIRDisplayId(report.caseNumber) || report.id.split('_VIRTUAL_')[0]);
@@ -108,6 +112,7 @@ const CaseListTable: React.FC<CaseListTableProps> = ({
                                         <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${tag.color}`}>
                                             {tag.text}
                                         </span>
+                                        {report.caseNote && <p className="text-xs mt-1 text-slate-500 dark:text-slate-400">{report.caseNote}</p>}
                                         {!!report.followUpCount && (
                                             <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                                                 {report.followUpCount} reminder{report.followUpCount === 1 ? '' : 's'}

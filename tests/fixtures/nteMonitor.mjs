@@ -27,5 +27,17 @@ export async function monitorFixture(){
  grant select on public.ntes,public.resolutions to authenticated;
  `)
  await db.exec(readFileSync('supabase/migrations/20261218072539_nte_accountability.sql','utf8'))
+ await db.exec(`
+  create table public.pipeline_stages(code text unique,name text,sort_order integer,is_locked boolean,updated_at timestamptz);
+  insert into public.pipeline_stages values('nte-sent','NTE Sent',3,true,null);
+  alter table public.incident_reports add column status text default 'Submitted',add column created_at timestamptz default now(),
+    add column business_unit_name text default 'Test BU',add column assigned_to_name text,add column case_number int,add column nte_ids uuid[],
+    add column nte_processing_complete boolean,add column sla_deadline timestamptz;
+  update public.incident_reports i set nte_ids=array(select id from public.ntes where incident_report_id=i.id);
+  alter table public.incident_reports enable row level security;
+  create policy visible_incidents on public.incident_reports for select to authenticated using(case_number is distinct from 999);
+  grant select on public.incident_reports to authenticated;
+ `)
+ await db.exec(readFileSync('supabase/migrations/20261218100326_nte_case_pipeline.sql','utf8'))
  return db
 }

@@ -1,6 +1,6 @@
 import React,{useState,useEffect} from 'react'
 import { Link } from 'react-router-dom'
-import {Case,Data,Entry,Show,age,api,days,fmt,identity,requestStatus,isOpen,stages,urgency} from './model'
+import {laneName,Case,Data,Entry,Show,age,api,days,fmt,identity,requestStatus,isOpen,stages,urgency} from './model'
 import {Badge,Mark} from './visual'
 import {authorizedFile} from './Actions'
 import ServiceReceiptForm from '../../../modules/nte/ServiceReceiptForm'
@@ -86,7 +86,7 @@ export function Timeline({c,data,show,refresh,back,choose}:Props){
     {!c.limited&&<details><summary>Turnaround times</summary>{durations.map(([l,a,b])=>fact(l,days(age(a,b||(isOpen(c)&&a&&['Total duration','With current owner','Since last follow-up','Blocked','Awaiting decision','Time to serve','Time to deliver decision','Evidence collection'].includes(l)?data.today:undefined)))))}</details>}
    </div>
    <div className="nw-box">
-    <h4>{stages[c.stage]}</h4><p className="nw-note">{c.next_action}</p>
+    <h4>{laneName(c)}</h4><small>Current action · {stages[c.stage]}</small><p className="nw-note">{c.next_action}</p>
     {fact('Current owner',c.responsible||c.party)}{fact('Assigned HR',c.owner||'Unassigned')}
     {fact('Assigned since',fmt(c.assigned_at))}{fact('Time with current owner',days(age(c.responsible_since,isOpen(c)?data.today:c.closed)))}{fact('Pending since',fmt(c.started))}
     {c.personal&&fact('Awaiting in-person service',days(age(c.personal_day,data.today)))}{fact('Original due date',fmt(c.original_due,true))}{fact('Last activity',fmt(c.last_activity,true))}
