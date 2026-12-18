@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import {build} from 'esbuild'
 import puppeteer from 'puppeteer-core'
 import chrome from '@sparticuz/chromium'
-import {database} from './moaFixture.mjs'
+import {parallelPilot} from './moaFixture.mjs'
 
-const {db,admin,one,hr,uid,count}=await database()
+const {db,admin,one,hr,uid,count,daily}=await parallelPilot()
 const {outputFiles}=await build({
   stdin:{loader:'tsx',resolveDir:process.cwd(),contents:`
     import React from 'react'
@@ -30,6 +30,7 @@ try{
   page.on('pageerror',e=>errors.push(e.message))
   await page.exposeFunction('localRpc',(name,p)=>{
     if(name==='moa_pilot_admin')return one("select public.moa_pilot_admin('status') as value")
+    if(name==='moa_pilot_daily')return daily(p)
     assert.equal(name,'moa_volunteer_hr')
     return hr(p.p_action,p.p_subject,p.p_confirmed)
   })
@@ -46,11 +47,28 @@ try{
   }
   await open()
   await has('Ready for a supervised pilot')
+  await click('Daily review')
+  await has('Face pilot is closed')
+  await click('Pilot setup')
   const checks=await page.$$('#moa-volunteers input[type=checkbox]')
   assert.equal(checks.length,3)
   assert.ok(await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText==='Open volunteer pilot').disabled))
   for(const box of checks)await box.click()
   await click('Open volunteer pilot')
+  await has('10 places left')
+  await click('Daily review')
+  await has('Face pilot · Day 1')
+  await click('Pause pilot')
+  await click('Confirm pause')
+  await has('Testing paused')
+  await click('Volunteers ·')
+  assert.equal(await page.$('#moa-volunteers select'),null)
+  await click('Daily review')
+  await click('Review pause')
+  await page.click('#moa-volunteers input[type=checkbox]')
+  await click('Resume pilot')
+  await has('Volunteer testing resumed')
+  await click('Volunteers ·')
   await has('10 places left')
   await page.select('#moa-volunteers select',uid(2))
   await page.click('#moa-volunteers input[type=checkbox]')
@@ -70,6 +88,7 @@ try{
   await db.exec("reset role;set test.hr='Admin'")
   assert.equal(await count('members'),0)
   assert.equal(await count('window'),0)
+  assert.equal(await count('daily_log'),0)
   await admin()
   await open()
   await has('MOA HR staff and HR managers')
