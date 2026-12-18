@@ -136,6 +136,7 @@ function setDigits(value){
 function enter(){
   if(!active()) return
   show('code')
+  by('liveNotice').hidden=!trial.live
   by('phase').textContent=(trial.live?'Self-test':'Walkthrough')+(trial.clocked?' · Clock out':' · Clock in')
   by('go').textContent=trial.live?'Verify my face':'Simulate face check'
   by('tip').textContent='Use 1024 for this test.'
@@ -206,6 +207,34 @@ async function check(creating=false){
   })
 }
 
+// Size the oval to the displayed camera image, including letterboxed feeds.
+function frameGuide(signal){
+  const monitor=by('monitor'),guide=by('faceGuide')
+  const size=()=>{
+    const w=video.videoWidth,h=video.videoHeight
+    if(!w||!h)return
+    const unit=Math.min(monitor.clientWidth/w,monitor.clientHeight/h)*Math.min(w,h)
+    guide.style.width=Math.round(unit*.64)+'px'
+    guide.style.height=Math.round(unit*.84)+'px'
+  }
+  const observer=window.ResizeObserver&&new ResizeObserver(size)
+  observer?.observe(monitor)
+  video.addEventListener('resize',size)
+  window.addEventListener('resize',size)
+  size()
+  signal.addEventListener('abort',()=>{
+    observer?.disconnect()
+    window.removeEventListener('resize',size)
+    video.removeEventListener('resize',size)
+    guide.removeAttribute('style')
+  },{once:true})
+}
+const recovery={
+  dim:'Face a light',glare:'Move into shade',far:'Move back a little',
+  near:'Move closer',center:'Center your face',identity:'Face forward',
+  focus:'Face the camera',visibility:'Face the camera'
+}
+
 async function runScan({creating,live,reference,present,passed,failed,deviceCase}){
   if(operation || !present() || (live&&!document.body.classList.contains('station-only')))return
   if(live&&!creating&&!(reference instanceof Float32Array))return failed('Ask HR to check this test profile.')
@@ -225,6 +254,7 @@ async function runScan({creating,live,reference,present,passed,failed,deviceCase
   }
   document.querySelector('.stage').classList.add('scanning')
   by('scan').classList.add('guided')
+  by('cuePanel').dataset.state=''
   const media=by('testMedia')
   if(deviceCase==='photo'||deviceCase==='video'){
     media.textContent=deviceCase==='photo'?'Keep only the photo in view':'Keep only the video in view'
@@ -255,6 +285,7 @@ async function runScan({creating,live,reference,present,passed,failed,deviceCase
     by('camera').classList.add('on')
     await video.play()
     if(!current())return
+    frameGuide(attempt.signal)
     limitMessage='The camera software took too long to load. Check Wi-Fi and try again.'
     ask('Preparing face check')
     by('explain').textContent='The first check loads the model over Wi-Fi. Your face stays on this device.'
@@ -264,7 +295,7 @@ async function runScan({creating,live,reference,present,passed,failed,deviceCase
     // Permission and initial model download have their own bounded wait.
     clearTimeout(timeout)
     const started=performance.now()
-    let previousCue=-1,lastReading=0,firstReading,readingIssue,tooDarkSince
+    let previousCue,closed=false,lastReading=0,firstReading,readingIssue,tooDarkSince
     limitMessage='The front camera did not provide a clear view in time. Please retry.'
     // A stopped camera, permission problem or missing face proves nothing
     // about a replay. Only a fresh, matched view held through a movement
@@ -284,6 +315,12 @@ async function runScan({creating,live,reference,present,passed,failed,deviceCase
     const guide=prompt=>{
       if(!current())return
       readingIssue=prompt.issue
+      if(prompt.paused||prompt.restarted){
+        firstReading=undefined
+        lastReading=0
+        limitMessage=prompt.paused?prompt.feedback+'. Please retry.':prompt.timeout
+      }
+      if(prompt.silent)return
       if(deviceCase==='dim'&&readingIssue==='dim'){
         tooDarkSince??=performance.now()
         if(performance.now()-tooDarkSince>=1200)return fail(prompt.feedback,'dim')
@@ -293,20 +330,23 @@ async function runScan({creating,live,reference,present,passed,failed,deviceCase
         firstReading??=lastReading
       }
       limitMessage=prompt.issue?prompt.feedback+'. Please retry.':prompt.timeout
-      if(prompt.cue!==previousCue){
+      const cue=prompt.cue+'-'+(prompt.issue||'')
+      if(!prompt.accepted)closed=false
+      if(cue!==previousCue||prompt.restarted){
         by('stage').textContent='Step '+prompt.step+' of 5'+(prompt.turn?' · Arrow '+prompt.turn+' of 2':' · '+stage)
         for(const [i,bar] of Array.from(by('progress').children).entries()){
           bar.className=i+1<prompt.step?'done':i+1===prompt.step?'current':''
         }
-        ask(prompt.title)
-        by('explain').textContent=media.hidden?prompt.help:'Stay out of view. Let the timer finish without following the prompts yourself.'
-        by('gesture').dataset.icon=prompt.icon
-        if(prompt.accepted)ring?.()
-        previousCue=prompt.cue
+        ask(recovery[prompt.issue]||prompt.title)
+        by('explain').textContent=!media.hidden?'Stay out of view. Let the timer finish.':
+          prompt.paused?'Hold still. The check will continue automatically.':prompt.help
+        by('gesture').dataset.icon=prompt.paused?'center':prompt.icon
+        if(prompt.accepted&&!closed&&!prompt.paused){ring?.();closed=true}
+        previousCue=cue
       }
       const feedback=by('feedback')
       if(feedback.textContent!==prompt.feedback)feedback.textContent=prompt.feedback
-      feedback.dataset.state=prompt.issue?'quality':prompt.accepted?'success':prompt.step===4?'attention':'normal'
+      by('cuePanel').dataset.state=feedback.dataset.state=prompt.issue?'quality':prompt.accepted?'success':prompt.step===4?'attention':'normal'
     }
     captured=await engine.verify(video,attempt.signal,reference,guide)
     if(!current()||!present())return

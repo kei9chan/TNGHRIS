@@ -1,6 +1,7 @@
 // On-device one-to-one checks. No roster, identity lookup or punch endpoint.
 import {geometry,movement} from './face-motion.js'
 import {exposure,freshFrame} from './face-quality.js'
+import {locateFace,detectionFloor,continuity,distanceTo} from './face-tracking.js'
 let init
 const problem=(feedback,reason='unavailable')=>{throw Object.assign(new Error('Incomplete camera test'),{feedback,reason})}
 async function load(){
@@ -59,30 +60,29 @@ export async function testPattern(){
     const boxes=await lib.detectAllFaces(canvas,new lib.TinyFaceDetectorOptions({inputSize:416,scoreThreshold:.38}))
     const marks=await lib.detectFaceLandmarks(canvas)
     sample=await lib.computeFaceDescriptor(canvas)
-    if(boxes.length || !Object.values(geometry(marks)).every(Number.isFinite)|| !matches(sample,sample))
+    if(boxes.length || !Object.values(geometry(marks)).every(Number.isFinite)|| distanceTo(lib,sample,sample)!==0)
       problem('This device could not finish the software check. Try updating Safari and reopening the link.')
   }finally{sample?.fill(0);canvas.width=0}
-}
-function matches(x,y){
-  if(!x||!y||x.length!==128||y.length!==128||!x.every(Number.isFinite)||!y.every(Number.isFinite)||!x.some(Boolean)||!y.some(Boolean))return false
-  return window.faceapi.euclideanDistance(x,y)<0.47
 }
 // Yield between the expensive inference stages on unaccelerated tablets.
 // This lets video, Cancel and the visible prompt update between computations.
 async function measure(canvas,validate){
   const lib=window.faceapi
   const cpu=lib.tf.getBackend()==='cpu'
-  const detected=await lib.detectAllFaces(canvas,new lib.TinyFaceDetectorOptions({scoreThreshold:.38,inputSize:416}))
+  const detected=await locateFace(lib,canvas,validate)
   if(detected.length>1)problem('More than one face appeared. Move to a private space and retry alone.')
-  if(!detected.length)return exposure(canvas)||{reason:'No face in view · Face the light'}
+  if(!detected.length)return exposure(canvas)||{reason:'Face the camera · Keep your head inside the guide',issue:'focus'}
   const detection=detected[0], {x,y,width,height}=detection.box
-  if(width<.22*Math.min(canvas.width,canvas.height))return {reason:'Move a little closer'}
-  if(x<0||y<0||x+width>canvas.width||y+height>canvas.height)return {reason:'Move back so your whole face is visible'}
-  if(Math.abs((x+width/2)/canvas.width-.5)>.22||Math.abs((y+height/2)/canvas.height-.5)>.24)
-    return {reason:'Move into the center of the camera'}
+  if(![x,y,width,height,detection.score].every(Number.isFinite)||width<=0||height<=0)
+    return {reason:'Look straight ahead',issue:'focus'}
+  if(width<.22*Math.min(canvas.width,canvas.height))return {reason:'Move a little closer',issue:'near'}
+  const clipped=x<0||y<0||x+width>canvas.width||y+height>canvas.height
+  if(x<-.06*width||y<-.06*height||x+width*.94>canvas.width||y+height*.94>canvas.height)return {reason:'Move back a little · Keep your whole face in view',issue:'far'}
+  if(Math.abs((x+width/2)/canvas.width-.5)>.27||Math.abs((y+height/2)/canvas.height-.5)>.27)
+    return {reason:'Center your face inside the guide',issue:'center'}
   const issue=exposure(canvas,detection.box)
   if(issue)return issue
-  if(detection.score<.62)return {reason:'Face the light so your eyes are clear'}
+  if(detection.score<detectionFloor)return {reason:'Hold still · Look toward the camera',issue:'focus'}
   if(cpu){
     await new Promise(resolve=>requestAnimationFrame(resolve))
     validate()
@@ -94,7 +94,16 @@ async function measure(canvas,validate){
     const pose=geometry(marks)
     if(!Object.values(pose).every(Number.isFinite)||Math.min(pose.left,pose.right)<=0)
       return {reason:'Keep both eyes visible in the frame'}
-    const rect=marks.align(detection,{useDlibAlignment:true})
+    // Detector boxes can include a little background outside the frame.
+    // Align relative to the actual clipped crop used by extractFaces.
+    let bounds=detection
+    if(clipped){
+      const points=[...marks.getLeftEye(),...marks.getRightEye(),...marks.getNose(),...marks.getMouth()]
+      if(!points.every(p=>p.x>=0&&p.y>=0&&p.x<portrait.width&&p.y<portrait.height))
+        return {reason:'Keep your whole face visible',issue:'far'}
+      bounds=detection.box.floor().clipAtImageBorders(canvas.width,canvas.height)
+    }
+    const rect=marks.align(bounds,{useDlibAlignment:true})
     aligned=(await lib.extractFaces(canvas,[rect]))[0]
     const vector=await lib.computeFaceDescriptor(aligned)
     return {...pose,vector}
@@ -109,8 +118,18 @@ export async function verify(video,signal,reference,onPrompt){
   const context=buffer.getContext('2d',{willReadFrequently:true})
   const feed=video.srcObject
   const track=feed?.getVideoTracks()[0]
-  let witness, previous, sampleTime
-  const task=movement()
+  let witness,previous
+  let task=movement()
+  const tracker=continuity()
+  const mismatch=()=>problem('I couldn’t confirm the same face at step '+task.prompt.step+'. Look straight ahead in even light and try again.','identity')
+  const expired=()=>problem('The camera couldn’t get a steady view for several seconds. Center your face in the guide and try again.','visibility')
+  function pause(time,reason,issue){
+    const state=tracker.miss(time,issue==='identity')
+    if(state==='mismatch')mismatch()
+    if(state==='expired')expired()
+    task.missing(reason,state==='coach')
+    onPrompt({...task.prompt,issue,paused:true,silent:state==='pause'})
+  }
   const discard=()=>{witness?.fill(0);buffer.width=0}
   signal.addEventListener('abort',discard,{once:true})
   const validate=()=>{
@@ -136,22 +155,32 @@ export async function verify(video,signal,reference,onPrompt){
         validate()
         context.clearRect(0,0,buffer.width,buffer.height)
         if(reading.reason){
-          if(witness)problem('I lost a clear view during step '+task.prompt.step+'. '+reading.reason+'. Please retry.',reading.issue||'visibility')
-          task.missing(reading.reason)
-          onPrompt({...task.prompt,issue:reading.issue||'visibility'})
+          pause(capturedAt,reading.reason,reading.issue||'visibility')
           continue
         }
-        if(sampleTime!=null && capturedAt-sampleTime>3500)problem('Video paused. Restart the check.')
-        sampleTime=capturedAt
         const vector=reading.vector
-        if(!(vector instanceof Float32Array)||!matches(vector,reference||vector)||(witness&&!matches(vector,witness)))
-          problem('I couldn’t confirm the same face at step '+task.prompt.step+'. Keep your whole face in view and retry in even light.')
-        if(!witness && Math.abs(reading.offset)<.09)witness=vector.slice()
+        const gap=Math.max(distanceTo(window.faceapi,vector,reference||vector),
+          witness?distanceTo(window.faceapi,vector,witness):0)
+        // A poor pose can produce an uncertain descriptor. Do not count it,
+        // relax the match limit, or replace the original identity anchor.
+        if(gap>=.60)mismatch()
+        if(gap>=.47){
+          pause(capturedAt,'Look straight at the camera to check your face again','identity')
+          continue
+        }
+        const state=tracker.found(capturedAt)
+        if(state==='expired')expired()
+        if(state==='mismatch')mismatch()
+        if(state==='pause')continue
+        if(state==='restart')task=movement()
+        if(state==='recalibrate')task.missing('Hold still',true)
+        if(!witness&&Math.abs(reading.offset)<.09&&Math.min(reading.left,reading.right)>.14)
+          witness=vector.slice()
         if(task.accept(reading,capturedAt)){
           if(!witness)problem('The check was incomplete. Please restart.')
           return vector.slice()
         }
-        onPrompt({...task.prompt,observed:!!witness})
+        onPrompt({...task.prompt,observed:!!witness,restarted:state==='restart'})
       }finally{reading?.vector?.fill(0)}
     }
     signal.throwIfAborted()

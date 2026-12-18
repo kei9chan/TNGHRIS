@@ -61,6 +61,18 @@ for(const direction of [1,-1])for(const second of [1,-1]){
   repeat(1,.14,.14);repeat(1,NaN,.14);repeat(1,.15,.13);step(4)
   repeat(2,0,0);step(4)
 }
+{
+  const {repeat,step,task,feed}=fixture(1)
+  repeat(1,.15,.14)
+  task.missing('Hold still')
+  repeat(1,.15,.14);step(4)
+  repeat(1,.15,.14);step(5)
+  task.missing('Center your face',true)
+  repeat(8,.15,.14);step(3)
+  repeat(5);step(4)
+  repeat(2,.15,.14);step(5)
+  repeat(2);assert.equal(feed(),true)
+}
 for(const [l,r] of [[.19,.17],[.38,.24],[.275,.29]]){
   const {feed,repeat,step}=fixture(-1,l,r,650)
   repeat(4,l*.91,r*.91);step(4)

@@ -159,53 +159,59 @@ footer #camera.on::before{background:#109675}
 #pairCode{display:block;width:100%;height:54px;font-size:1.18rem;letter-spacing:.06em;border:1px solid #b9b4d3;border-radius:12px;padding:0 12px;text-transform:uppercase;user-select:text;-webkit-user-select:text}
 @media(max-width:440px){header strong{font-size:1.1rem}.flat{padding:7px 10px}.flat svg{display:none}}
 
-/* During the live check, give the camera and each instruction a full panel. */
+/* Keep each instruction in the eye line above the mirrored camera view. */
 #scan:not(.guided){display:flex;flex-direction:column}
 #scan:not(.guided) #monitor{order:1}
-#scan:not(.guided) #directions{display:contents}
+#scan:not(.guided) #directions,#scan:not(.guided) #cuePanel{display:contents}
 #scan:not(.guided) #explain,#scan:not(.guided) #scanActions{order:2}
-.stage.scanning{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-.scanning aside{display:none}
-.scanning article,.scanning #scan{display:contents}
-.scanning #monitor{margin:0;width:100%;height:100%;max-width:none;aspect-ratio:auto;border-radius:0;background:#211849;min-height:0}
-.scanning video{background:#211849}
-#directions{width:100%;align-self:center;padding:clamp(20px,4vw,58px);text-align:center}
-#progress{display:flex;gap:6px;width:min(100%,330px);margin:14px auto 0}
-#progress i{height:7px;flex:1;background:#e9e7f4;border-radius:10px}
-#progress .done{background:#098466}
-#progress .current{background:#5636ca}
-#gesture{margin:clamp(16px,4vh,40px) auto 0;width:clamp(68px,11vh,106px);aspect-ratio:1;display:grid;place-items:center;background:#efebff;color:#5031c3;border-radius:30%}
-#gesture svg{width:65%}
+#liveNotice{font-size:1rem;margin-top:6px;color:#412b90;font-weight:600}
+main:has(.scanning){padding-top:max(8px,env(safe-area-inset-top))}
+main:has(.scanning) header{padding-block:0 8px}
+main:has(.scanning) footer{min-height:35px;padding-top:4px}
+.stage.scanning{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(215px,1fr) auto}
+.scanning aside,#scan:not(.guided) #faceGuide{display:none}
+.scanning article,.scanning #scan,.guided #directions{display:contents}
+.scanning #monitor{grid-row:2;margin:0;width:100%;height:100%;max-width:none;aspect-ratio:auto;border-radius:0;min-height:0}
+.scanning video,.scanning #monitor{background:#201940}
+#faceGuide{position:absolute;pointer-events:none;border:3px dashed #ffffffc9;border-radius:50%;box-shadow:0 0 0 1px #18103726;max-height:94%}
+.guided #cuePanel{grid-row:1;display:grid;grid-template-columns:auto minmax(0,auto);grid-template-areas:"stage stage" "icon ask" "icon help" "progress progress";justify-content:center;align-items:center;column-gap:clamp(16px,2.8vw,32px);padding:clamp(12px,2vh,22px) 18px 0;background:#d7ff93;color:#201543;text-align:left}
+.guided #stage{grid-area:stage;text-align:center;letter-spacing:.09em;color:inherit;font-size:clamp(.92rem,1.75vw,1.14rem);font-weight:780;margin-bottom:6px}
+#progress{grid-area:progress;display:flex;gap:6px;justify-self:center;width:min(82%,430px);margin:clamp(10px,1.75vh,21px) 0}
+#progress i{height:7px;flex:1;background:#20154326;border-radius:10px}
+#progress .done{background:#22825c}
+#progress .current{background:#4524b3}
+#gesture{grid-area:icon;width:clamp(68px,11.5vh,112px);aspect-ratio:1;display:grid;place-items:center;background:#27185c;color:#fff;border-radius:26%}
+#gesture svg{width:78%}
 #gesture g{display:none}
 #gesture[data-icon=center] .center,#gesture[data-icon=open] .open,#gesture[data-icon=closed] .closed,#gesture[data-icon=left] .turn,#gesture[data-icon=right] .turn{display:block}
 #gesture[data-icon=right] svg{transform:scaleX(-1)}
-#gesture[data-icon=open]{background:#dff9ee;color:#05745b}
-#scan.guided h1{font-size:clamp(2rem,3.8vw,3.4rem);margin:.52em 0 .25em;text-wrap:balance}
-.guided #explain{font-size:clamp(1.1rem,2vw,1.42rem);line-height:1.38;text-wrap:balance}
-#feedback{margin:20px auto 0;padding:12px 10px;background:#efecfc;color:#493299;font-size:clamp(1.02rem,1.75vw,1.18rem);line-height:1.35;font-weight:660;border-radius:14px}
-#feedback[data-state=success]{color:#035f49;background:#def8ed}
-#feedback[data-state=attention]{color:#873e0e;background:#fff1d9}
-.guided #scanActions{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:clamp(18px,4vh,40px)}
-.guided #cancel{width:auto;min-height:48px;margin:0;font-size:1.02rem;background:white;border:1px solid #d4cee8}
-#remaining{color:var(--muted);font-variant-numeric:tabular-nums;font-size:1rem;font-weight:600}
+#gesture[data-icon=right],#gesture[data-icon=left]{color:#d7ff93}
+#gesture .turn{stroke-width:8}
+#scan.guided h1{grid-area:ask;font-size:clamp(2.5rem,min(6.5vw,7.65vh),4.5rem);line-height:1.07;letter-spacing:-.045em;font-weight:800;margin:0;align-self:end;text-wrap:balance}
+.guided #explain{grid-area:help;font-size:clamp(1.08rem,2.1vw,1.45rem);line-height:1.25;text-wrap:balance;align-self:start;font-weight:560;color:inherit;margin-top:5px;max-width:58ch}
+#cuePanel[data-state=quality]{background:#ffe19b}
+#cuePanel[data-state=success]{background:#8bf4d5}
+#cuePanel[data-state=attention]{background:#f8ee95}
+#feedback{color:#311a85;font-size:clamp(1.1rem,2.4vw,1.6rem);line-height:1.2;font-weight:700;text-align:center;text-wrap:balance}
+#feedback[data-state=success]{color:#035f49}
+#feedback[data-state=attention]{color:#873e0e}
+#feedback[data-state=quality]{color:#80300a}
+.guided #scanActions{display:grid;grid-template-columns:1fr minmax(0,4fr) 1fr;grid-row:3;align-items:center;gap:14px;padding:clamp(10px,1.7vh,18px) 20px}
+.guided #cancel{width:max-content;min-height:48px;margin:0;font-size:1.02rem;background:white;border:1px solid #d4cee8}
+#remaining{justify-self:end;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums;font-size:1.02rem;font-weight:670}
 #remaining.ending{color:#9b4213}
-@media (orientation:portrait),(max-width:730px){
- .stage.scanning{grid-template-columns:100%;grid-template-rows:minmax(200px,1fr) auto}
- .scanning #monitor{height:100%;min-height:clamp(200px,34vh,450px)}
- #directions{padding:clamp(17px,3vh,32px) 6%}
- #gesture{width:clamp(50px,7vh,77px);margin-top:18px}
- #scan.guided h1{font-size:clamp(1.7rem,5vw,2.7rem);margin-top:.35em}
- #feedback{margin-top:14px;padding:9px}
- .guided #scanActions{margin-top:18px}
+@media (max-width:760px){
+ .guided #scanActions{grid-template-columns:auto 1fr auto;gap:9px;padding-inline:12px}
+ .guided #cuePanel{grid-template-columns:auto 1fr;column-gap:14px}
+ #gesture{width:clamp(52px,11vw,75px)}
+ #scan.guided h1{font-size:clamp(1.85rem,6.5vw,2.9rem)}
 }
-@media (max-height:730px),(max-width:590px){
- #directions{padding:16px 6%}
- #gesture{width:58px;margin-top:12px}
- #progress{margin-top:9px}
- #scan.guided h1{font-size:clamp(1.55rem,3.5vw,2.2rem);margin:.4em 0 .2em}
- .guided #explain,#feedback{font-size:1.02rem}
- #feedback{margin-top:12px;padding:9px}
- .guided #scanActions{margin-top:14px}
+@media (max-width:590px){
+ .guided #scanActions{grid-template-columns:auto auto;row-gap:10px}
+ .guided #cuePanel{padding-inline:12px;grid-template-areas:"stage stage" "icon ask" "help help" "progress progress"}
+ .guided #explain{text-align:center;font-size:1rem;margin-top:9px}
+ #scan.guided h1{align-self:center}
+ #feedback{grid-row:1;grid-column:1/-1}
 }
 
 body:not(.station-only) #vOptions{display:none}
@@ -247,7 +253,7 @@ article:has(#deviceChecks:not([hidden])){padding-block:15px}
 #deviceChecks p,#checkConsent{font-size:1rem;line-height:1.35;margin-top:7px}
 #checkConsent{font-size:.94rem;text-wrap:pretty;padding:10px 12px}
 #runCase,#endChecks{margin-top:9px;min-height:46px;padding:9px}
-#feedback[data-state=quality]{color:#80300a;background:#fff0d5}
+
 @media(orientation:landscape) and (max-height:760px){
  article:has(#deviceChecks:not([hidden])){padding-block:10px}
  #checkList{gap:2px;margin-bottom:6px}

@@ -85,7 +85,8 @@ export default function MoaPilotSetup() {
       <summary className="cursor-pointer font-semibold">Check the camera before enrollment</summary>
       <ol className="ml-5 mt-2 list-decimal space-y-1">
         <li>On the paired iPad, choose <strong>Start station test</strong> and <strong>Run camera checks</strong>. Stay in a private space.</li>
-        <li>Use your own face, then try your own photo, a video of yourself and dim lighting. Follow both arrows and wait for the blink prompt.</li>
+        <li>Use your own face, then try your own photo, a video of yourself and dim lighting. Follow the arrows above the camera. Close both eyes only when prompted. Open them after two seconds or at the chime.</li>
+        <li>Move slightly while staying inside the oval. A brief interruption should pause the check and resume on the same step.</li>
         <li>Repeat inconclusive checks. If a photo or video matches, stop and report it to HR. Keep enrollment closed.</li>
       </ol>
       <p className="mt-2">Results stay on the iPad for this test only. Record the outcomes before tapping End and clear. No test opens enrollment or changes pay.</p>

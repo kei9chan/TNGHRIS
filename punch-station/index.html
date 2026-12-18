@@ -77,7 +77,7 @@
         <div id="checkList" role="group" aria-label="Device tests"></div>
         <p role="status" id="checkNote"></p>
         <p id="checkHint"></p>
-        <label id="checkConsent"><input type="checkbox" id="checkOptIn"><span>I’m testing my own face in private. Face data stays on this iPad and clears when I leave, end the test or reach five minutes.</span></label>
+        <label id="checkConsent"><input type="checkbox" id="checkOptIn"><span>I agree to live camera images for this private test. No photos are saved. Face data clears when I leave, end the test or reach five minutes.</span></label>
         <button id="runCase" class="primary" disabled>Use my face</button>
         <button id="endChecks" class="secondary">End and clear</button>
       </section>
@@ -153,7 +153,7 @@
         <div class="eyebrow">Personal camera test</div>
         <h1>One face at a time</h1>
         <p>Follow two arrows with your head. Face forward between turns. At step 4, close both eyes for two seconds or until the chime. Then try a new match with your own face.</p>
-        <p>Your test reference stays in memory on this device for up to five minutes. Leaving the app or ending the trial clears it. No photos or face data are uploaded.</p>
+        <p><b>The front camera captures live images.</b> No photo is saved or uploaded. Your face reference stays on this device until you leave, finish or reach five minutes.</p>
         <label><input type="checkbox" id="agree"><span>I am testing my own face in a private space, away from staff and guests.</span></label>
         <button class="primary" disabled id="create">Start front camera</button>
       </section>
@@ -161,6 +161,7 @@
         <div class="eyebrow" id="phase">Walkthrough</div>
         <h1>Enter trial ID</h1>
         <p id="tip">Use <b>1024</b> for this test.</p>
+        <p hidden id="liveNotice">The camera will check your face live. No photo is saved.</p>
         <div id="pin" role="status" aria-label="0 of 4 digits entered"><i></i><i></i><i></i><i></i></div>
         <div class="keys">
           <button>1</button><button>2</button><button>3</button><button>4</button><button>5</button><button>6</button><button>7</button><button>8</button><button>9</button><button id="wipe">Clear</button><button>0</button><button id="back" aria-label="Delete last digit">⌫</button>
@@ -170,10 +171,12 @@
       <section id="scan" hidden>
         <div id="monitor">
           <video autoplay muted playsinline></video>
+          <div id="faceGuide" aria-hidden="true"></div>
           <div id="testMedia" hidden></div>
           <img src="/punch-station/icons/clock-192.png" id="fake" alt="Simulated check" hidden>
         </div>
         <div id="directions">
+          <div id="cuePanel">
           <div id="stage" class="eyebrow"></div>
           <div id="progress" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><i></i></div>
           <div id="gesture" aria-hidden="true" hidden>
@@ -186,8 +189,12 @@
           </div>
           <h1 id="ask" role="status" aria-atomic="true">Look ahead</h1>
           <p id="explain"></p>
-          <div id="feedback" hidden></div>
-          <div id="scanActions"><button class="secondary" id="cancel">Cancel check</button><span id="remaining" hidden></span></div>
+          </div>
+          <div id="scanActions">
+            <button class="secondary" id="cancel">Cancel check</button>
+            <div id="feedback" hidden></div>
+            <span id="remaining" hidden></span>
+          </div>
         </div>
       </section>
       <section id="decision" hidden>

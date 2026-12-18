@@ -57,6 +57,7 @@ export function volunteers({show,home,scan}){
   function wipe(s){
     s.reference?.fill(0)
     s.reference=null
+    s.proof=null
     s.key=null
   }
   function reset(){
@@ -132,8 +133,8 @@ export function volunteers({show,home,scan}){
     set('vTitle',enroll?'Enroll with HR':'Test clock-in or out')
     set('vLabel',enroll?'12-digit code from HR':'Your 8-digit test ID')
     by('vCode').maxLength=enroll?12:8
-    set('vPolicy',enroll?'This optional test keeps an encrypted face reference on this iPad. No photos leave it. HR can remove you and erase access at any time.':'Your face is checked only against your test profile on this iPad. No photo is sent to HR.')
-    set('vUntil','HR can see test times and retries until '+manila(pilot.until)+' Manila time. Use the regular clock for attendance and pay.')
+    set('vPolicy',enroll?'The camera takes live images for this optional test. Only an encrypted face reference stays on this iPad. HR can remove you at any time.':'The camera takes live images to match your test profile on this iPad. No photo is saved or sent to HR.')
+    set('vUntil','HR can compare test times with attendance and view retries until '+manila(pilot.until)+' Manila time. Use the regular clock for pay.')
     set('vChoice',enroll?'I received the notice and choose to enroll.':'I choose to make a test punch.')
     by('vGo').disabled=true
     show('vJoin')
@@ -194,9 +195,12 @@ export function volunteers({show,home,scan}){
             if(!current(s))return
             if(s.enroll)s.reference=vector.slice()
             else {s.reference.fill(0);s.reference=null}
+            // Only the current local match can confirm this exact server ticket.
+            // No biometric material is included in the confirmation.
+            const proof=s.proof={ticket:s.ticket,action:s.action,slot:s.slot,at:performance.now(),wall:Date.now()}
             panel(s,s.enroll?'Save test profile?':'Confirm test clock-'+s.action+'?',
               s.enroll?'This profile is for the MOA trial only. You will get a private test ID.':'Face matched for this test. Keep using the official clock.',
-              s.enroll?'Save test profile':'Confirm test clock-'+s.action,()=>confirm(s),20000)
+              s.enroll?'Save test profile':'Confirm test clock-'+s.action,()=>confirm(s,proof),20000)
           }})
       })
   }
@@ -212,8 +216,12 @@ export function volunteers({show,home,scan}){
       }catch{finish(s,'Test paused','Check with HR and use the regular clock.')}
     })
   }
-  async function confirm(s){
-    if(!current(s)||s.saving)return
+  async function confirm(s,proof){
+    if(!current(s)||s.saving||proof!==s.proof)return
+    s.proof=null
+    if(!proof||!s.ticket||proof.ticket!==s.ticket||proof.slot!==s.slot||proof.action!==s.action||
+       performance.now()-proof.at>=20000||Date.now()-proof.wall>=20000||Date.now()<proof.wall)
+      return finish(s,'Check expired','Start a new face check. No test punch was saved.')
     s.saving=true
     clearTimeout(timer)
     timer=setTimeout(home,30000)

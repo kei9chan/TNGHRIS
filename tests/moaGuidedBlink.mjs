@@ -32,6 +32,7 @@ export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture}){
       const track=feed.getVideoTracks()[0]
       window.track=track
       const draw=()=>{
+        if(window.freeze)return
         ctx.fillStyle='#34315e'
         ctx.fillRect(0,0,640,480)
         ctx.fillStyle='#c3fd91'
@@ -59,22 +60,38 @@ export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture}){
       const timer=setInterval(()=>track.readyState==='live'?draw():clearInterval(timer),40)
       return feed
     }
-    const eye=(x,gap)=>[[0,0],[1,-2*gap],[3,-2*gap],[4,0],[3,2*gap],[1,2*gap]].map(([dx,y])=>({x:x+dx,y}))
+    const eye=(x,gap)=>[[0,0],[1,-2*gap],[3,-2*gap],[4,0],[3,2*gap],[1,2*gap]].map(([dx,y])=>({x:x+10*dx,y:130+10*y}))
     window.reading={left:.33,right:.29,offset:0,identity:.1}
+    window.descriptors=0
+    window.misses=0
     const net={isLoaded:true}
     window.faceapi={
       tf:{setBackend:async()=>true,getBackend:()=>'cpu',ready:async()=>{}},
       nets:{tinyFaceDetector:net,faceLandmark68Net:net,faceRecognitionNet:net},
       TinyFaceDetectorOptions:class{},
-      detectAllFaces:async()=>[{score:.92,box:{x:140,y:70,width:360,height:360}}],
-      extractFaces:async()=>[document.createElement('canvas')],
+      detectAllFaces:async()=>{
+        if(window.drop==='once'){
+          // All detector scales run on the same captured frame. Restore
+          // detection only on the next task, after the alternate scale.
+          window.drop='frame'
+          window.beforeMiss=window.descriptors
+          setTimeout(()=>{window.drop=null},0)
+        }
+        if(window.drop){window.misses++;return []}
+        return [{score:.92,box:{x:140,y:70,width:360,height:360}}]
+      },
+      extractFaces:async()=>[Object.assign(document.createElement('canvas'),{width:360,height:360})],
       detectFaceLandmarks:async()=>({
-        getLeftEye:()=>eye(0,window.reading.left),
-        getRightEye:()=>eye(12,window.reading.right),
-        getNose:()=>[null,null,null,{x:8+16*window.reading.offset,y:5}],
+        getLeftEye:()=>eye(80,window.reading.left),
+        getRightEye:()=>eye(220,window.reading.right),
+        getNose:()=>[null,null,null,{x:170+180*window.reading.offset,y:195}],
+        getMouth:()=>[{x:130,y:250},{x:210,y:250}],
         align:()=>({})
       }),
-      computeFaceDescriptor:async()=>new Float32Array(128).fill(window.reading.identity),
+      computeFaceDescriptor:async()=>{
+        window.descriptors++
+        return new Float32Array(128).fill(window.reading.identity)
+      },
       euclideanDistance:(a,b)=>Math.abs(a[0]-b[0])*Math.sqrt(128)
     }
     const makeTone=AudioContext.prototype.createOscillator
@@ -85,9 +102,31 @@ export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture}){
     }
   })
   const set=(left=.33,right=.29,offset=0,identity=.1)=>page.evaluate(val=>{window.reading=val},{left,right,offset,identity})
-  const untilClose=async()=>{
+  const recover=async()=>{
+    const stage=await msg('#stage'), cue=await msg('#ask')
+    const tones=await page.evaluate(()=>window.tones)
+    await page.evaluate(()=>{window.beforeMiss=null;window.drop='once'})
+    await page.waitForFunction(()=>window.beforeMiss!==null&&window.descriptors>=window.beforeMiss+3)
+    assert.equal(await msg('#stage'),stage)
+    assert.equal(await msg('#ask'),cue)
+    // Keep the camera and its frame clock running, but hide the face long
+    // enough to show coaching. No missing frame may contribute to a hold.
+    await page.evaluate(()=>{window.drop='sustained'})
+    await wait('#feedback','inside the guide')
+    const before=await page.evaluate(()=>[window.misses,window.descriptors])
+    await page.waitForFunction(n=>window.misses>=n+6,{},before[0])
+    assert.equal(await page.evaluate(()=>window.descriptors),before[1])
+    assert.equal(await page.evaluate(()=>window.track.readyState),'live')
+    await page.evaluate(()=>{window.drop=null})
+    await page.waitForFunction(n=>window.descriptors>=n+3,{},before[1])
+    await wait('#ask',cue)
+    assert.equal(await msg('#stage'),stage)
+    assert.equal(await page.evaluate(()=>window.tones),tones)
+  }
+  const untilClose=async(withMisses=false)=>{
     for(const turn of [1,2]){
       await wait('#stage','Arrow '+turn+' of 2')
+      if(withMisses&&turn===2)await recover()
       const sign=(await msg('#ask')).includes('left')?1:-1
       await set(.33,.29,.17*sign)
       await wait('#ask',turn===1?'Face front and wait':'Look forward')
@@ -96,10 +135,11 @@ export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture}){
     await set()
     await wait('#ask','Close both eyes')
     assert.match(await msg('#stage'),/Step 4 of 5/)
+    if(withMisses)await recover()
   }
   await click('#agree')
   await click('#create')
-  await untilClose()
+  await untilClose(true)
   await wait('#feedback','Both eyes still look open')
   for(const [width,height] of [[1024,768],[1180,820],[1024,670],[1024,768]]){
     await page.setViewport({width,height})
@@ -135,16 +175,34 @@ export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture}){
   await page.keyboard.type('1024')
   await click('#go')
   await untilClose()
+  // A different face appearing during recovery cannot inherit the turns.
+  await page.evaluate(()=>{window.drop='sustained'})
+  await wait('#feedback','inside the guide')
   await set(.20,.18,0,.65)
+  await page.evaluate(()=>{window.drop=null})
   await wait('#detail','same face at step 4')
   assert.equal(await page.evaluate(()=>window.track.readyState),'ended')
   assert.equal(await page.evaluate(()=>window.tones),2)
   assert.equal(await page.$eval('#decision',e=>e.hidden),true)
-  console.log('PASS: guided reference and verification, progress, voice-free cue, missed wink, visible confirmation, camera cleanup, mismatch refusal.')
+  console.log('PASS: single and sustained detection gaps at turn and blink, same-step recovery, wink, chime, confirmation, cleanup and mismatch refusal.')
 
   const {hr,admin,tablet}=fixture
   await click('#exit')
   await set()
+  for(const fault of ['drop','freeze']){
+    await click('#live')
+    await click('#agree')
+    await click('#create')
+    await wait('#stage','Arrow 1')
+    await page.evaluate(key=>{window[key]=true},fault)
+    if(fault==='drop')await wait('#feedback','inside the guide')
+    await wait('#detail',fault==='drop'?'steady view':'Video paused',15000)
+    assert.equal(await page.evaluate(()=>window.track.readyState),'ended')
+    assert.equal(await page.$eval('#decision',e=>e.hidden),true)
+    await page.evaluate(key=>{window[key]=false},fault)
+    await click('#exit')
+  }
+  console.log('PASS: a prolonged loss of visibility and a frozen camera both stop the attempt without a result.')
   const suite=async()=>{
     await click('#checkDevice')
     assert.equal(await page.$eval('#runCase',b=>b.disabled),true)
@@ -252,7 +310,7 @@ export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture}){
   assert.deepEqual(await vault(),[['ciphertext,iv',12,528]])
   await click('#vBack')
   assert.equal(await msg('#vID'),'')
-  const testPunch=async action=>{
+  const testPunch=async (action,expire=false)=>{
     await click('#vPunch')
     await page.type('#vCode',id)
     await click('#vAgree')
@@ -260,10 +318,27 @@ export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture}){
     await wait('#vHeading','Test clock-'+action)
     await challenge()
     await wait('#vHeading','Confirm test clock-'+action)
-    await click('#vAction')
+    if(expire){
+      // Simulate iPad sleep pausing timers past the confirmation deadline.
+      await page.evaluate(()=>{
+        const now=Date.now
+        Date.now=()=>now()+21000
+        document.querySelector('#vAction').click()
+        Date.now=now
+      })
+      await wait('#vHeading','Check expired')
+      await click('#vBack')
+      return
+    }
+    await page.evaluate(()=>{
+      const confirm=document.querySelector('#vAction').onclick
+      confirm()
+      confirm()
+    })
     await wait('#vHeading','Test clock-'+action+' saved')
     await click('#vBack')
   }
+  await testPunch('in',true)
   await testPunch('in')
   await testPunch('out')
   await admin()
