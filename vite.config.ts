@@ -1,10 +1,38 @@
 import path from 'path';
+import { readFileSync } from 'node:fs';
+import type { Plugin } from 'vite';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import nodemailer from 'nodemailer';
 import googleCalendarHandler from './api/google-calendar-event';
 import theftIntake from './server/theftIntake';
 import recruitmentEmailHandler from './api/recruitment-email';
+
+// Serve only the three on-device models and browser runtime, outside the HRIS bundle.
+function stationAssets(): Plugin {
+  const base = path.resolve(__dirname, 'node_modules/@vladmandic/face-api');
+  const files: Record<string, string> = { 'vision.js': 'dist/face-api.js', 'LICENSE.txt': 'LICENSE' };
+  for (const model of ['tiny_face_detector_model','face_landmark_68_model','face_recognition_model']) {
+    for (const ext of ['-weights_manifest.json', '.bin']) files[model + ext] = 'model/' + model + ext;
+  }
+  const prefix = 'punch-station/vision/';
+  return {
+    name: 'station-assets',
+    configureServer(server) {
+      server.middlewares.use('/' + prefix, (req,res,next) => {
+        const file = (req.url || '').split('?')[0].slice(1);
+        if (!Object.prototype.hasOwnProperty.call(files,file)) return next();
+        res.setHeader('Content-Type', file.endsWith('.js') ? 'application/javascript' : file.endsWith('.json') ? 'application/json' : 'application/octet-stream');
+        res.end(readFileSync(path.join(base,files[file])));
+      });
+    },
+    generateBundle() {
+      for (const [file, input] of Object.entries(files)) {
+        this.emitFile({type:'asset', fileName:prefix + file, source:readFileSync(path.join(base,input))});
+      }
+    },
+  };
+}
 
 export default defineConfig(({ mode }) => {
     const env = loadEnv(mode, '.', '');
@@ -113,6 +141,7 @@ export default defineConfig(({ mode }) => {
       },
       plugins: [
         react(),
+        stationAssets(),
         {
           name: 'dev-email-endpoint',
           configureServer(server) {
@@ -156,7 +185,7 @@ export default defineConfig(({ mode }) => {
       build: {
         chunkSizeWarningLimit: 1000,
         rollupOptions: {
-          input: { hris: path.resolve(__dirname,'index.html'), theft: path.resolve(__dirname,'report-theft/index.html') },
+          input: { hris: path.resolve(__dirname,'index.html'), theft: path.resolve(__dirname,'report-theft/index.html'), punch: path.resolve(__dirname,'punch-station/index.html') },
           output: {
             manualChunks: {
               vendor: ['react', 'react-dom', 'react-router-dom'],

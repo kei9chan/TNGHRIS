@@ -1,6 +1,18 @@
 # Punch Station implementation and offline backup
 
-Public URL: `/punch-station/`. Main menu: Punch Station. Administration: Payroll → Attendance Devices → Punch Station.
+Open **Punch Station** beside **Operations Station** in the HRIS menu. The dedicated document at `/punch-station/` has a separate Home Screen identity and launch URL. Existing tablets with a real badge credential open the regular clock automatically.
+
+## Gootopia MOA iPad test
+
+1. Use a dedicated, signed-out iPad. Open the station in Safari, choose Share → Add to Home Screen, enable Open as Web App when available and launch Punch Station from the icon.
+2. On a separate signed-in device, an authorized MOA attendance administrator opens Payroll → Attendance Devices & Punch Station → Gootopia MOA and selects Generate setup code. Enter the single-use code in Pair iPad within ten minutes. Renew or release the 30-day pairing from that same HRIS panel.
+3. Use Test lock and Guided Access with Motion disabled and Touch enabled. Test rotation, switching apps and relaunching after restart on the physical iPad. The web app cannot enforce an iPadOS lock. Do not leave a personal account signed in.
+4. Trial ID 1024 runs the walkthrough. The optional camera test is for the supervising operator’s own face in a private space. The test reference stays in memory for at most five minutes and is cleared on exit, a second failure or completing the trial. The movement challenge is experimental. Never use this result for employment or pay decisions.
+5. The test registration is separate from badge devices and the real attendance queue. It periodically rechecks access and stops on lost connectivity, expiry, detected rotation or revocation. It cannot enroll staff, submit attendance or write payroll. Keep the regular clock official. Complete device and privacy checks before staff testing.
+
+Run `node tests/moaPilotDatabase.mjs`, `node tests/punchStationTest.mjs`, `npm run build` and `node tests/moaStationBrowser.mjs`. The browser tests use isolated fake RPCs and the model vendor’s test fixture.
+
+## Badge and PIN clock
 
 The dedicated public entry point does not mount HRIS Auth/Settings providers. Its RPC client always uses the anonymous project role and an expiring device capability, never the employee's HRIS session. Only explicitly paired active devices may submit. HR can revoke via Attendance Devices or rotate pairing. No employee credentials are provisioned automatically.
 
