@@ -53,7 +53,10 @@ video{width:100%;height:100%;position:absolute;inset:0;transform:scaleX(-1);obje
 #fake{width:39%;border-radius:25%}
 #explain{font-size:1rem}
 .result{width:80px;height:80px;border-radius:50%;color:#00694d;background:#e2faee;margin:0 auto 24px;justify-content:center;font-size:2.45rem;font-weight:700}
-.result.problem{color:#a34514;background:#fff1db}
+.result.problem{color:#a4132d;background:#ffe7ed}
+#practiceMessage:is([data-state=failure],[data-state=success]),#vPanel:is([data-state=failure],[data-state=success]) #vMessage{border-radius:16px;padding:14px;font-weight:650}
+#practiceMessage[data-state=failure],#vPanel[data-state=failure] #vMessage{color:#97132b;background:#fff0f3}
+#practiceMessage[data-state=success],#vPanel[data-state=success] #vMessage{color:#04593c;background:#dcfaeb}
 #checks{margin:18px 0;display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
 #checks span{background:#ebe8fb;color:#5138ad;font-weight:600;padding:7px 10px;border-radius:10px;font-size:.91rem}
 #checks .good{background:#e5faef;color:#006950}
@@ -159,11 +162,11 @@ footer #camera.on::before{background:#109675}
 #pairCode{display:block;width:100%;height:54px;font-size:1.18rem;letter-spacing:.06em;border:1px solid #b9b4d3;border-radius:12px;padding:0 12px;text-transform:uppercase;user-select:text;-webkit-user-select:text}
 @media(max-width:440px){header strong{font-size:1.1rem}.flat{padding:7px 10px}.flat svg{display:none}}
 
-/* Keep each instruction in the eye line above the mirrored camera view. */
+/* Keep the changing instruction and live feedback above the mirrored preview. */
 #scan:not(.guided){display:flex;flex-direction:column}
 #scan:not(.guided) #monitor{order:1}
 #scan:not(.guided) #directions,#scan:not(.guided) #cuePanel{display:contents}
-#scan:not(.guided) #explain,#scan:not(.guided) #scanActions{order:2}
+#scan:not(.guided) #scanActions{order:2;display:flex;flex-direction:column-reverse}
 #liveNotice{font-size:1rem;margin-top:6px;color:#412b90;font-weight:600}
 main:has(.scanning){padding-top:max(8px,env(safe-area-inset-top))}
 main:has(.scanning) header{padding-block:0 8px}
@@ -171,47 +174,93 @@ main:has(.scanning) footer{min-height:35px;padding-top:4px}
 .stage.scanning{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(215px,1fr) auto}
 .scanning aside,#scan:not(.guided) #faceGuide{display:none}
 .scanning article,.scanning #scan,.guided #directions{display:contents}
-.scanning #monitor{grid-row:2;margin:0;width:100%;height:100%;max-width:none;aspect-ratio:auto;border-radius:0;min-height:0}
-.scanning video,.scanning #monitor{background:#201940}
-#faceGuide{position:absolute;pointer-events:none;border:3px dashed #ffffffc9;border-radius:50%;box-shadow:0 0 0 1px #18103726;max-height:94%}
-.guided #cuePanel{grid-row:1;display:grid;grid-template-columns:auto minmax(0,auto);grid-template-areas:"stage stage" "icon ask" "icon help" "progress progress";justify-content:center;align-items:center;column-gap:clamp(16px,2.8vw,32px);padding:clamp(12px,2vh,22px) 18px 0;background:#d7ff93;color:#201543;text-align:left}
-.guided #stage{grid-area:stage;text-align:center;letter-spacing:.09em;color:inherit;font-size:clamp(.92rem,1.75vw,1.14rem);font-weight:780;margin-bottom:6px}
-#progress{grid-area:progress;display:flex;gap:6px;justify-self:center;width:min(82%,430px);margin:clamp(10px,1.75vh,21px) 0}
-#progress i{height:7px;flex:1;background:#20154326;border-radius:10px}
-#progress .done{background:#22825c}
-#progress .current{background:#4524b3}
-#gesture{grid-area:icon;width:clamp(68px,11.5vh,112px);aspect-ratio:1;display:grid;place-items:center;background:#27185c;color:#fff;border-radius:26%}
+.scanning #monitor{grid-row:2;margin:0;width:100%;height:100%;max-width:none;aspect-ratio:auto;border-radius:0;min-height:0;isolation:isolate}
+.scanning video,.scanning #monitor{background:#14152c}
+/* The oval is sized in JS using the actual letterboxed feed. No overlay can
+   move the image or affect the pixel buffer used for the camera check. */
+#faceGuide{position:absolute;pointer-events:none;border:4px dashed #83caff;border-radius:50%;max-height:94%;box-shadow:0 0 0 2px #0715319c,inset 0 0 0 2px #0715319c,0 0 0 100vmax #080e232b}
+#faceGuide:not([style]){display:none}
+#faceGuide[data-state=success]{border:5px solid #4af6ac}
+#faceGuide[data-state=quality]{border-color:#ffd05c}
+#faceGuide[data-state=failure]{border-color:#ff6a7f}
+/* A direction appears twice, once in the instruction and once beside the
+   corresponding cheek, so a person watching the camera can follow it. */
+#faceGuide svg{display:none;position:absolute;top:50%;width:20%;transform:translateY(-50%);color:#0c46b5;background:#fff;box-shadow:0 2px 8px #04102a45;border-radius:50%}
+.guided:has(#gesture[data-icon=left]:not([hidden])) #faceGuide svg{display:block;right:104%}
+.guided:has(#gesture[data-icon=right]:not([hidden])) #faceGuide svg{display:block;left:104%;transform:translateY(-50%) scaleX(-1)}
+.guided #cuePanel{
+ --sign:clamp(72px,12vh,116px);--cue:#1049ba;--ink:#fff;--complete:#65f6ad;--track:#ffffff54;
+ grid-row:1;display:grid;grid-template-columns:var(--sign) minmax(0,auto);
+ grid-template-areas:"stage stage" "icon ask" "icon live" "progress progress";
+ justify-content:center;align-items:center;column-gap:clamp(14px,2.6vw,30px);
+ padding:clamp(12px,1.9vh,20px) 18px 0;background:var(--cue);color:var(--ink);text-align:left
+}
+.guided #cuePanel[data-state=quality]{--cue:#ffda7c;--ink:#462400;--complete:#007958;--track:#70450e45}
+.guided #cuePanel[data-state=success]{--cue:#006145}
+.guided #cuePanel[data-state=failure]{--cue:#a4152c}
+.guided #stage{grid-area:stage;text-align:center;letter-spacing:.085em;color:inherit;font-size:clamp(.92rem,1.75vw,1.14rem);font-weight:760;margin-bottom:7px}
+#progress{grid-area:progress;display:flex;gap:7px;justify-self:center;width:min(72vw,414px);margin:clamp(11px,1.7vh,18px) 0}
+#progress i{height:8px;flex:1;background:var(--track);border-radius:10px}
+#progress .done{background:var(--complete)}
+#progress .current{background:var(--ink)}
+#gesture{grid-area:icon;width:var(--sign);aspect-ratio:1;display:grid;place-items:center;background:var(--ink);color:var(--cue);border-radius:28%}
 #gesture svg{width:78%}
 #gesture g{display:none}
 #gesture[data-icon=center] .center,#gesture[data-icon=open] .open,#gesture[data-icon=closed] .closed,#gesture[data-icon=left] .turn,#gesture[data-icon=right] .turn{display:block}
 #gesture[data-icon=right] svg{transform:scaleX(-1)}
-#gesture[data-icon=right],#gesture[data-icon=left]{color:#d7ff93}
 #gesture .turn{stroke-width:8}
-#scan.guided h1{grid-area:ask;font-size:clamp(2.5rem,min(6.5vw,7.65vh),4.5rem);line-height:1.07;letter-spacing:-.045em;font-weight:800;margin:0;align-self:end;text-wrap:balance}
-.guided #explain{grid-area:help;font-size:clamp(1.08rem,2.1vw,1.45rem);line-height:1.25;text-wrap:balance;align-self:start;font-weight:560;color:inherit;margin-top:5px;max-width:58ch}
-#cuePanel[data-state=quality]{background:#ffe19b}
-#cuePanel[data-state=success]{background:#8bf4d5}
-#cuePanel[data-state=attention]{background:#f8ee95}
-#feedback{color:#311a85;font-size:clamp(1.1rem,2.4vw,1.6rem);line-height:1.2;font-weight:700;text-align:center;text-wrap:balance}
-#feedback[data-state=success]{color:#035f49}
-#feedback[data-state=attention]{color:#873e0e}
-#feedback[data-state=quality]{color:#80300a}
+#scan.guided h1{grid-area:ask;font-size:clamp(2.5rem,min(6.1vw,7.75vh),4.5rem);line-height:1.07;letter-spacing:-.04em;font-weight:800;margin:0;align-self:end;text-wrap:balance}
+#feedback{grid-area:live;font-size:clamp(1.17rem,2.45vw,1.65rem);line-height:1.22;font-weight:650;text-wrap:balance;align-self:start;margin-top:5px;max-width:58ch}
+.guided #cuePanel:has(#progress[hidden]){padding-bottom:14px;grid-template-columns:minmax(0,1fr);grid-template-areas:"stage" "ask";text-align:center}
 .guided #scanActions{display:grid;grid-template-columns:1fr minmax(0,4fr) 1fr;grid-row:3;align-items:center;gap:14px;padding:clamp(10px,1.7vh,18px) 20px}
 .guided #cancel{width:max-content;min-height:48px;margin:0;font-size:1.02rem;background:white;border:1px solid #d4cee8}
+.guided #explain{color:#282353;font-size:clamp(1.05rem,2vw,1.4rem);line-height:1.28;font-weight:600;text-wrap:balance;justify-self:center;max-width:55ch}
 #remaining{justify-self:end;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums;font-size:1.02rem;font-weight:670}
 #remaining.ending{color:#9b4213}
-@media (max-width:760px){
- .guided #scanActions{grid-template-columns:auto 1fr auto;gap:9px;padding-inline:12px}
- .guided #cuePanel{grid-template-columns:auto 1fr;column-gap:14px}
- #gesture{width:clamp(52px,11vw,75px)}
- #scan.guided h1{font-size:clamp(1.85rem,6.5vw,2.9rem)}
+@media (prefers-reduced-motion:no-preference){
+ #gesture .turn{animation:point .66s ease-in-out infinite alternate}
+ @keyframes point{from{transform:translateX(3px)}to{transform:translateX(-4px)}}
 }
-@media (max-width:590px){
+@media(max-width:760px){
+ .guided #scanActions{grid-template-columns:auto 1fr auto;gap:9px;padding-inline:12px}
+ .guided #cuePanel{--sign:clamp(52px,11vw,75px);grid-template-columns:var(--sign) 1fr;column-gap:14px}
+ #scan.guided h1{font-size:clamp(1.85rem,6.4vw,2.9rem)}
+}
+@media(max-width:590px){
  .guided #scanActions{grid-template-columns:auto auto;row-gap:10px}
- .guided #cuePanel{padding-inline:12px;grid-template-areas:"stage stage" "icon ask" "help help" "progress progress"}
- .guided #explain{text-align:center;font-size:1rem;margin-top:9px}
+ .guided #cuePanel{padding-inline:12px;grid-template-areas:"stage stage" "icon ask" "live live" "progress progress"}
+ .guided #stage{font-size:.82rem}
+ .guided #explain{grid-row:1;grid-column:1/-1;font-size:1rem;min-height:2.56em;display:grid;align-items:center}
  #scan.guided h1{align-self:center}
- #feedback{grid-row:1;grid-column:1/-1}
+ #feedback{text-align:center;font-size:1.1rem;margin-top:6px;min-height:2.44em;display:grid;align-items:center}
+}
+@media(max-width:590px) and (min-height:561px) and (max-height:624px){
+ main:has(.scanning){padding-block:4px}
+ main:has(.scanning) header{padding-bottom:4px}
+ main:has(.scanning) footer{min-height:28px}
+ .guided #cuePanel{padding-top:7px}
+ .guided #stage{margin-bottom:4px}
+ #scan.guided h1{font-size:1.65rem}
+ #progress{margin:7px 0}
+ #feedback{margin-top:4px}
+ .guided #scanActions{padding-block:6px;row-gap:6px}
+ .guided #cancel{min-height:44px}
+}
+/* Keep both the camera and its controls visible on landscape phones. */
+@media(max-height:560px){
+ main:has(.scanning){padding-block:0;min-height:100svh}
+ main:has(.scanning) header,main:has(.scanning) footer{display:none}
+ .stage.scanning{grid-template-rows:auto minmax(158px,1fr) auto;border-radius:12px}
+ .guided #cuePanel{--sign:48px;padding:7px 12px 0;grid-template-areas:"stage stage" "icon ask" "icon live" "progress progress";grid-template-columns:var(--sign) minmax(0,auto)}
+ .guided #stage{font-size:.75rem;margin-bottom:3px}
+ #scan.guided h1{font-size:1.55rem}
+ #feedback{font-size:1rem;margin-top:2px;text-align:left;min-height:0}
+ #progress{margin:6px 0}
+ #progress i{height:5px}
+ .guided #scanActions{padding:5px 10px;gap:8px;grid-template-columns:auto 1fr auto}
+ .guided #cancel{font-size:.92rem;min-height:44px;padding:6px 10px}
+ .guided #explain{font-size:.93rem;grid-row:auto;grid-column:auto;min-height:0}
+ #remaining{font-size:.87rem}
 }
 
 body:not(.station-only) #vOptions,body:not(.station-only) #vHold{display:none}

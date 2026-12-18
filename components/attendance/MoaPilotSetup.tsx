@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import MoaFaceDiagnostics from './MoaFaceDiagnostics'
 import MoaVolunteers from './MoaVolunteers'
 import { channelRpc } from '../../services/attendanceChannels'
 
@@ -81,11 +82,12 @@ export default function MoaPilotSetup() {
         {(status?.expires || status?.pendingUntil) && <button className="min-h-11 px-3 text-red-700 dark:text-red-300" disabled={busy} onClick={()=>setConfirm(true)}>{status.expires?'Unpair iPad':'Cancel code'}</button>}
       </>}
     </div>
+    {status&&!busy&&!error&&<MoaFaceDiagnostics key={status.revision} revision={status.revision}/>}
     {status?.expires&&<details className="mt-4 rounded-xl border border-indigo-100 p-3 text-sm">
       <summary className="cursor-pointer font-semibold">Check the camera before enrollment</summary>
       <ol className="ml-5 mt-2 list-decimal space-y-1">
         <li>On the paired iPad, choose <strong>Start station test</strong> and <strong>Run camera checks</strong>. Stay in a private space.</li>
-        <li>Use your own face, then try your own photo, a video of yourself and dim lighting. Follow the arrows above the camera. Close both eyes only when prompted. Open them after two seconds or at the chime.</li>
+        <li>Use your own face, then try your own photo, a video of yourself and dim lighting. Follow the live instructions above the camera. Wait for each new cue before moving.</li>
         <li>Move slightly while staying inside the oval. A brief interruption should pause the check and resume on the same step.</li>
         <li>Repeat inconclusive checks. If a photo or video matches, stop and report it to HR. Keep enrollment closed.</li>
       </ol>

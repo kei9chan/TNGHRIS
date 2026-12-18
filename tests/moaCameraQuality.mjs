@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {lightIssue,exposure,freshFrame} from '../punch-station/face-quality.js'
+import {lightIssue,exposure,inspectQuality,freshFrame} from '../punch-station/face-quality.js'
 import {classify} from '../punch-station/camera-checks.js'
 
 const flat=value=>new Uint8ClampedArray(4*40*40).fill(value)
@@ -13,6 +13,29 @@ const testCanvas={width:600,height:500,getContext:()=>({getImageData:(...area)=>
 }})}
 assert.equal(exposure(testCanvas,{x:100,y:50,width:200,height:200}),null)
 assert.ok(data.every(x=>x===0))
+
+const box={x:0,y:0,width:80,height:80}
+const inspect=(pixels,detect=true)=>{
+  const canvas={...box,getContext:()=>({getImageData:()=>({data:pixels})})}
+  const result=inspectQuality(canvas,detect?box:undefined)
+  assert.ok(pixels.every(value=>value===0))
+  return result
+}
+assert.equal(inspect(flat(82)).issue,'blur')
+assert.equal(inspect(flat(82),false).issue,undefined)
+assert.equal(inspect(flat(5)).issue,'dim')
+assert.equal(inspect(flat(250)).issue,'glare')
+for(const base of [30,60,120,160,200]){
+  const pattern=flat(base)
+  for(let i=0;i<pattern.length;i+=4){
+    const x=(i/4)%40,y=Math.floor(i/160)
+    if((x<20)===(y<20))pattern.fill(base+36,i,i+3)
+  }
+  const quality=inspect(pattern)
+  assert.equal(quality.issue,undefined)
+  assert.equal(quality.light,base+18)
+  assert.ok(quality.sharpness>5&&quality.sharpness<6)
+}
 
 // A display update with repeated media time or frame count cannot count twice.
 let callback,pending=false
@@ -46,6 +69,66 @@ const fallback=freshFrame(video,new AbortController().signal,prior)
 callback();assert.ok(pending)
 video.currentTime=2;callback()
 assert.equal((await fallback).time,2)
+
+// Simulate an engine with frame callback registration errors, and one
+// that silently drops its callback. Time alone must never prove recovery.
+let total=10,dropped=1,late
+const clock=new AbortController()
+const playback={
+  ...video,currentTime:1,
+  getVideoPlaybackQuality:()=>({totalVideoFrames:total,droppedVideoFrames:dropped}),
+  requestVideoFrameCallback(){throw Error('callback unavailable')}
+}
+const failedRegistration=freshFrame(playback,clock.signal,prior)
+assert.ok(pending)
+playback.currentTime=1.5
+callback();assert.ok(pending)
+total++;dropped++
+callback();assert.ok(pending) // This frame was dropped.
+total++
+callback()
+const recovered=await failedRegistration
+assert.deepEqual(recovered,{time:1.5,frame:10,playback:true})
+assert.equal(pending,false)
+const continued=freshFrame(playback,clock.signal,recovered)
+playback.currentTime=1.6
+callback();assert.ok(pending)
+total++
+callback()
+const later=await continued
+assert.equal(later.frame,11)
+const regression=freshFrame(playback,clock.signal,later)
+total--
+callback()
+assert.equal(await regression,null)
+
+let cleanups=0
+playback.requestVideoFrameCallback=fn=>{late=fn;return 76}
+playback.cancelVideoFrameCallback=id=>{assert.equal(id,76);cleanups++}
+const lost=freshFrame(playback,clock.signal,prior)
+playback.currentTime=2;total++
+assert.equal((await lost).playback,true)
+assert.equal(cleanups,1)
+late(0,{mediaTime:0,presentedFrames:1})
+assert.equal(cleanups,1)
+// A slow native callback must survive a missing playback counter update.
+const delayed=freshFrame(playback,clock.signal,prior)
+await new Promise(resolve=>setTimeout(resolve,360))
+late(0,{mediaTime:2.1,presentedFrames:14})
+assert.equal((await delayed).frame,14)
+assert.equal(cleanups,2)
+const aborted=freshFrame(playback,clock.signal,prior)
+clock.abort()
+await assert.rejects(aborted,{name:'AbortError'})
+late(0,{mediaTime:0,presentedFrames:1})
+assert.equal(cleanups,3)
+await assert.rejects(freshFrame(playback,clock.signal),{name:'AbortError'})
+assert.equal(cleanups,3)
+delete playback.getVideoPlaybackQuality
+playback.requestVideoFrameCallback=()=>{throw Error('callback unavailable')}
+assert.equal(await freshFrame(playback,new AbortController().signal,prior),null)
+console.log('PASS: lost native callback recovery, replayed/dropped/regressed frames, cleanup and focus hints.')
+
 for(const index of [2,3]){
   assert.equal(classify(index,true).stop,true)
   for(const reason of [undefined,'lighting','dim','visibility','unavailable']){

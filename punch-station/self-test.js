@@ -1,6 +1,6 @@
 // On-device one-to-one checks. No roster, identity lookup or punch endpoint.
 import {geometry,movement} from './face-motion.js'
-import {exposure,freshFrame} from './face-quality.js'
+import {inspectQuality,freshFrame} from './face-quality.js'
 import {locateFace,detectionFloor,continuity,distanceTo} from './face-tracking.js'
 let init
 const problem=(feedback,reason='unavailable')=>{throw Object.assign(new Error('Incomplete camera test'),{feedback,reason})}
@@ -66,12 +66,14 @@ export async function testPattern(){
 }
 // Yield between the expensive inference stages on unaccelerated tablets.
 // This lets video, Cancel and the visible prompt update between computations.
-async function measure(canvas,validate){
+async function measure(canvas,validate,metrics={},guard=true){
   const lib=window.faceapi
   const cpu=lib.tf.getBackend()==='cpu'
-  const detected=await locateFace(lib,canvas,validate)
+  const detected=await locateFace(lib,canvas,validate,guard)
   if(detected.length>1)problem('More than one face appeared. Move to a private space and retry alone.')
-  if(!detected.length)return exposure(canvas)||{reason:'Face the camera · Keep your head inside the guide',issue:'focus'}
+  const quality=inspectQuality(canvas,detected[0]?.box)
+  Object.assign(metrics,{detected:!!detected.length,confidence:detected[0]?.score??null,light:quality.light,sharpness:quality.sharpness})
+  if(!detected.length)return quality.issue?quality:{reason:'Hold still inside the guide · Face the light',issue:'focus'}
   const detection=detected[0], {x,y,width,height}=detection.box
   if(![x,y,width,height,detection.score].every(Number.isFinite)||width<=0||height<=0)
     return {reason:'Look straight ahead',issue:'focus'}
@@ -80,8 +82,7 @@ async function measure(canvas,validate){
   if(x<-.06*width||y<-.06*height||x+width*.94>canvas.width||y+height*.94>canvas.height)return {reason:'Move back a little · Keep your whole face in view',issue:'far'}
   if(Math.abs((x+width/2)/canvas.width-.5)>.27||Math.abs((y+height/2)/canvas.height-.5)>.27)
     return {reason:'Center your face inside the guide',issue:'center'}
-  const issue=exposure(canvas,detection.box)
-  if(issue)return issue
+  if(quality.issue)return quality
   if(detection.score<detectionFloor)return {reason:'Hold still · Look toward the camera',issue:'focus'}
   if(cpu){
     await new Promise(resolve=>requestAnimationFrame(resolve))
@@ -91,9 +92,11 @@ async function measure(canvas,validate){
   let aligned
   try{
     const marks=await lib.detectFaceLandmarks(portrait)
+    validate()
     const pose=geometry(marks)
     if(!Object.values(pose).every(Number.isFinite)||Math.min(pose.left,pose.right)<=0)
       return {reason:'Keep both eyes visible in the frame'}
+    Object.assign(metrics,pose)
     // Detector boxes can include a little background outside the frame.
     // Align relative to the actual clipped crop used by extractFaces.
     let bounds=detection
@@ -113,47 +116,102 @@ async function measure(canvas,validate){
   }
 }
 
+// Select an actual central observation, never an average of unrelated
+// identities or a larger list of allowed matches. The encrypted shape stays
+// one 128-value vector. Only clear neutral poses may enter this shortlist.
+export function representative(lib,samples){
+  if(samples.length!==3)problem('Keep your face centered to finish the scan.','visibility')
+  let best,minimum=Infinity
+  for(const item of samples){
+    let sum=0
+    for(const other of samples){
+      const gap=distanceTo(lib,item,other)
+      if(gap>=.47)problem('The three views did not match. Face the light and retry.','identity')
+      sum+=gap
+    }
+    if(sum<minimum){best=item;minimum=sum}
+  }
+  return best.slice()
+}
+
 export async function verify(video,signal,reference,onPrompt){
   const buffer=document.createElement('canvas')
   const context=buffer.getContext('2d',{willReadFrequently:true})
   const feed=video.srcObject
   const track=feed?.getVideoTracks()[0]
-  let witness,previous
+  let witness,previous,metrics,previousAt,delayed=0,fps=0,guardAt=-Infinity,reacquiring=false
   let task=movement()
   const tracker=continuity()
+  const samples=[]
+  const wipe=()=>{for(const value of samples)value.fill(0);samples.length=0}
   const mismatch=()=>problem('I couldn’t confirm the same face at step '+task.prompt.step+'. Look straight ahead in even light and try again.','identity')
-  const expired=()=>problem('The camera couldn’t get a steady view for several seconds. Center your face in the guide and try again.','visibility')
+  const expired=reason=>problem('No steady view for several seconds. '+reason+'. Try again.','visibility')
+  function emit(options={}){
+    const prompt={...task.prompt,...options}
+    if(metrics){
+      metrics.ms=performance.now()-previousAt
+      metrics.reason=prompt.feedback
+      prompt.metrics=metrics
+    }
+    onPrompt(prompt)
+  }
   function pause(time,reason,issue){
+    reacquiring=true
     const state=tracker.miss(time,issue==='identity')
     if(state==='mismatch')mismatch()
-    if(state==='expired')expired()
-    task.missing(reason,state==='coach')
-    onPrompt({...task.prompt,issue,paused:true,silent:state==='pause'})
+    if(state==='expired')expired(reason)
+    task.missing(reason,state==='coach'||issue==='identity')
+    emit({issue,paused:true,silent:state==='pause'})
   }
-  const discard=()=>{witness?.fill(0);buffer.width=0}
+  const discard=()=>{wipe();witness?.fill(0);buffer.width=0}
   signal.addEventListener('abort',discard,{once:true})
   const validate=()=>{
-    signal.throwIfAborted()
-    if(document.hidden||track?.readyState!=='live'||track.muted||video.paused||video.srcObject!==feed)
-      problem('The camera was interrupted. Restart in good light.')
+    if(signal.aborted)throw signal.reason||new DOMException('Cancelled','AbortError')
+    if(document.hidden||track?.readyState!=='live'||video.srcObject!==feed)
+      problem('The camera was interrupted. Reopen the test and allow the front camera.')
+    if(track.muted||video.paused)problem('The camera paused. Close other camera apps and try again.')
   }
   try{
-    onPrompt(task.prompt)
+    validate()
+    emit()
     while(!signal.aborted){
       const next=await freshFrame(video,signal,previous)
       validate()
-      if(!next)problem('Video paused. Restart the check.')
+      if(!next)problem('Video paused. The camera stopped delivering new frames. Restart the check.','frozen')
       previous=next
       const scale=Math.min(1,640/Math.max(video.videoWidth,video.videoHeight))
-      const w=Math.round(video.videoWidth*scale), h=Math.round(video.videoHeight*scale)
+      const w=Math.round(video.videoWidth*scale),h=Math.round(video.videoHeight*scale)
       if(buffer.width!==w)buffer.width=w
       if(buffer.height!==h)buffer.height=h
       const capturedAt=performance.now()
-      context.drawImage(video,0,0,buffer.width,buffer.height)
-      const reading=await measure(buffer,validate)
+      if(previousAt!=null){
+        const rate=1000/Math.max(1,capturedAt-previousAt)
+        fps=fps?fps*.75+rate*.25:rate
+      }
+      previousAt=capturedAt
+      metrics={detected:false,confidence:null,left:null,right:null,offset:null,light:null,sharpness:null,
+        fps,ms:0,backend:window.faceapi.tf.getBackend(),reason:''}
+      const guard=!witness||reacquiring||task.prompt.accepted||capturedAt-guardAt>=1100
+      if(guard)guardAt=capturedAt
+      context.drawImage(video,0,0,w,h)
+      let reading
       try{
+        try{
+          reading=await measure(buffer,validate,metrics,guard)
+        }catch(error){
+          validate()
+          if(error?.feedback)throw error
+          problem('The face model stopped processing frames. Reopen the page and try again.','model')
+        }
         validate()
-        context.clearRect(0,0,buffer.width,buffer.height)
+        if(performance.now()-capturedAt>2400){
+          // Shader compilation may stall just the first frame. Discard the
+          // old image and require a fresh match instead of freezing on it.
+          if(++delayed>1)problem('Face analysis is too slow. Close other apps and retry.','slow')
+          pause(capturedAt,'Camera is catching up · Please hold still','slow')
+          continue
+        }
+        delayed=0
         if(reading.reason){
           pause(capturedAt,reading.reason,reading.issue||'visibility')
           continue
@@ -161,29 +219,39 @@ export async function verify(video,signal,reference,onPrompt){
         const vector=reading.vector
         const gap=Math.max(distanceTo(window.faceapi,vector,reference||vector),
           witness?distanceTo(window.faceapi,vector,witness):0)
-        // A poor pose can produce an uncertain descriptor. Do not count it,
-        // relax the match limit, or replace the original identity anchor.
+        // No weak reading earns gesture credit or replaces the first anchor.
         if(gap>=.60)mismatch()
         if(gap>=.47){
           pause(capturedAt,'Look straight at the camera to check your face again','identity')
           continue
         }
         const state=tracker.found(capturedAt)
-        if(state==='expired')expired()
+        if(state==='expired')expired('Center your face in the guide')
         if(state==='mismatch')mismatch()
-        if(state==='pause')continue
-        if(state==='restart')task=movement()
+        if(state==='pause'){
+          emit({paused:true,silent:true,feedback:'Checking the same face again'})
+          continue
+        }
+        reacquiring=false
+        if(state==='restart'){task=movement();wipe()}
         if(state==='recalibrate')task.missing('Hold still',true)
         if(!witness&&Math.abs(reading.offset)<.09&&Math.min(reading.left,reading.right)>.14)
           witness=vector.slice()
-        if(task.accept(reading,capturedAt)){
-          if(!witness)problem('The check was incomplete. Please restart.')
-          return vector.slice()
+        const from=task.prompt.cue
+        const done=task.accept(reading,capturedAt)
+        if(!reference && (from===0||from===2)&&task.prompt.cue===from+1)samples.push(vector.slice())
+        if(done){
+          if(!witness||!guard)problem('The check was incomplete. Please restart.')
+          if(reference)return vector.slice()
+          return representative(window.faceapi,[...samples,vector])
         }
-        onPrompt({...task.prompt,observed:!!witness,restarted:state==='restart'})
-      }finally{reading?.vector?.fill(0)}
+        emit({observed:!!witness,restarted:state==='restart'})
+      }finally{
+        reading?.vector?.fill(0)
+        if(buffer.width)context.clearRect(0,0,w,h)
+      }
     }
-    signal.throwIfAborted()
+    validate()
   }finally{
     signal.removeEventListener('abort',discard)
     discard()

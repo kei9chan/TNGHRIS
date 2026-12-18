@@ -29,6 +29,7 @@ try{
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
   await page.exposeFunction('localRpc',(name,p)=>{
+    if(name==='has_active_role')return one("select public.has_active_role('Admin') as value")
     if(name==='moa_pilot_admin')return one("select public.moa_pilot_admin('status') as value")
     if(name==='moa_pilot_daily')return daily(p)
     assert.equal(name,'moa_volunteer_hr')
@@ -49,6 +50,7 @@ try{
   await has('Ready for a supervised pilot')
   await click('Daily review')
   await has('Face pilot is closed')
+  assert.equal(await page.$('#moa-diagnostics'),null)
   await click('Pilot setup')
   const checks=await page.$$('#moa-volunteers input[type=checkbox]')
   assert.equal(checks.length,3)
@@ -92,6 +94,7 @@ try{
   await admin()
   await open()
   await has('MOA HR staff and HR managers')
+  await page.waitForSelector('#moa-diagnostics button')
   assert.equal(await page.$('#moa-volunteers input'),null)
   assert.deepEqual(errors,[])
   console.log('PASS: paired HR panel, readiness gate, invite, hide, revoke, activity, end pilot and restricted admin.')
