@@ -13,11 +13,11 @@ do $$declare hr uuid;hauth uuid;emp uuid:=gen_random_uuid();eauth uuid:=gen_rand
  insert into public.payroll_schedule_publications(employee_id,business_unit_id,effective_from,effective_to,version,source_hash,snapshot,approval_required,published_by,reference) values(emp,bu,wk,wk+6,1,md5(private.payroll_schedule_draft(emp,wk)::text),private.payroll_schedule_draft(emp,wk),false,hr,'Rollback published schedule');
  perform set_config('request.jwt.claims',jsonb_build_object('sub',hauth,'role','authenticated')::text,true);set local role authenticated;
  tok:=public.punch_station_pair(dev);
- perform public.punch_station_credential(emp,'AABBCCDD','5729',null,true,'Rollback credential');reset role;
+ perform public.punch_station_credential(emp,'AABBCCDD','572918',null,true,'Rollback credential');reset role;
  perform set_config('request.jwt.claims','{"role":"anon"}',true);set local role anon;
  if not(public.punch_station_status('invalid')?'error') then raise exception 'Unpaired device accepted';end if;
  if not(public.punch_station_auth(tok,null,code,'0000',false)?'error') then raise exception 'Invalid PIN accepted';end if;
- a:=public.punch_station_auth(tok,null,code,'5729',false);
+ a:=public.punch_station_auth(tok,null,code,'572918',false);
  if a->>'state'<>'not_started' then raise exception 'Valid PIN did not resolve attendance: %',a;end if;
  denied:=false;begin perform public.punch_station_submit(tok,k,a->>'ticket','CLOCK_IN','',now(),null);exception when others then denied:=true;end;
  if not denied then raise exception 'Missing photo accepted';end if;
@@ -26,7 +26,7 @@ do $$declare hr uuid;hauth uuid;emp uuid:=gen_random_uuid();eauth uuid:=gen_rand
  perform public.punch_station_submit(tok,k,a->>'ticket','CLOCK_IN',photo,now(),null);reset role;
  if (select count(*) from punch_station.captures where id=k)<>1 or (select count(*) from public.attendance_clock_events where employee_id=emp)<>1 then raise exception 'Duplicate or missing attendance/photo';end if;
  set local role anon;
- if not(public.punch_station_auth(tok,null,code,'5729',true)?'error') then raise exception 'Employee PIN opened supervisor';end if;
+ if not(public.punch_station_auth(tok,null,code,'572918',true)?'error') then raise exception 'Employee PIN opened supervisor';end if;
  a:=public.punch_station_auth(tok,'AABBCCDD',null,null,false);
  if a->>'state'<>'working' then raise exception 'Badge failed';end if;
  r:=public.punch_station_submit(tok,offline,null,'START_BREAK',photo,clock_timestamp(),'AABBCCDD');

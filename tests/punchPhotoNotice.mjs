@@ -66,7 +66,7 @@ await page.evaluateOnNewDocument(()=>{
     }
     if(rpc==='punch_station_auth'){
       if(p.p_supervisor)return Response.json({supervisor:true,ticket:'preview'})
-      if(p.p_badge!=='TEST0123'&&!(p.p_employee_code==='0123'&&p.p_pin==='3456'))return Response.json({error:'Invalid credentials'})
+      if(p.p_badge!=='TEST0123'&&!(p.p_employee_code==='0123'&&p.p_pin==='345678'))return Response.json({error:'Invalid credentials'})
       return Response.json({name:'Sample',ticket:'mock',state:s.state,requiresClock:true})
     }
     if(rpc==='punch_station_supervisor_action')return Response.json(null)
@@ -116,6 +116,11 @@ const credentials=async supervisor=>{
   for(const digit of '0123')await click(digit)
   await click('Enter')
   for(const digit of supervisor?'12345678':'3456')await click(digit)
+  if(!supervisor){
+    assert.equal(await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Enter').disabled),true)
+    await click('7')
+    await click('8')
+  }
   await click('Enter')
 }
 try{

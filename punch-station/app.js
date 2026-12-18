@@ -56,6 +56,14 @@ function mediaOff(){
 const pilot=volunteers({show,home:clearTrial,scan:runScan})
 const checks=cameraChecks({show,exit:clearTrial,scan:runScan})
 export {pilot}
+// A private, in-memory two-scan practice. No pairing, station APIs or attendance.
+let practice=false
+export function profilePractice(){
+  practice=true
+  by('repeatPractice').onclick=()=>newTrial(true)
+  by('exit').textContent='End test'
+  newTrial(true)
+}
 function show(id){
   mediaOff()
   clearTimeout(timeout)
@@ -66,7 +74,7 @@ function show(id){
   for(const name of ['progress','gesture','feedback','remaining'])by(name).hidden=true
   page=id
   document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==id)
-  by('how').hidden=id!=='welcome'
+  by('how').hidden=practice||id!=='welcome'
   by('exit').hidden=!trial
   by('mode').textContent=trial?.checks?'Camera checks':pilot.active?'Volunteer test':trial ? (trial.live ? 'Live self-test' : 'Walkthrough') : 'Test mode'
   window.scrollTo(0,0)
@@ -83,7 +91,8 @@ function clearTrial(){
   by('detail').textContent=''
   by('headline').textContent=''
   by('again').onclick=null
-  show('welcome')
+  by('practiceMessage').textContent='Your temporary face reference has been cleared. No attendance was recorded.'
+  show(practice?'practiceHome':'welcome')
 }
 function newTrial(live,deviceChecks=false){
   clearTrial()
@@ -130,8 +139,8 @@ function openGuide(){
 function setDigits(value){
   digits=value
   ;[...by('pin').children].forEach((dot,i)=>dot.classList.toggle('set',i<digits.length))
-  by('pin').setAttribute('aria-label',digits.length+' of 4 digits entered')
-  by('go').disabled=digits.length!==4
+  by('pin').setAttribute('aria-label',digits.length+' of 6 digits entered')
+  by('go').disabled=digits.length!==6
 }
 function enter(){
   if(!active()) return
@@ -139,7 +148,7 @@ function enter(){
   by('liveNotice').hidden=!trial.live
   by('phase').textContent=(trial.live?'Self-test':'Walkthrough')+(trial.clocked?' · Clock out':' · Clock in')
   by('go').textContent=trial.live?'Verify my face':'Simulate face check'
-  by('tip').textContent='Use 1024 for this test.'
+  by('tip').textContent='Use 102480 for this test.'
   setDigits('')
 }
 function key(k){
@@ -147,7 +156,7 @@ function key(k){
   if(k==='Enter')return by('go').click()
   if(k==='wipe')setDigits('')
   else if(k==='back'||k==='Backspace')setDigits(digits.slice(0,-1))
-  else if(/^\d$/.test(k))setDigits((digits+k).slice(0,4))
+  else if(/^\d$/.test(k))setDigits((digits+k).slice(0,6))
   clearTimeout(timeout)
   timeout=setTimeout(()=>setDigits(''),20000)
 }
@@ -179,17 +188,22 @@ function confirmTrial(){
 
 async function check(creating=false){
   if(!active() || operation)return
-  if(trial.live && !document.body.classList.contains('station-only'))return clearTrial()
+  if(trial.live && !practice && !document.body.classList.contains('station-only'))return clearTrial()
   if(creating && (page!=='notice'||!by('agree').checked||!trial.live))return
-  if(!creating && (page!=='code'||(trial.live&&!trial.template)))return
-  if(!creating && digits!=='1024'){
+  if(!creating && (page!==(practice?'result':'code')||(trial.live&&!trial.template)))return
+  if(!creating && !practice && digits!=='102480'){
     setDigits('')
-    by('tip').textContent='Try again with code 1024.'
+    by('tip').textContent='Try again with code 102480.'
     return
   }
   setDigits('')
-  return runScan({creating,live:trial.live,reference:trial.template,present:active,
+  return runScan({creating,practiceScan:practice,live:trial.live,reference:trial.template,present:active,
     failed:message=>{
+      if(practice){
+        clearTrial()
+        by('practiceMessage').textContent=message+' The test has been cleared.'
+        return
+      }
       if(++trial.errors>=2){
         clearTrial()
         outcome('Trial stopped',message+' The test has been cleared. Use the regular clock for attendance.','Back to station',clearTrial,false)
@@ -201,7 +215,15 @@ async function check(creating=false){
       trial.errors=0
       if(creating){
         trial.template=captured.slice()
+        if(practice){
+          outcome('First scan complete','Look at the camera again to compare your face with the temporary reference. This test does not enroll you.','Verify my face',()=>check())
+          clearTimeout(timeout)
+          return
+        }
         outcome('Reference ready','Blink confirmed. Enter the trial ID to test a fresh face match. Your reference clears when you finish or leave.','Enter trial ID',enter)
+      }else if(practice){
+        clearTrial()
+        by('practiceMessage').textContent='Face matched. Both scans are cleared. To enroll, finish registration with HR on the paired iPad.'
       }else offer()
     }
   })
@@ -235,8 +257,8 @@ const recovery={
   focus:'Face the camera',visibility:'Face the camera'
 }
 
-async function runScan({creating,live,reference,present,passed,failed,deviceCase}){
-  if(operation || !present() || (live&&!document.body.classList.contains('station-only')))return
+async function runScan({creating,practiceScan=false,live,reference,present,passed,failed,deviceCase}){
+  if(operation || !present() || (live&&!(practice && practiceScan)&&!document.body.classList.contains('station-only')))return
   if(live&&!creating&&!(reference instanceof Float32Array))return failed('Ask HR to check this test profile.')
   show('scan')
   const attempt=new AbortController()
@@ -388,7 +410,7 @@ by('closeGuide').onclick=by('exit').onclick=clearTrial
 by('agree').onchange=()=>by('create').disabled=!by('agree').checked
 by('create').onclick=()=>check(true)
 by('go').onclick=()=>check()
-by('cancel').onclick=()=>pilot.active || trial?.checks || (trial?.live && !trial.template) ? clearTrial() : enter()
+by('cancel').onclick=()=>practice || pilot.active || trial?.checks || (trial?.live && !trial.template) ? clearTrial() : enter()
 by('confirm').onclick=confirmTrial
 by('decline').onclick=enter
 document.querySelector('.keys').onclick=e=>{

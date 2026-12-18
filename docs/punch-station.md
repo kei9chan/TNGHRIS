@@ -2,12 +2,20 @@
 
 Open **Punch Station** beside **Operations Station** in the HRIS menu. The dedicated document at `/punch-station/` has a separate Home Screen identity and launch URL. Existing tablets with a real badge credential open the regular clock automatically.
 
+## My Profile → Punch Station
+
+Use the card below your profile header to try two temporary live scans. The first creates a reference in memory. The second compares against it. The test clears on exit, failure, completion or after five minutes. Profile uploads are for visual review only.
+
+When enrollment is open, eligible staff can select **Request face registration**. A request appears at the top of the scoped HR volunteer list. It can be cancelled before invitation and expires with the pilot. It does not reserve a place or authorize enrollment. HR must verify identity in person and issue the one-time invitation. Complete **Enroll with HR** on the paired iPad, then refresh My Profile to see the status.
+
+**Set my PIN** lets an active employee choose a first six-digit personal PIN. Only HR can activate access or reset it. The one-time invitation and private volunteer test ID are separate from the personal PIN. Run `node tests/punchProfile.mjs` for the database checks.
+
 ## Gootopia MOA iPad test
 
 1. Use a dedicated, signed-out iPad. Open the station in Safari, choose Share → Add to Home Screen, enable Open as Web App when available and launch Punch Station from the icon.
 2. On a separate signed-in device, an authorized MOA attendance administrator opens Payroll → Attendance Devices & Punch Station → Gootopia MOA and selects Generate setup code. Enter the single-use code in Pair iPad within ten minutes. Renew or release the 30-day pairing from that same HRIS panel.
 3. Use Test lock and Guided Access with Motion disabled and Touch enabled. Test rotation, switching apps and relaunching after restart on the physical iPad. The web app cannot enforce an iPadOS lock. Do not leave a personal account signed in.
-4. Trial ID 1024 runs the walkthrough. The optional camera test is for the supervising operator’s own face in a private space. The test reference stays in memory for at most five minutes and is cleared on exit, a second failure or completing the trial. The movement challenge is experimental. Never use this result for employment or pay decisions.
+4. Trial ID 102480 runs the walkthrough. It is a demo value only. On the paired iPad, try the personal camera check in a private space. The test reference stays in memory for at most five minutes and is cleared on exit, a second failure or completing the trial. The movement challenge is experimental. Never use this result for employment or pay decisions.
 5. The test registration is separate from badge devices and the real attendance queue. It periodically rechecks access and stops on lost connectivity, expiry, detected rotation or revocation. The personal check cannot enroll staff. Test mode never submits attendance or writes payroll. Keep the regular clock official. Complete device and privacy checks before staff testing.
 
 The live check has five steps. Look ahead with both eyes open. At step 2 follow the first arrow, look forward and wait, then follow the second arrow. They can point the same way. Return to center for step 3. Wait for step 4 before closing. Hold for two seconds or open at the chime. If the iPad is silent, reopen after two seconds and check for the green confirmation. A partial blink or a missed eye is explained on the screen. Setup and the movement check each have a separate 45-second limit.

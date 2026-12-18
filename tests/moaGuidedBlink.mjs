@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 
 // Isolated browser test. Supply scripted landmarks at the camera/model boundary
 // so the actual controller, preview, countdown, movement and matching run together.
-export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture}){
+async function openStation({page,go,click,wait,shown,snap}){
   await go()
   await click('#live')
   await wait('#pairState','is paired')
@@ -32,6 +32,11 @@ export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture}){
   await click('#beginStation')
   await wait('#startLabel','Test my face')
   await click('#live')
+}
+
+export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture,profile=false}){
+  if(profile)await shown('#notice')
+  else await openStation({page,go,click,wait,shown,snap})
   await page.evaluate(()=>{
     const canvas=document.createElement('canvas')
     canvas.width=640
@@ -148,6 +153,28 @@ export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture}){
     assert.match(await msg('#stage'),/Step 4 of 5/)
     if(withMisses)await recover()
   }
+  if(profile){
+    assert.equal(await page.$eval('#create',e=>e.disabled),true)
+    assert.equal(await page.$eval('#how',e=>e.hidden),true)
+    await click('#agree')
+    for(const button of ['#create','#again']){
+      await click(button)
+      await untilClose()
+      await set(.2,.18)
+      await wait('#ask','Open both eyes')
+      await set()
+      await shown(button==='#create'?'#again':'#practiceHome')
+      assert.equal(await page.evaluate(()=>window.track.readyState),'ended')
+    }
+    assert.match(await msg('#practiceMessage'),/Face matched/)
+    await click('#repeatPractice')
+    assert.equal(await page.$eval('#agree',e=>e.checked),false)
+    await click('#exit')
+    await shown('#practiceHome')
+    assert.equal(await page.evaluate(()=>localStorage.length),0)
+    console.log('PASS: profile practice consent, two scans, match, camera closure, cleanup, no kiosk activation.')
+    return
+  }
   await click('#agree')
   await click('#create')
   await untilClose(true)
@@ -174,7 +201,7 @@ export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture}){
   assert.match(await msg('#detail'),/Blink confirmed/)
   assert.equal(await page.evaluate(()=>window.track.readyState),'ended')
   await click('#again')
-  await page.keyboard.type('1024')
+  await page.keyboard.type('102480')
   await click('#go')
   await untilClose()
   await set(.2,.18)
@@ -183,7 +210,7 @@ export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture}){
   await shown('#confirm')
   assert.match(await msg('#reason'),/Blink confirmed/)
   await click('#decline')
-  await page.keyboard.type('1024')
+  await page.keyboard.type('102480')
   await click('#go')
   await untilClose()
   // A different face appearing during recovery cannot inherit the turns.
