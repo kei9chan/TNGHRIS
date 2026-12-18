@@ -86,11 +86,25 @@ This release provides the pilot controls. It leaves enrollment off until authori
 
 Run `node tests/moaPilotDaily.mjs`, `node tests/moaDailyPilotBrowser.mjs`, `node tests/moaQueueTimer.mjs` and `node tests/moaHRBrowser.mjs`. After building, the station browser suite covers pausing between a face check and confirmation, preserving the active profile and requiring a fresh check after resumption.
 
-## Badge and PIN clock
+## ID barcode and PIN clock
+
+Open **Punch Station → Test a sample barcode** on the signed-out iPad. Scan the printed or on-screen Code 128 sample DEMO0001. This local test has no lookup, attendance submission, photo storage or pairing. Check distance, glare, reading from both paper and a screen, a denied camera and re-opening the installed app. The sample is blocked on the work clock.
+
+Under **Attendance devices → Employee ID barcodes, PINs and photo review**, choose the actual site. Register and pair an ID station or use an existing kiosk. Pairing an existing device revokes the previous token. Copy the credential to **Set up ID & PIN clock** on the dedicated signed-out tablet, never into a URL. The face pilot uses a separate test credential. Do not leave HR signed in on a shared device.
+
+Choose the employee, generate a random Code 128 barcode, give a reason and save. Download the private label immediately and securely issue it on the employee ID. Only a hash is retained in credentials. A new code replaces the previous badge. The camera also supports an existing registered Code 128 value with 8–128 letters, digits, underscores or hyphens. Prefer the 20-digit generated labels for scan reliability. Avoid employee numbers as barcodes. In **My Profile → Punch Station** employees can create their first six-digit PIN. HR controls access and resets.
+
+Tap **Scan ID barcode** and hold the bars across the green line. The scanner checks the Code 128 checksum on two different frames, stops the camera and uses the existing badge credential. Lower the ID, check the name and select a clock or break action. The online fallback uses the employee number and six-digit PIN. Scanning alone never records a punch. A photo notice is visible before both methods. The first use of the camera reads only the barcode. An attendance action starts a separate cancellable photo countdown.
+
+The local AI detector looks for one visible face in the same frame used for the attendance photo. Only a visibility category accompanies the existing audit photo. No biometric references, landmarks, video or other frames are saved. HR can filter the latest 200 captures by missing or multiple faces and unavailable checks. No face matching, automatic discipline or pay decisions occur. A copied ID, screen or who actually presented the badge cannot be verified by this detector. Compare the captured and profile photos under the existing audited permissions when investigating misuse.
+
+Deploy the photo-check migration before the client. Preserve the old submission endpoint for older encrypted queues. To test locally run the build, then `node tests/punchBarcodeBrowser.mjs`, `node tests/punchPhotoCheck.mjs`, `node tests/punchPhotoNotice.mjs`, `node tests/punchOfflineShell.mjs` and `node tests/punchProfile.mjs`. Use only synthetic attendance in automated tests. Physical acceptance requires the actual mounted tablet.
+
+### Pairing and access
 
 The dedicated public entry point does not mount HRIS Auth/Settings providers. Its RPC client always uses the anonymous project role and an expiring device capability, never the employee's HRIS session. Only explicitly paired active devices may submit. HR can revoke via Attendance Devices or rotate pairing. No employee credentials are provisioned automatically.
 
-## Samsung Tab A9 / A9+ and ACS ACR1552U
+### Optional external badge reader for Samsung Tab A9 / A9+ and ACS ACR1552U
 
 Configure ACR1552U **keyboard emulation**, alphanumeric UID output, terminating Enter, using ACS's Windows configuration utility before connecting through compatible USB OTG. ACS documents keyboard mode and Android support at https://www.acs.com.hk/en/products/575/. Raw PC/SC mode is not implemented by this web app. Physical reader, OTG, concurrent charging and tablet browser testing are still required. UID badges are cloneable identifiers, not cryptographic proof of identity. Badge possession plus disclosed audit photo is the requested workflow; employee-ID + PIN is the online fallback.
 

@@ -33,3 +33,42 @@
  .ps-notice p{font-size:17px}
  .ps-controls button{min-height:44px;padding:6px}
 }
+
+.ps-notice{gap:clamp(9px,1.5vh,18px);padding:clamp(18px,2.6vw,36px)}
+.ps-notice b{color:#ffdb77;font-size:clamp(19px,2.3vw,28px)}
+.ps-notice #ps-monitor{font-size:clamp(17px,2vw,25px);color:#cde9ff}
+.ps-controls>p{line-height:1.4;font-size:clamp(17px,2vw,22px)}
+.ps-controls .ps-scan-start,.ps-controls .ps-pin-start{font-size:clamp(20px,2.6vw,32px);min-height:76px;display:flex;justify-content:center;gap:14px;align-items:center}
+.ps-controls .ps-scan-start{margin-top:16px;color:#082722;background:#76f0c5}
+.ps-controls .ps-pin-start{background:#394bab}
+.ps-device-actions{display:flex;gap:8px;margin-top:20px}
+.ps-device-actions button{flex:1;font-size:15px;padding:10px}
+.ps-test-link,.ps-scanner a{color:#d4e0ff;display:block;text-align:center;padding:14px}
+.ps-scanner{margin:auto;text-align:center;width:min(100%,850px);display:flex;flex-direction:column;align-items:center;gap:clamp(10px,1.8vh,24px);padding:12px 0}
+.ps-scanner h1,.ps-scanner p{margin:0;line-height:1.18}
+.ps-scanner h1{font-size:clamp(28px,4vw,47px)}
+.ps-scanner p{font-size:clamp(16px,2.1vw,23px)}
+.ps-scanner .ps-scan-hint{color:#ffdb77;font-weight:bold;font-size:clamp(19px,2.4vw,30px)}
+.ps-scan-stage{width:100%;height:clamp(190px,46dvh,580px);container-type:size}
+.ps-scan-video{position:relative;height:100%;max-width:100%;margin:auto;overflow:hidden;border-radius:20px;background:#061226}
+.ps-scan-video video{width:100%;height:100%;object-fit:contain;transform:scaleX(-1)}
+.ps-aim{position:absolute;inset:37% 3%;border:3px solid white;border-radius:14px;box-shadow:0 0 0 200vmax #08112588}
+.ps-aim::before{content:"";position:absolute;top:50%;left:0;right:0;height:3px;background:#55f6a4;box-shadow:0 0 5px #0c1527}
+.ps-scan-buttons{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
+.ps-scanner button{min-height:58px;cursor:pointer;padding-inline:26px}
+.ps-practice header b{background:#ffe290;color:#342800;border-radius:8px;padding:9px}
+.ps-practice .ps-scanner>svg{color:#74f1cf;width:96px;height:86px}
+@media(orientation:portrait){
+ .ps-notice{padding:14px 22px;gap:7px}
+ .ps-notice svg{height:32px}
+ .ps-controls .ps-scan-start{margin-top:6px}
+}
+@media(max-height:720px) and (orientation:landscape){
+ .ps-controls>p{font-size:16px}
+ .ps-keypad button{min-height:37px;padding:4px}
+ .ps-controls{gap:6px}
+ .ps-notice svg{height:34px}
+ .ps-notice{gap:10px;padding:18px}
+ .ps-scan-stage{height:39dvh}
+}
+@media(max-width:600px){.ps-controls .ps-scan-start,.ps-controls .ps-pin-start{min-height:60px}.ps-device-actions{margin-top:10px}.ps-notice{gap:8px}}

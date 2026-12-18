@@ -315,3 +315,11 @@ article:has(#deviceChecks:not([hidden])){padding-block:15px}
 }
 
 #testMedia{position:absolute;top:12px;max-width:96%;padding:10px 16px;border-radius:999px;color:#fff;background:#1c1547e8;border:1px solid #bbb3e7;font-weight:700;font-size:1rem}
+
+#barcodeOptions{display:grid;gap:8px;margin-top:14px}
+#barcodeOptions a{border-radius:14px;display:flex;align-items:center;justify-content:center;text-decoration:none;font-size:1.1rem;font-weight:700;background:#ebe7ff;color:#4924b3;min-height:48px}
+#barcodeOptions #badge{background:var(--accent);color:#fff;min-height:56px}
+.station-only #barcodeOptions{display:none}
+body:not(.station-only) #welcome #live{margin-top:12px;background:#f4f3fa;color:var(--accent);min-height:46px}
+body:not(.station-only) #welcome #demo{margin-top:8px;min-height:46px;font-size:1rem}
+body:not(.station-only) #welcome .hint{margin-top:12px}

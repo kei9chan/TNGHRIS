@@ -64,7 +64,7 @@ export default function PunchStationProfile(){
   return <section id="punch-station" ref={panel} aria-labelledby="punch-heading" className="scroll-mt-24 rounded-2xl bg-white p-5 shadow-md dark:bg-slate-800 text-slate-900 dark:text-white">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div><h2 id="punch-heading" className="text-xl font-bold">Punch Station</h2>
-        <p className="text-sm text-slate-600 dark:text-slate-300">Gootopia MOA · Face pilot only. Keep using your regular clock for attendance.</p></div>
+        <p className="text-sm text-slate-600 dark:text-slate-300">Scan your HR-issued ID or use your employee number and PIN at a paired station. The face pilot remains separate.</p></div>
       <button className={link} disabled={busy} onClick={()=>void run()}>{busy?'Checking…':'Refresh status'}</button>
     </div>
     {error&&<p role="alert" className="mt-3 text-sm font-medium text-red-700 dark:text-red-300">{error}</p>}
@@ -79,9 +79,9 @@ export default function PunchStationProfile(){
         <a href="/punch-station/?mode=profile" className={setup?.face==='open'?'inline-flex items-center min-h-11 font-semibold underline':primary}>Try face check</a>
         <p className="text-xs">Two temporary scans on this device. Nothing is uploaded or enrolled.</p>
       </div>
-      <div className="rounded-xl border border-slate-200 dark:border-slate-600 p-4 space-y-3">
+      <div className="order-first rounded-xl border border-slate-200 dark:border-slate-600 p-4 space-y-3">
         <h3 className="font-bold">Personal PIN · 6 digits</h3>
-        <p className="text-sm">Use your employee ID and PIN at a badge station. The camera takes a photo with each punch for attendance review.</p>
+        <p className="text-sm">Each punch includes a photo. AI can flag photos with no face or multiple faces for authorized HR review. It does not check who you are.</p>
         {setup&&<>
           <p role="status" className="text-sm">{saved?'PIN saved. ':setup.hasPin?'PIN set. ':''}{!setup.enabled?'HR must enable badge and PIN access before use. ':''}{setup.hasPin?'For a reset, contact HR.':'Choose a private code. Your face pilot ID is separate.'}</p>
           {!setup.hasPin&&(!editing?<button className={primary} disabled={busy} onClick={()=>setEditing(true)}>Set my PIN</button>:

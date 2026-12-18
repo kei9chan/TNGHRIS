@@ -57,8 +57,12 @@
       <section id="welcome">
         <div class="eyebrow">Gootopia MOA · Pilot</div>
         <h1>iPad time clock</h1>
-        <p id="stationIntro">Set up this iPad for a supervised face check or try a practice clock-in.</p>
+        <p id="stationIntro">Scan your employee ID or use your six-digit PIN on a paired station.</p>
         <p id="vHold" role="status" hidden><b>Volunteer testing is paused</b><br>Use the regular HRIS clock for work. HR will let you know when testing resumes.</p>
+        <div id="barcodeOptions">
+          <a id="badge" href="/punch-station/?mode=badge">Set up ID &amp; PIN clock</a>
+          <a href="/punch-station/?mode=scan-test">Test a sample barcode</a>
+        </div>
         <div id="vOptions" hidden>
           <button class="primary" id="vPunch">Volunteer test clock</button>
           <button class="secondary" id="vEnroll">Enroll with HR</button>
@@ -69,8 +73,8 @@
         </button>
         <button class="secondary" id="demo">Try without a camera</button>
         <button class="secondary" id="checkDevice">Run camera checks</button>
-        <p class="hint">Test only. Keep using the regular HRIS clock for work.</p>
-        <a class="other" id="badge" href="/punch-station/?mode=badge">Set up badge or PIN station</a>
+        <p class="hint">Face checks and practice punches are tests only.</p>
+
       </section>
       <section id="deviceChecks" hidden>
         <div class="eyebrow">On this iPad · Test only</div>

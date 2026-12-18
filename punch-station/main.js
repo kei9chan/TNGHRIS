@@ -3,10 +3,11 @@ const start = async () => {
   if (location.pathname !== '/punch-station/') history.replaceState(null,'','/punch-station/'+location.search)
   let paired = false
   try { paired = !!localStorage.getItem('punch-device') } catch { /* show setup with recovery */ }
-  if (paired || new URLSearchParams(location.search).get('mode') === 'badge') {
+  const mode = new URLSearchParams(location.search).get('mode')
+  if (paired || mode === 'badge' || mode === 'scan-test') {
     document.body.replaceChildren()
     const { mount } = await import('./badge')
-    mount()
+    mount(mode === 'scan-test')
   } else {
     await import('./kiosk.css')
     const app = await import('./app')
