@@ -14,6 +14,17 @@ export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture}){
     document.querySelector('#endChecks').getBoundingClientRect().bottom<=innerHeight))
   await click('#endChecks')
   await page.setViewport({width:1024,height:768})
+  await page.evaluateOnNewDocument(()=>{
+    const timer=window.setTimeout
+    window.heartbeats=0
+    window.setTimeout=(fn,ms,...args)=>{
+      const id=timer(fn,ms,...args)
+      if(ms===45000&&fn.constructor.name==='AsyncFunction'){
+        window.refreshStation=async()=>{clearTimeout(id);await fn(...args);window.heartbeats++}
+      }
+      return id
+    }
+  })
   await go()
   await click('#live')
   await wait('#pairState','is paired')
@@ -310,7 +321,7 @@ export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture}){
   assert.deepEqual(await vault(),[['ciphertext,iv',12,528]])
   await click('#vBack')
   assert.equal(await msg('#vID'),'')
-  const testPunch=async (action,expire=false)=>{
+  const testPunch=async (action,scenario='normal')=>{
     await click('#vPunch')
     await page.type('#vCode',id)
     await click('#vAgree')
@@ -318,7 +329,35 @@ export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture}){
     await wait('#vHeading','Test clock-'+action)
     await challenge()
     await wait('#vHeading','Confirm test clock-'+action)
-    if(expire){
+    if(scenario==='pause'){
+      // The operator pauses while the iPad is already on the confirmation screen.
+      await admin()
+      const {revision}=await fixture.daily()
+      const held=await fixture.daily({p_action:'pause',p_revision:revision})
+      await tablet()
+      await click('#vAction')
+      await shown('#vHold')
+      assert.equal(await page.$eval('#vOptions',e=>e.hidden),true)
+      assert.equal(await page.$eval('#vID',e=>e.textContent),'')
+      assert.equal(await page.evaluate(()=>window.track.readyState),'ended')
+      assert.equal((await vault()).length,1)
+      await page.evaluate(()=>window.refreshStation())
+      await page.waitForFunction(()=>window.heartbeats>=1)
+      await shown('#vHold')
+      await snap('pilot-paused')
+      assert.equal((await vault()).length,1)
+      await admin()
+      assert.equal((await fixture.daily()).days.at(-1).completed,0)
+      await fixture.daily({p_action:'resume',p_values:{investigated:true},p_revision:held.revision})
+      await tablet()
+      await page.evaluate(()=>window.refreshStation())
+      await shown('#vPunch')
+      assert.equal(await page.$eval('#vHold',e=>e.hidden),true)
+      assert.equal((await vault()).length,1)
+      console.log('PASS: HR pause blocks a pending confirmation, keeps the enrolled reference and resumes only after investigation.')
+      return
+    }
+    if(scenario==='expire'){
       // Simulate iPad sleep pausing timers past the confirmation deadline.
       await page.evaluate(()=>{
         const now=Date.now
@@ -338,7 +377,8 @@ export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture}){
     await wait('#vHeading','Test clock-'+action+' saved')
     await click('#vBack')
   }
-  await testPunch('in',true)
+  await testPunch('in','pause')
+  await testPunch('in','expire')
   await testPunch('in')
   await testPunch('out')
   await admin()

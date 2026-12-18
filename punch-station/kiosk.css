@@ -214,7 +214,11 @@ main:has(.scanning) footer{min-height:35px;padding-top:4px}
  #feedback{grid-row:1;grid-column:1/-1}
 }
 
-body:not(.station-only) #vOptions{display:none}
+body:not(.station-only) #vOptions,body:not(.station-only) #vHold{display:none}
+#vHold{color:#753308;background:#fff1d4;border-radius:16px;padding:16px;line-height:1.35;margin:0}
+#vHold b{color:inherit;font-size:1.25rem}
+#vHold:not([hidden])~.hint{display:none}
+.withPilot #stationIntro{color:#392679;font-weight:600;font-size:1.05rem}
 .withPilot #live,.withPilot #demo{font-size:1rem;min-height:46px;color:#4d329d;background:#f6f5fd;margin-top:10px}
 .withPilot #live svg{display:none}
 .withPilot #startLabel{display:none}

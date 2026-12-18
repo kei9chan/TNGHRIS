@@ -55,6 +55,23 @@ The read-only comparison uses the current timekeeping inputs, including correcti
 
 Run `node tests/moaComparison.mjs` and `node tests/moaAttendanceComparison.mjs` with synthetic test records.
 
+### Phase 7 · Run a two-week parallel trial at Gootopia MOA
+
+This release provides the pilot controls. It leaves enrollment off until authorized MOA HR opens a window. The trial uses face checks only. Fingerprints remain on hold. The regular clock is official for all punches and breaks.
+
+1. On the mounted iPad, run the private camera and lock tests above. Use a second signed-in device for HR. Resolve inconclusive checks before continuing. Complete the existing readiness and privacy review with HR before enrolling anyone.
+2. In **Attendance Devices → Gootopia MOA → Volunteer enrollment & test punches**, check the renewal date. Select **Pilot setup** and open the window only when the team is ready. Up to ten volunteers may participate. The window lasts 14 days or until pairing expires. Pausing does not extend it.
+3. Verify each volunteer in person and use the existing enrollment code process. For each arrival and departure, use the official clock first, then the iPad test clock. Leave breaks on the official clock. On failure use the one retry or ask a supervisor. If the official clock also fails, follow the existing manual log and attendance correction procedure.
+4. Each day, open **Daily review** and refresh. Choose the Manila date and use **Compare attendance** to check the two clocks with the proper Timekeeping permission. Record counts of missing and duplicate punches, unexplained payroll time differences, kiosk escapes, wrong-person tests and replay results. An unmeasured count stays blank. Enter zero only for checks actually made. A declined or missed face check alone never establishes an absence.
+5. On a separate operator screen, **Time a five-person line** measures arrival to departure for five people who arrive together, including their waits. Time each departure once. The timer is local and clears when leaving the screen. HR records the largest observed waiting line separately.
+6. Before ending the window or its expiry, use **Print daily summary** for the aggregate results if a copy is needed. Keep it within the approved HR retention process. Ending, unpairing or expiring a window erases its linked daily reviews. Removing a volunteer erases their attempts and changes the computed totals. Daily observations are site-wide counts with no participant identifiers.
+
+**Interpreting results.** The daily view uses the date the server accepted the test ID, including for checks completed after midnight. A 14-day window can touch 15 calendar dates. The summary uses all scoped attempts by retained volunteers, including beyond the latest 100 activity rows. The target is at least 98% of closed checks confirmed in one or two tries and under 10 seconds on average from an accepted test ID to a confirmed punch. This measures completion, not identity accuracy. Canceled and expired checks count as incomplete. Enrollments and open checks stay outside the completion rate. Average seconds include retries on confirmed checks and exclude ID entry and queue time.
+
+**Pausing safely.** A saved increase in accepted wrong-person tests, accepted photo or video tests, kiosk escapes or unexplained payroll differences pauses volunteer testing. HR can also pause directly, including before counts are known. Report a match during the local camera checks to HR immediately. Local tests never upload their results. The server blocks new tests, invitations and pending confirmations while paused. Outstanding checks close and partial enrollment must restart with HR. Enrolled profiles remain in place. The iPad updates at the next check, normally within 45 seconds, or on an affected request. The opener or scoped HR manager must investigate, retest and confirm before resuming. Correcting a count never restarts testing by itself. No result turns on official face clocking.
+
+Run `node tests/moaPilotDaily.mjs`, `node tests/moaDailyPilotBrowser.mjs`, `node tests/moaQueueTimer.mjs` and `node tests/moaHRBrowser.mjs`. After building, the station browser suite covers pausing between a face check and confirmation, preserving the active profile and requiring a fresh check after resumption.
+
 ## Badge and PIN clock
 
 The dedicated public entry point does not mount HRIS Auth/Settings providers. Its RPC client always uses the anonymous project role and an expiring device capability, never the employee's HRIS session. Only explicitly paired active devices may submit. HR can revoke via Attendance Devices or rotate pairing. No employee credentials are provisioned automatically.

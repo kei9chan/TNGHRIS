@@ -5,7 +5,7 @@ import {createServer} from 'node:http'
 import {once} from 'node:events'
 import chrome from '@sparticuz/chromium'
 import puppeteer from 'puppeteer-core'
-import {database} from './moaFixture.mjs'
+import {parallelPilot} from './moaFixture.mjs'
 import {guidedBlink} from './moaGuidedBlink.mjs'
 
 const nav=await readFile('constants.ts','utf8')
@@ -30,7 +30,7 @@ const host='http://127.0.0.1:'+server.address().port
 const browser=await puppeteer.launch({executablePath:process.env.TNG_TEST_CHROMIUM_PATH||await chrome.executablePath(),args:[...chrome.args,'--disable-webgl'],headless:'shell'})
 const page=await browser.newPage()
 const errors=[],rpc=[],assets=[]
-const fixture=await database()
+const fixture=await parallelPilot()
 let slot
 page.on('pageerror',e=>errors.push(e.message))
 await page.setRequestInterception(true)

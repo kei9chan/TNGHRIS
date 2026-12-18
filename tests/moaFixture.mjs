@@ -31,3 +31,20 @@ const uid=i=>'00000000-0000-0000-0000-'+String(i).padStart(12,'0')
     await db.exec(readFileSync('supabase/migrations/'+name+'.sql','utf8'))
   return {db,hr,kiosk,one,admin,tablet,count,uid,key}
 }
+
+// Exercise the same functions through the actual HR and iPad interfaces.
+export async function parallelPilot(){
+  const fixture=await database()
+  const {db,uid,one}=fixture
+  await db.exec(`
+    create table public.payroll_access_scopes(id uuid primary key,kind text,business_unit_id uuid);
+    insert into public.payroll_access_scopes values ('${uid(55)}','business_unit','defed16d-7e65-4570-b9f2-183955d143aa');
+    create function private.payroll_time_permission(uuid,text) returns boolean language sql stable as
+      $$select $1='${uid(55)}'::uuid and $2='view'$$;
+  `)
+  for(const name of ['20261218083200_moa_volunteer_comparison','20261218085000_moa_pilot_daily'])
+    await db.exec(readFileSync('supabase/migrations/'+name+'.sql','utf8'))
+  const daily=({p_action='status',p_day=null,p_values=null,p_revision=null}={})=>one(
+    'select public.moa_pilot_daily($1,$2,$3,$4) as value',[p_action,p_day,p_values?JSON.stringify(p_values):null,p_revision])
+  return {...fixture,daily}
+}

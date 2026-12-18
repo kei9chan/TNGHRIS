@@ -53,6 +53,7 @@ async function read(s){
 
 export function volunteers({show,home,scan}){
   let pilot,session,timer,revision=0
+  const intro=by('stationIntro').textContent
   const current=s=>s===session && locked()
   function wipe(s){
     s.reference?.fill(0)
@@ -75,11 +76,20 @@ export function volunteers({show,home,scan}){
     set('vID','')
     set('vError','')
   }
-  function hide(){
+  function hide(paused=false){
     revision++
     pilot=null
     by('vOptions').hidden=true
+    by('vHold').hidden=!paused
+    by('stationIntro').hidden=paused
+    set('stationIntro',intro)
     by('welcome').classList.remove('withPilot')
+  }
+  // Pause only volunteer work. A hold must never act like an unpair or
+  // revoke surviving profiles. Operators may still run local camera checks.
+  function hold(){
+    hide(true)
+    if(session)home()
   }
   async function sync(){
     if(!locked())return hide()
@@ -89,6 +99,11 @@ export function volunteers({show,home,scan}){
       if(run!==revision||!locked())return
       const slots=state.ok?state.slots:[]
       if(!Array.isArray(slots))throw Error('Invalid response')
+      if(state.paused){
+        hold()
+        await purgeExcept(slots)
+        return
+      }
       // Do not remove a just-issued slot using an older status response.
       if(session?.starting)return
       if(session&&(!state.ok||session.slot&&!slots.includes(session.slot)))home()
@@ -96,6 +111,9 @@ export function volunteers({show,home,scan}){
       if(run!==revision||!locked())return
       if(!state.ok)return hide()
       pilot=state
+      by('vHold').hidden=true
+      by('stationIntro').hidden=false
+      set('stationIntro','Use the regular clock first. Then test your clock-in or clock-out here.')
       by('vOptions').hidden=false
       by('welcome').classList.add('withPilot')
     }catch{
@@ -134,7 +152,7 @@ export function volunteers({show,home,scan}){
     set('vLabel',enroll?'12-digit code from HR':'Your 8-digit test ID')
     by('vCode').maxLength=enroll?12:8
     set('vPolicy',enroll?'The camera takes live images for this optional test. Only an encrypted face reference stays on this iPad. HR can remove you at any time.':'The camera takes live images to match your test profile on this iPad. No photo is saved or sent to HR.')
-    set('vUntil','HR can compare test times with attendance and view retries until '+manila(pilot.until)+' Manila time. Use the regular clock for pay.')
+    set('vUntil','HR can compare test times, duration and retries with attendance until '+manila(pilot.until)+' Manila time. Use the regular clock for pay.')
     set('vChoice',enroll?'I received the notice and choose to enroll.':'I choose to make a test punch.')
     by('vGo').disabled=true
     show('vJoin')
@@ -158,6 +176,7 @@ export function volunteers({show,home,scan}){
         if(result.ok)void pilotRequest('cancel',result.ticket).catch(()=>{})
         return
       }
+      if(result.paused)return hold()
       if(!result.ok){
         set('vError','Check the code with HR. After five misses, wait one minute.')
         s.starting=false
@@ -211,6 +230,8 @@ export function volunteers({show,home,scan}){
       by('vAction').disabled=true
       try{
         const result=await pilotRequest('retry',s.ticket)
+        if(!current(s))return
+        if(result.paused)return hold()
         if(!result.ok)throw Error()
         if(current(s))ready(s)
       }catch{finish(s,'Test paused','Check with HR and use the regular clock.')}
@@ -234,6 +255,7 @@ export function volunteers({show,home,scan}){
       if(!current(s))return
       const result=await pilotRequest('confirm',s.ticket)
       if(!current(s))return
+      if(result.paused)return hold()
       if(!result.ok||result.action!==s.action||!result.recorded)throw Error()
       if(s.enroll)finish(s,'Your private test ID','Remember this number for test punches. Tap Done before leaving. Use the regular clock for work.',result.testId)
       else finish(s,'Test clock-'+s.action+' saved',manila(result.recorded)+' Manila time. Official attendance and pay were unchanged.')
