@@ -6,9 +6,14 @@ import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 const code=ts.transpileModule(fs.readFileSync('modules/payroll/RunPayroll.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText;
 const net={id:'net-fixture',current:true,payDate:'2026-09-20',result:{gross:'40000.00',deductions:'2141.99',net:'37858.01',employer:'2000.00',employerTotalCost:'42000.00',employees:[{employeeId:'fixture',employeeName:'Fixture Employee',gross:'40000.00',deductions:'2141.99',net:'37858.01',employer:'2000.00',contributions:[],loans:[],otherDeductions:[]}]}};
-for(const testCase of [0,1,2,'failed','tax']){
- const step=testCase==='failed'?0:testCase==='tax'?1:testCase;
+for(const testCase of [0,1,2,'failed','tax','blocked']){
+ const step=testCase==='failed'?0:testCase==='tax'||testCase==='blocked'?1:testCase;
  let index=0;const overrides={6:step?{id:'gross',result:{gross:'40000.00',employees:[]}}:null,2:testCase==='tax'?{automaticIssues:[{employeeName:'Fixture Employee',employeeId:'fixture',items:[{code:'benefit_tax',message:'Classification required'}]}]}:null,7:step&&testCase!=='tax'?net:null,9:step,18:step===2?{id:'approved',current:true,step:6}:null,...(testCase==='failed'?{12:'Readiness timed out'}:{})};
+ if(testCase==='blocked'){
+   overrides[1]=[{code:'pan_daily_rate',employeeId:'rate',employeeName:'Rate Fixture',message:'Rate conflict on approved PAN'}]
+   overrides[6]={id:'gross',current:false,result:{gross:'40000.00',employees:[{employeeId:'fixture',employeeName:'Fixture Employee',gross:'20000.00',lines:[{label:'Benefit X',component:{tax:'unreviewed'}},{label:'Benefit X',component:{tax:'unreviewed'}}]},{employeeId:'rate',employeeName:'Rate Fixture',gross:'20000.00',lines:[]}]}}
+   overrides[7]=null
+ }
  const dependencies={
   react:{...React,useEffect:()=>{},useState:initial=>{const n=index++;return [n in overrides?overrides[n]:typeof initial==='function'?initial():initial,()=>{}];}},
   'react-router-dom':{useNavigate:()=>()=>{},useSearchParams:()=>[new URLSearchParams()],Link:({to,children,...props})=>React.createElement('a',{href:to,...props},children)},
@@ -28,6 +33,15 @@ for(const testCase of [0,1,2,'failed','tax']){
  const exports={};vm.runInNewContext(code,{exports,require:name=>{if(!(name in dependencies))throw new Error(name);return dependencies[name];}},{filename:'RunPayroll.tsx'});
  const html=renderToStaticMarkup(React.createElement(exports.default));
  assert.match(html,/Save draft/);assert.match(html,/Review &amp; submit/);assert.doesNotMatch(html,/Historical Payroll Reconciliation/);
+ if(testCase==='blocked'){
+   assert.match(html,/Rate conflict on approved PAN/)
+   assert.match(html,/pay-packages\?employee=rate&amp;view=builder/)
+   assert.match(html,/pay-packages\?employee=fixture&amp;view=builder/)
+   assert.equal(html.match(/Benefit X/g)?.length,1)
+   assert.match(html,/Do not use it for approval/)
+   assert.doesNotMatch(html,/Calculation pending|Submit payroll for approval|Review payroll &amp; calculate/)
+   continue
+ }
  if(testCase==='tax'){
    assert.match(html,/Classification required/);assert.match(html,/pay-packages\?employee=fixture&amp;view=builder/);
    assert.doesNotMatch(html,/Submit payroll for approval/);continue;

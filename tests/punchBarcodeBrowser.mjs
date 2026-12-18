@@ -14,7 +14,7 @@ const {outputFiles}=await build({
     import Admin from './components/attendance/PunchStationAdmin'
     import JsBarcode from 'jsbarcode'
     window.makeDemo=()=>{const c=document.createElement('canvas');JsBarcode(c,'DEMO0001',{margin:30,width:5});return c.toDataURL()}
-    createRoot(document.getElementById('root')).render(<Admin devices={[]} sites={[{id:'site',name:'Site',business_unit_id:'bu'}]} units={[{id:'bu',name:'Example'}]} employees={[{id:'1',name:'Test Employee'}]}/>)
+    createRoot(document.getElementById('root')).render(<Admin matching report={{captures:['one','multiple','none','unavailable',null].map((photo_check,i)=>({id:i,photo_check})),attempts:[]}} devices={[]} sites={[{id:'site',name:'Site',business_unit_id:'bu'}]} units={[{id:'bu',name:'Example'}]} employees={[{id:'1',name:'Test Employee'}]}/>)
   `},
   bundle:true,platform:'browser',write:false,
   plugins:[{name:'mock',setup(b){
