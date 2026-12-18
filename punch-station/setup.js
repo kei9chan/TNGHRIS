@@ -1,5 +1,6 @@
 import {checkPairing} from './pairing'
-import {beginLive,openGuide,clearTrial,show} from './app'
+import {purgeExcept} from './volunteers'
+import {beginLive,openGuide,clearTrial,show,pilot} from './app'
 
 const el=id=>document.getElementById(id)
 const text=(id,message)=>{el(id).textContent=message}
@@ -69,6 +70,7 @@ async function connect(redeem=false,goToLock=false){
       controls('pairAction','Continue to lock test',lockPanel)
       if(goToLock&&!el('guide').hidden)lockPanel()
     }else{
+      void purgeExcept([]).catch(()=>{})
       text('pairState',redeem?'Code invalid or expired':'Ready for a setup code')
       text('pairHint','On a separate device, ask HR to open Payroll → Attendance Devices & Punch Station → Gootopia MOA and generate a code. The code expires in 10 minutes.')
       el('codeInput').hidden=false
@@ -82,6 +84,7 @@ async function connect(redeem=false,goToLock=false){
   }
 }
 function leave(){
+  pilot.hide()
   serial++
   clearTimeout(beat)
   clearTimeout(deadline)
@@ -93,6 +96,7 @@ function leave(){
   label()
 }
 function stop(message){
+  pilot.hide()
   if(!locked)return
   serial++
   clearTimeout(beat)
@@ -104,6 +108,7 @@ function stop(message){
 }
 function track(status,id){
   clearTimeout(deadline)
+  void pilot.sync()
   const remaining=Date.parse(status.expires)-Date.parse(status.serverTime)
   deadline=setTimeout(()=>{if(id===serial)stop('The pairing expired. Ask HR to pair the iPad again.')},Math.min(86400000,remaining))
   beat=setTimeout(async()=>{
@@ -112,7 +117,7 @@ function track(status,id){
       const next=await checkPairing()
       if(id!==serial)return
       if(next.active)track(next,id)
-      else stop('The iPad pairing is no longer active.')
+      else {void purgeExcept([]).catch(()=>{});stop('The iPad pairing is no longer active.')}
     }catch{if(id===serial)stop('The pairing could not be verified. Check your connection.')}
   },45000)
 }

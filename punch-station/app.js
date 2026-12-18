@@ -1,4 +1,5 @@
 'use strict'
+import {volunteers} from './volunteers'
 const by = id => document.getElementById(id)
 const video = document.querySelector('video')
 const today = new Intl.DateTimeFormat('en-US',{weekday:'long',month:'long',day:'numeric',timeZone:'Asia/Manila'})
@@ -51,6 +52,8 @@ function mediaOff(){
   by('camera').textContent='Camera off'
   by('camera').classList.remove('on')
 }
+const pilot=volunteers({show,home:clearTrial,scan:runScan})
+export {pilot}
 function show(id){
   mediaOff()
   clearTimeout(timeout)
@@ -62,10 +65,11 @@ function show(id){
   document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==id)
   by('how').hidden=id!=='welcome'
   by('exit').hidden=!trial
-  by('mode').textContent=trial ? (trial.live ? 'Live self-test' : 'Walkthrough') : 'Test mode'
+  by('mode').textContent=pilot.active?'Volunteer test':trial ? (trial.live ? 'Live self-test' : 'Walkthrough') : 'Test mode'
   window.scrollTo(0,0)
 }
 function clearTrial(){
+  pilot.reset()
   if(trial?.template) trial.template.fill(0)
   trial=null
   clearTimeout(sessionTimer)
@@ -178,14 +182,36 @@ async function check(creating=false){
     return
   }
   setDigits('')
+  return runScan({creating,live:trial.live,reference:trial.template,present:active,
+    failed:message=>{
+      if(++trial.errors>=2){
+        clearTrial()
+        outcome('Trial stopped',message+' The test has been cleared. Use the regular clock for attendance.','Back to station',clearTrial,false)
+      }else{
+        outcome('Check paused',message,'Try again',creating?()=>show('notice'):enter,false)
+      }
+    },
+    passed:captured=>{
+      trial.errors=0
+      if(creating){
+        trial.template=captured.slice()
+        outcome('Reference ready','Blink confirmed. Enter the trial ID to test a fresh face match. Your reference clears when you finish or leave.','Enter trial ID',enter)
+      }else offer()
+    }
+  })
+}
+
+async function runScan({creating,live,reference,present,passed,failed}){
+  if(operation || !present() || (live&&!document.body.classList.contains('station-only')))return
+  if(live&&!creating&&!(reference instanceof Float32Array))return failed('Ask HR to check this test profile.')
   show('scan')
   const attempt=new AbortController()
   const current=()=>operation===attempt && !attempt.signal.aborted
   operation=attempt
   const ask=s=>{if(current()&&by('ask').textContent!==s)by('ask').textContent=s}
-  video.hidden=!trial.live
-  by('fake').hidden=trial.live
-  if(!trial.live){
+  video.hidden=!live
+  by('fake').hidden=live
+  if(!live){
     by('stage').textContent='Simulation'
     ask('Checking the screen')
     by('explain').textContent='This walkthrough skips the camera.'
@@ -199,22 +225,14 @@ async function check(creating=false){
   by('stage').textContent=stage
   by('explain').textContent='Keep your face centered. Follow each prompt slowly.'
   ask('Allow the front camera')
-  const fail=message=>{
-    if(!current() || !active())return
-    if(++trial.errors>=2){
-      clearTrial()
-      outcome('Trial stopped',message+' The test has been cleared. Use the regular clock for attendance.','Back to station',clearTrial,false)
-    }else{
-      outcome('Check paused',message, 'Try again',creating?()=>show('notice'):enter,false)
-    }
-  }
+  const fail=message=>{if(current()&&present())failed(message)}
   let limitMessage='The front camera did not start. Check Safari camera access and try again.'
   timeout=setTimeout(()=>fail(limitMessage),45000)
   let captured
   try{
     if(!cameraCapable())return fail('Open Punch Station directly in Safari on your iPad. Check that the browser allows the camera.')
     const feed=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{exact:'user'},width:{ideal:640},height:{ideal:480}}})
-    if(!current()||!active()){
+    if(!current()||!present()){
       feed.getTracks().forEach(t=>t.stop())
       return
     }
@@ -232,7 +250,7 @@ async function check(creating=false){
     by('explain').textContent='The first check loads the model over Wi-Fi. Your face stays on this device.'
     const engine=await import('./self-test.js')
     await engine.ready()
-    if(!current()||!active())return
+    if(!current()||!present())return
     // Permission and initial model download have their own bounded wait.
     clearTimeout(timeout)
     const started=performance.now()
@@ -266,16 +284,11 @@ async function check(creating=false){
       if(feedback.textContent!==prompt.feedback)feedback.textContent=prompt.feedback
       feedback.dataset.state=prompt.accepted?'success':prompt.step===4?'attention':'normal'
     }
-    captured=await engine.verify(video,attempt.signal,trial.template,guide)
-    if(!current()||!active())return
+    captured=await engine.verify(video,attempt.signal,reference,guide)
+    if(!current()||!present())return
     if(performance.now()-started>=45000)return fail(limitMessage)
     if(!(captured instanceof Float32Array)||captured.length!==128)return fail('Please try again with even lighting.')
-    trial.errors=0
-    if(creating){
-      trial.template=captured
-      captured=null
-      outcome('Reference ready','Blink confirmed. Enter the trial ID to test a fresh face match. Your reference clears when you finish or leave.','Enter trial ID',enter)
-    }else offer()
+    passed(captured)
   }catch(err){
     if(!current())return
     const errors={
@@ -308,7 +321,7 @@ by('closeGuide').onclick=by('exit').onclick=clearTrial
 by('agree').onchange=()=>by('create').disabled=!by('agree').checked
 by('create').onclick=()=>check(true)
 by('go').onclick=()=>check()
-by('cancel').onclick=()=>trial?.live && !trial.template ? clearTrial() : enter()
+by('cancel').onclick=()=>pilot.active || (trial?.live && !trial.template) ? clearTrial() : enter()
 by('confirm').onclick=confirmTrial
 by('decline').onclick=enter
 document.querySelector('.keys').onclick=e=>{

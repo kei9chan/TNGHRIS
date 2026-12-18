@@ -58,13 +58,37 @@
         <div class="eyebrow">Gootopia MOA · Pilot</div>
         <h1>iPad time clock</h1>
         <p>Set up this iPad for a supervised face check or try a practice clock-in.</p>
+        <div id="vOptions" hidden>
+          <button class="primary" id="vPunch">Volunteer test clock</button>
+          <button class="secondary" id="vEnroll">Enroll with HR</button>
+        </div>
         <button class="primary" id="live">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M3 8V5Q3 3 5 3H8M16 3H19Q21 3 21 5V8M21 16V19Q21 21 19 21H16M8 21H5Q3 21 3 19V16M8 9V11M16 9V11M9 15Q12 18 15 15"/></svg>
-          <span id="startLabel">Install on iPad</span>
+          <span id="startLabel">Install on iPad</span><span id="vPersonal">Personal face check</span>
         </button>
         <button class="secondary" id="demo">Try without a camera</button>
         <p class="hint">Test only. Keep using the regular HRIS clock for work.</p>
         <a class="other" id="badge" href="/punch-station/?mode=badge">Set up badge or PIN station</a>
+      </section>
+      <section id="vJoin" hidden>
+        <div class="eyebrow">Gootopia MOA · Voluntary test</div>
+        <h1 id="vTitle"></h1>
+        <p id="vPolicy"></p>
+        <p id="vUntil"></p>
+        <label id="vLabel" for="vCode"></label>
+        <input id="vCode" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocapitalize="off" spellcheck="false" type="password">
+        <label><input id="vAgree" type="checkbox"><span id="vChoice"></span></label>
+        <p role="status" id="vError"></p>
+        <button id="vGo" disabled class="primary">Continue</button>
+        <button id="vCancel" class="secondary">Cancel</button>
+      </section>
+      <section id="vPanel" hidden>
+        <div class="eyebrow">Gootopia MOA · Test only</div>
+        <h1 id="vHeading" role="status"></h1>
+        <strong id="vID"></strong>
+        <p id="vMessage"></p>
+        <button class="primary" id="vAction"></button>
+        <button class="secondary" id="vBack">Cancel</button>
       </section>
       <section id="guide" hidden>
         <nav aria-label="iPad setup steps">
