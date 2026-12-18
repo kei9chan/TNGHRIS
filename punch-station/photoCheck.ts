@@ -41,7 +41,7 @@ async function load(){
   if(!api.nets.tinyFaceDetector.isLoaded)await api.nets.tinyFaceDetector.loadFromUri(root)
   return api
 }
-function model(){
+export function model(){
   return loading??=load().catch(e=>{loading=undefined; throw e})
 }
 export function preparePhotoCheck(){

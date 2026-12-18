@@ -36,6 +36,18 @@ try{
    grant execute on function public.punch_station_photo(uuid) to authenticated;
   `)
   await db.exec('begin;'+source('20261218091000_punch_profile_setup')+source('20261218111000_punch_photo_check')+'commit;')
+  await db.exec(`
+    create schema vault;
+    create table vault.decrypted_secrets(decrypted_secret text,name text);
+    create function vault.create_secret(text,text,text) returns void language sql as $$insert into vault.decrypted_secrets values ($1,$2)$$;
+    create schema storage;
+    create table storage.objects(id uuid default gen_random_uuid(),name text,bucket_id text default 'employee-profile-photos');
+    create table public.employee_profile_photos(id uuid primary key,employee_id uuid,storage_path text,created_at timestamptz default clock_timestamp());
+    alter table public.attendance_devices add column name text,add column kind text default 'qr';
+    ${cut('create table punch_station.devices','create table punch_station.credentials')}
+    ${cut('create function public.punch_station_pair','create function public.punch_station_credential')}
+  `)
+  await db.exec('begin;'+source('20261219010000_moa_punch_audit')+'commit;')
   await admin()
   await assert.rejects(issue('DEMO0001'),/punch_no_sample_badge/)
   await issue('01234567890123456789')
@@ -75,5 +87,78 @@ try{
   await assert.rejects(read(),/HR\/Admin/)
   await db.exec('reset role')
   assert.equal(await one('select count(*)::int as value from public.attendance_clock_events'),2)
+  await testAudit()
   console.log('PASS: ID and PIN checks, demo rejection, photo requirement, retry, new and legacy offline, scope, flags, no AI attendance decisions.')
 }finally{await db.close()}
+
+async function testAudit(){
+ const review=(a,id=null,photo=null,v=null,note=null)=>one('select public.punch_moa_review($1,$2,$3,$4,$5) as value',[a,id,photo,v,note])
+ const vec=Array(128).fill(.1)
+ const upload=async k=>db.exec(`reset role;insert into storage.objects(name) values ('img${k}');
+   insert into public.employee_profile_photos(id,employee_id,storage_path) values('${uid(k)}','${uid(1)}','img${k}');set role authenticated;`)
+ const badge='REPLACED001'
+ const submitMoa=async (n,pin=false,offline=false,check='one')=>{
+   await tablet()
+   const ticket=offline?null:(await verify(pin?null:badge,pin?'001234':null)).ticket
+   return one("select public.punch_station_submit_moa('tablet',$1,$2,'CLOCK_IN','/9j/AA==',now(),$3,$4) as value",[uid(n),ticket,offline?badge:null,check])
+ }
+ const finish=(n,job,v,issue=null,device='tablet')=>one('select public.punch_station_finish_moa($1,$2,$3,$4,$5) as value',[device,uid(n),job,issue,v])
+ const outcome=async n=>{await admin();const r=await review('list');return [...r.checks,...r.history].find(c=>c.id===uid(n))?.outcome}
+ await db.exec(`set test.scope='${bu}';set test.hr='HR Staff'`)
+ await admin()
+ await assert.rejects(issue(badge),/Admin or HR Head/)
+ await assert.rejects(one('select public.punch_station_pair($1) as value',[uid(50)]),/Admin or HR Head/)
+ await db.exec("set test.hr='HR Manager'")
+ assert.equal((await review('counts')).missing,11)
+ assert.equal((await submitMoa(80)).auditJob,undefined)
+ await assert.rejects(review('list'),/permission denied/)
+ assert.equal(await outcome(80),'no_reference')
+ await upload(410)
+ assert.equal((await review('counts')).pending,1)
+ await assert.rejects(review('approve',uid(1),uid(411),vec),/changed/)
+ await assert.rejects(review('approve',uid(1),uid(410),[1]),/refresh/i)
+ await review('approve',uid(1),uid(410),vec)
+ assert.equal((await review('counts')).approved,1)
+ await assert.rejects(one('select encrypted as value from punch_station.moa_reference'),/permission denied/)
+ const a=await submitMoa(81)
+ assert.equal(a.status,'Accepted')
+ assert.ok(a.auditJob)
+ assert.deepEqual(await finish(81,a.auditJob,vec,null,'invalid'),{})
+ await finish(81,'invalid',vec)
+ assert.equal(await outcome(81),'waiting')
+ await tablet()
+ await finish(81,a.auditJob,vec)
+ await finish(81,a.auditJob,vec.map(x=>-x))
+ assert.equal(await outcome(81),'similar')
+ const b=await submitMoa(82,true)
+ await finish(82,b.auditJob,vec.map(x=>-x))
+ assert.equal(await outcome(82),'different')
+ await review('follow_up',uid(82),null,null,'Check with supervisor')
+ await assert.rejects(review('cleared',uid(82),null,null,'Second review'),/available/)
+ const c=await submitMoa(83,false,true)
+ assert.equal(c.status,'Pending HR verification')
+ await finish(83,c.auditJob,vec.map(x=>x+.045))
+ assert.equal(await outcome(83),'uncertain')
+ await review('cleared',uid(83),null,null,'Confirmed employee')
+ const d=await submitMoa(84,true)
+ await upload(411)
+ assert.equal((await review('counts')).approved,0)
+ await tablet()
+ await finish(84,d.auditJob,vec)
+ assert.equal(await outcome(84),'changed')
+ await review('approve',uid(1),uid(411),vec)
+ await submitMoa(85,false,false,'multiple')
+ assert.equal(await outcome(85),'multiple')
+ const f=await submitMoa(86,true)
+ await db.exec(`reset role;update punch_station.moa_checks set expires_at=now()-interval '1 minute' where capture_id='${uid(86)}';set role anon;`)
+ await finish(86,f.auditJob,vec)
+ assert.equal(await outcome(86),'unavailable')
+ await review('revoke',uid(1),uid(411))
+ assert.equal((await review('counts')).approved,0)
+ await db.exec("set test.scope='outside'")
+ assert.equal((await review('list')).access,false)
+ await db.exec('reset role')
+ assert.equal(await one('select count(*)::int as value from public.attendance_clock_events'),8)
+ assert.equal(await one("select status as value from punch_station.captures where id=$1",[uid(83)]),'Pending HR verification')
+ console.log('PASS: MOA reference encryption, access, ID, PIN, uncertainty, offline, expiry, review, replacement and no AI change to clock events.')
+}

@@ -2,6 +2,7 @@ import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Action,actions,labels,capture,enqueue,queued,removeQueued,stationRpc,StationRejection} from '../../services/punchStation';
 import { BarcodeScanner, ScanIcon, sampleBadge } from '../../punch-station/BarcodeScanner';
 import { checkPhoto, preparePhotoCheck, type PhotoCheck } from '../../punch-station/photoCheck';
+import { submitCapture } from '../../punch-station/photoAudit';
 import './punchStation.css';
 type Mode='scan'|'photo'|'standby'|'employee'|'pin'|'action'|'supervisor'|'busy'|'result'|'error';
 const wait=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms));
@@ -71,7 +72,7 @@ export default function PunchStation(){
  useEffect(()=>{void health();const timer=setInterval(health,15000);window.addEventListener('online',health);const off=()=>setOnline(false);window.addEventListener('offline',off);return()=>{clearInterval(timer);window.removeEventListener('online',health);window.removeEventListener('offline',off);};},[health]);
  useEffect(()=>{if(mode==='busy'||mode==='standby'||mode==='photo'||mode==='scan')return;const timer=setTimeout(reset,mode==='error'?6500:mode==='result'?4500:60000);return()=>clearTimeout(timer);},[mode,employee,pin,reset]);
  useEffect(()=>{navigator.serviceWorker?.register('/punch-station/sw.js',{scope:'/punch-station/'}).then(async()=>{const r=await navigator.serviceWorker.ready;const channel=new MessageChannel();channel.port1.onmessage=e=>setOfflineReady(e.data===true);r.active?.postMessage({type:'PREPARE',urls:performance.getEntriesByType('resource').map(e=>e.name).filter(u=>u.startsWith(location.origin+'/assets/')&&/\.(js|css)$/.test(u))},[channel.port2]);}).catch(()=>{});void queued().then(r=>setPending(r.length)).catch(()=>setMessage('Local storage unavailable. Contact your supervisor.'));},[]);
- const sync=useCallback(async()=>{if(!online||syncLock.current||lock.current)return;syncLock.current=true;try{for(const row of await queued()){const {localDeviceId,...payload}=row.payload;if(localDeviceId!==device?.deviceId)throw new Error('Pending captures belong to another device');await stationRpc(payload.p_photo_check?'punch_station_submit_checked':'punch_station_submit',{...payload,p_device_token:token});await removeQueued(row.id);}setPending((await queued()).length);}catch{/* Keep evidence intact, including uncertain online submissions. */}finally{syncLock.current=false;}},[online,token,device?.deviceId]);
+ const sync=useCallback(async()=>{if(!online||syncLock.current||lock.current)return;syncLock.current=true;try{for(const row of await queued()){const {localDeviceId,...payload}=row.payload;if(localDeviceId!==device?.deviceId)throw new Error('Pending captures belong to another device');await submitCapture(token,payload);await removeQueued(row.id);}setPending((await queued()).length);}catch{/* Keep evidence intact, including uncertain online submissions. */}finally{syncLock.current=false;}},[online,token,device?.deviceId]);
  useEffect(()=>{void sync();const timer=setInterval(sync,15000);return()=>clearInterval(timer);},[sync]);
  const identify=useCallback(async(card?:string)=>{
    if(lock.current||document.hidden)return;
@@ -121,9 +122,9 @@ export default function PunchStation(){
    try{
      const id=crypto.randomUUID();
      const capturedAt=new Date().toISOString();
-     const payload={p_id:id,p_ticket:auth?.ticket||null,p_action:action,p_photo:photo,p_captured_at:capturedAt,p_offline_badge:auth?null:badge,p_photo_check:await check};
+     const payload={p_id:id,p_ticket:auth?.ticket||null,p_action:action,p_photo:photo,p_captured_at:capturedAt,p_offline_badge:auth?null:badge,localPhotoAudit:device?.moaMatching===true,p_photo_check:await check};
  await enqueue(id,{...payload,localDeviceId:device?.deviceId});setPending((await queued()).length);
- if(auth){try{const saved=await stationRpc('punch_station_submit_checked',{...payload,p_device_token:token});await removeQueued(id);if(saved.status!=='Accepted')setMessage('Captured and synced. Pending HR verification.');else setMessage(`${labels[action]} saved at ${new Date(saved.timestamp).toLocaleTimeString('en-PH',{timeZone:'Asia/Manila'})}. Your attendance photo was saved.`);}catch(e){if(e instanceof StationRejection){await removeQueued(id);throw e;}setMessage('Captured on this tablet. Save not confirmed — pending sync and verification. Do not punch again.');}}
+ if(auth){try{const saved=await submitCapture(token,payload);await removeQueued(id);if(saved.status!=='Accepted')setMessage('Captured and synced. Pending HR verification.');else setMessage(`${labels[action]} saved at ${new Date(saved.timestamp).toLocaleTimeString('en-PH',{timeZone:'Asia/Manila'})}. Your attendance photo was saved.`);}catch(e){if(e instanceof StationRejection){await removeQueued(id);throw e;}setMessage('Captured on this tablet. Save not confirmed — pending sync and verification. Do not punch again.');}}
  else setMessage('Captured on this tablet. Pending sync and HR verification. Do not punch again.');
  setPending((await queued()).length);setMode('result');
  }catch(e){setMessage((e as Error).message);setMode('error');}finally{saving.current=false;lock.current=false;}};
@@ -155,17 +156,17 @@ export default function PunchStation(){
       <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
         <path d="M4 6h3l2-3h6l2 3h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="12.5" r="4"/>
       </svg>
-      {!token?<strong>ID or PIN station · Camera off</strong>:supervisor?<strong>Camera off</strong>:
+      {!token?<><strong>Employee ID or PIN</strong><p>Live attendance station</p><span>Every punch includes a photo. At Gootopia MOA, AI compares it with an approved profile photo for HR review.</span></>:supervisor?<strong>Camera off</strong>:
        <><strong>One photo per punch</strong>
         <p id="ps-photo-notice">We take your photo for attendance at clock-in, clock-out and breaks, whether you scan or use a PIN.</p>
-        <p id="ps-monitor">AI checks for missing or multiple faces when available. HR can review flagged photos.</p>
-        <span>Only authorized staff can view your photo. No video is saved. AI does not verify identity.</span>
+        <p id="ps-monitor"> {device?.moaMatching?'AI compares ID and PIN punch photos with your HR-approved profile photo when available. HR reviews flagged or incomplete checks.':'AI checks for missing or multiple faces when available. HR can review flagged photos.'}</p>
+        <span>Only authorized staff can view your photo. No video is saved. AI flags never change pay or attendance.</span>
         <b>Clock only for yourself.</b></>}
     </div>}
  </div>
  <div className="ps-controls">
- {!token?<><h1>Set up this tablet</h1><p>Ask HR for a pairing credential from Attendance Devices → Punch Station. The face pilot code is separate.</p><input aria-label="Device pairing token" type="password" value={pair} onChange={e=>setPair(e.target.value)} autoComplete="off"/><button onClick={async()=>{try{await stationRpc('punch_station_status',{p_device_token:pair});localStorage.setItem('punch-device',pair);setToken(pair);setPair('');}catch(e){setMessage((e as Error).message);}}}>Connect Punch Station</button><a className="ps-test-link" href="/punch-station/?mode=scan-test">Test the sample barcode first</a>
-  {localStorage.getItem('punch-device')&&<button className="ps-secondary" onClick={()=>{setToken(localStorage.getItem('punch-device')||'');setPair('');reset();}}>Back to paired station</button>}{!localStorage.getItem('punch-device')&&<a style={{color:'white'}} href="/punch-station/">Back to Punch Station setup</a>}<p>{message}</p></>:
+ {!token?<><h1>Set up this tablet</h1><p>In Safari, tap Share → Add to Home Screen. Open the new icon, then enter the pairing credential from Payroll → Punch Station Settings.</p><input aria-label="Device pairing token" type="password" value={pair} onChange={e=>setPair(e.target.value)} autoComplete="off"/><button onClick={async()=>{try{const d=await stationRpc('punch_station_status',{p_device_token:pair});setDevice(d);localStorage.setItem('punch-device-info',JSON.stringify(d));localStorage.setItem('punch-device',pair);setToken(pair);setPair('');}catch(e){setMessage((e as Error).message);}}}>Connect Punch Station</button>
+  {localStorage.getItem('punch-device')&&<button className="ps-secondary" onClick={()=>{setToken(localStorage.getItem('punch-device')||'');setPair('');reset();}}>Back to paired station</button>}<p>{message}</p></>:
  mode==='standby'?<>
    <h1>Ready to punch?</h1>
    <p>Scan your employee ID. If you left it at home, enter your employee number and six-digit PIN.</p>

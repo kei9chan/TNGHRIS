@@ -1,23 +1,14 @@
 import React,{useEffect,useRef,useState} from 'react'
 import {channelRpc} from '../../services/attendanceChannels'
 
-const states={
-  closed:['Enrollment closed','HR will open registration after the iPad checks. You can try the camera now.'],
-  outside:['MOA staff only','This pilot is for eligible Gootopia MOA employees. You can still try the camera.'],
-  paused:['Pilot paused','Wait for HR to resume the pilot before using the iPad.'],
-  full:['Pilot full','All ten places are taken. Check again when a place opens.'],
-  open:['Ready to request','Ask HR to meet you at the MOA iPad. Participation is optional.'],
-  requested:['Request sent','Your name is on the HR list. Meet HR at the paired iPad to finish.'],
-  invited:['Ready to scan','On the paired iPad, tap Enroll with HR. Enter the one-time code from HR and follow the camera prompts.'],
-  scanning:['Scan in progress','Finish the live scan on the iPad, then refresh here.'],
-  enrolled:['Enrolled for testing','At the paired iPad, choose Volunteer test clock. Enter your private test ID and follow the camera prompts.'],
-}
-type Setup={face:keyof typeof states;pending:boolean;hasPin:boolean;enabled:boolean;until:string|null}
-type Action='status'|'request'|'cancel'|'pin'
+import EmployeePhoto from './EmployeePhoto'
+
+type Setup={hasPin:boolean;enabled:boolean}
+type Action='status'|'pin'
 const primary='inline-flex items-center justify-center rounded-xl bg-indigo-700 text-white min-h-11 px-4 font-semibold hover:bg-indigo-800 disabled:opacity-50'
 const link='min-h-11 font-semibold text-indigo-700 dark:text-indigo-200 underline underline-offset-4 disabled:opacity-50'
 const field='mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-slate-950 tracking-widest'
-export default function PunchStationProfile(){
+export default function PunchStationProfile({employeeId,name}:{employeeId:string;name:string}){
   const [setup,setSetup]=useState<Setup>()
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
@@ -35,7 +26,7 @@ export default function PunchStationProfile(){
     try{
       const next=await channelRpc<Setup>('my_punch_station',{p_action:action,p_pin:action==='pin'?pin:null})
       if(id!==serial.current)return
-      if(!next||!Object.hasOwn(states,next.face))throw Error()
+      if(!next||typeof next.hasPin!=='boolean')throw Error()
       setSetup(next)
       if(next.hasPin)clear()
       setSaved(action==='pin')
@@ -53,37 +44,26 @@ export default function PunchStationProfile(){
     document.addEventListener('visibilitychange',hide)
     return ()=>{serial.current++;document.removeEventListener('visibilitychange',hide)}
   },[])
-  useEffect(()=>{
-    if(!setup?.until)return
-    const ms=Date.parse(setup.until)-Date.now()
-    if(ms<=0)return
-    const timer=setTimeout(()=>void run(),ms+500)
-    return ()=>clearTimeout(timer)
-  },[setup])
   const valid=/^[0-9]{6}$/.test(pin)&&pin===confirm
   return <section id="punch-station" ref={panel} aria-labelledby="punch-heading" className="scroll-mt-24 rounded-2xl bg-white p-5 shadow-md dark:bg-slate-800 text-slate-900 dark:text-white">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div><h2 id="punch-heading" className="text-xl font-bold">Punch Station</h2>
-        <p className="text-sm text-slate-600 dark:text-slate-300">Scan your HR-issued ID or use your employee number and PIN at a paired station. The face pilot remains separate.</p></div>
+        <p className="text-sm text-slate-600 dark:text-slate-300">Scan your HR-issued ID or use your employee number and PIN at a paired station.</p></div>
       <button className={link} disabled={busy} onClick={()=>void run()}>{busy?'Checking…':'Refresh status'}</button>
     </div>
     {error&&<p role="alert" className="mt-3 text-sm font-medium text-red-700 dark:text-red-300">{error}</p>}
     <div className="mt-4 grid gap-4 md:grid-cols-2">
       <div className="rounded-xl bg-indigo-50 p-4 text-indigo-950 space-y-3">
-        <div className="flex flex-wrap items-center gap-2"><h3 className="font-bold">Face registration</h3>
-          {setup&&<span role="status" className="rounded-full bg-white px-3 py-1 text-xs font-bold">{states[setup.face][0]}</span>}</div>
-        {setup&&<p className="text-sm">{states[setup.face][1]} {setup.until&&<strong>{setup.face==='invited'?'Code expires':'Pilot ends'} {new Date(setup.until).toLocaleString('en-PH',{timeZone:'Asia/Manila',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} Manila time.</strong>}</p>}
-        {setup?.face==='open'&&<button className={primary} disabled={busy} onClick={()=>void run('request')}>Request face registration</button>}
-        {setup?.pending&&<button className="min-h-11 font-semibold underline" disabled={busy} onClick={()=>void run('cancel')}>Cancel request</button>}
-        <p className="text-sm">Registration uses a live scan with HR. The paired iPad keeps an encrypted face reference for future matches. Your profile photo is for visual review only.</p>
-        <a href="/punch-station/?mode=profile" className={setup?.face==='open'?'inline-flex items-center min-h-11 font-semibold underline':primary}>Try face check</a>
-        <p className="text-xs">Two temporary scans on this device. Nothing is uploaded or enrolled.</p>
+        <h3 className="font-bold">Attendance photo</h3>
+        <p className="text-sm">Every ID and PIN punch includes a photo. At Gootopia MOA, AI compares it with your HR-approved profile photo. HR reviews flags. Photo checks never change your attendance or pay.</p>
+        <EmployeePhoto employeeId={employeeId} name={name} editable large fitPhoto/>
+        <p className="text-sm">Use a clear, recent photo of yourself facing the camera. Large JPG, PNG or WebP photos are resized before upload. HR must approve each new photo before comparison.</p>
       </div>
       <div className="order-first rounded-xl border border-slate-200 dark:border-slate-600 p-4 space-y-3">
         <h3 className="font-bold">Personal PIN · 6 digits</h3>
-        <p className="text-sm">Each punch includes a photo. AI can flag photos with no face or multiple faces for authorized HR review. It does not check who you are.</p>
+        <p className="text-sm">Forgot your ID? Enter your employee number and PIN on the online station.</p>
         {setup&&<>
-          <p role="status" className="text-sm">{saved?'PIN saved. ':setup.hasPin?'PIN set. ':''}{!setup.enabled?'HR must enable badge and PIN access before use. ':''}{setup.hasPin?'For a reset, contact HR.':'Choose a private code. Your face pilot ID is separate.'}</p>
+          <p role="status" className="text-sm">{saved?'PIN saved. ':setup.hasPin?'PIN set. ':''}{!setup.enabled?'HR must enable badge and PIN access before use. ':''}{setup.hasPin?'For a reset, contact HR.':'Choose a private code.'}</p>
           {!setup.hasPin&&(!editing?<button className={primary} disabled={busy} onClick={()=>setEditing(true)}>Set my PIN</button>:
             <form onSubmit={e=>{e.preventDefault();if(valid&&!busy)void run('pin')}} className="space-y-2">
               <div className="grid gap-3 sm:grid-cols-2">
