@@ -117,7 +117,7 @@ function Evidence({row,close,reload}:{row:Person|Check,close:()=>void,reload:()=
   </div>
 }
 
-export default function MoaPhotoReview({onRoster}:{onRoster?:(people:{id:string,name:string}[])=>void}){
+export default function MoaPhotoReview(){
   const [report,set]=useState<Report>()
   const [error,setError]=useState('')
   const [selected,select]=useState<string>()
@@ -134,10 +134,9 @@ export default function MoaPhotoReview({onRoster}:{onRoster?:(people:{id:string,
       const r=await review<Report>('list')
       if(seq!==inFlight.current)return
       set(r);select(undefined)
-      onRoster?.((r.people||[]).map(p=>({id:p.id,name:p.full_name+(p.code?' · '+p.code:' · Missing number')})))
     }
     catch(e){if(seq===inFlight.current)setError((e as Error).message)}
-  },[onRoster])
+  },[])
   useEffect(()=>{void load()},[load])
   useEffect(()=>{
     const hide=()=>{if(document.hidden)select(undefined)}

@@ -43,11 +43,17 @@ try{
     create schema storage;
     create table storage.objects(id uuid default gen_random_uuid(),name text,bucket_id text default 'employee-profile-photos');
     create table public.employee_profile_photos(id uuid primary key,employee_id uuid,storage_path text,created_at timestamptz default clock_timestamp());
-    alter table public.attendance_devices add column name text,add column kind text default 'qr';
+    alter table public.attendance_devices add column name text,add column kind text default 'qr', add column site_id uuid;
+    create table public.sites(id uuid,name text,business_unit_id uuid);
+    create table public.business_units(id uuid,name text);
+    insert into public.business_units values ('${bu}','MOA'),('${uid(62)}','Example BU');
+    insert into public.sites values ('${uid(63)}','Second site','${uid(62)}');
+    insert into public.attendance_devices(id,business_unit_id,active) values ('${uid(64)}','${uid(62)}',true);
+    update public.hris_users set business_unit_id='${uid(62)}' where id='${uid(13)}';
     ${cut('create table punch_station.devices','create table punch_station.credentials')}
     ${cut('create function public.punch_station_pair','create function public.punch_station_credential')}
   `)
-  await db.exec('begin;'+source('20261219010000_moa_punch_audit')+'commit;')
+  await db.exec('begin;'+source('20261219010000_moa_punch_audit')+source('20261219020100_station_unit_workspace')+'commit;')
   await admin()
   await assert.rejects(issue('DEMO0001'),/punch_no_sample_badge/)
   await issue('01234567890123456789')
@@ -87,6 +93,25 @@ try{
   await assert.rejects(read(),/HR\/Admin/)
   await db.exec('reset role')
   assert.equal(await one('select count(*)::int as value from public.attendance_clock_events'),2)
+  const unit=id=>one('select public.punch_station_workspace($1) as value',[id])
+  await tablet();await assert.rejects(unit(null),/permission denied/)
+  await admin();await assert.rejects(unit(null),/Scoped/)
+  await db.exec(`set test.hr='HR Manager';set test.scope='${bu}'`)
+  const moa=await unit(null)
+  assert.equal(moa.selected,bu)
+  assert.equal(moa.people.length,11)
+  assert.equal(moa.devices.length,1)
+  assert.equal(moa.captures.length,5)
+  assert.equal(moa.matching,true)
+  await assert.rejects(unit(uid(62)),/unavailable/)
+  await db.exec(`set test.scope='${uid(62)}'`)
+  const other=await unit(uid(62))
+  assert.equal(other.matching,false)
+  assert.equal(other.people[0].id,uid(13))
+  assert.equal(other.devices[0].id,uid(64))
+  assert.equal(other.captures.length,0)
+  assert.equal(other.attempts.length,0)
+  assert.equal((await unit(null)).selected,uid(62))
   await testAudit()
   console.log('PASS: ID and PIN checks, demo rejection, photo requirement, retry, new and legacy offline, scope, flags, no AI attendance decisions.')
 }finally{await db.close()}

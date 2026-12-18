@@ -2,18 +2,18 @@ import React,{useEffect,useState} from 'react';
 import {channelRpc,AttendanceDevice} from '../../services/attendanceChannels';
 import {BadgeLabel, freshCode} from './BadgeLabel';
 import EmployeePhoto from '../employees/EmployeePhoto';
-type Props={moaRoster?:{id:string;name:string}[];reviewAccessOnly?:boolean;devices:AttendanceDevice[];employees:{id:string;name:string}[];
+type Props={report:{captures:unknown[],attempts:unknown[]};matching:boolean;onBusy?:(value:boolean)=>void;reviewAccessOnly?:boolean;devices:AttendanceDevice[];employees:{id:string;name:string}[];
  sites?:{id:string;name:string;business_unit_id:string}[];units?:{id:string;name:string}[];reload?:()=>Promise<void>};
-export default function PunchStationAdmin({devices,employees,moaRoster,sites=[],units=[],reload,reviewAccessOnly=false}:Props){
- const [siteId,setSiteId]=useState(()=>sites.find(s=>s.business_unit_id==='defed16d-7e65-4570-b9f2-183955d143aa')?.id||'');
+export default function PunchStationAdmin({devices,employees,report,matching,onBusy,sites=[],units=[],reload,reviewAccessOnly=false}:Props){
+ const [siteId,setSiteId]=useState(()=>sites[0]?.id||'');
  const site=sites.find(s=>s.id===siteId);
- const choices=site?.business_unit_id==='defed16d-7e65-4570-b9f2-183955d143aa'&&moaRoster?moaRoster:employees;
+ const choices=employees;
  const unitName=(id:string)=>units.find(u=>u.id===id)?.name;
  const kiosks=devices.filter(d=>d.active&&d.kind==='qr');
  const hasStation=kiosks.some(d=>d.site_id===siteId);
  const panel=React.useRef<HTMLElement>(null);
  useEffect(()=>{if(location.hash==='#id-station')panel.current?.scrollIntoView({block:'start'});},[]);
- const [employee,setEmployee]=useState('');const [badge,setBadge]=useState('');const [pin,setPin]=useState('');const [superPin,setSuperPin]=useState('');const [reason,setReason]=useState('');const [active,setActive]=useState(true);const [link,setLink]=useState('');const [error,setError]=useState('');const [busy,setBusy]=useState(false);const [report,setReport]=useState<any>(null);const [photo,setPhoto]=useState<{id:string;data:string;employee:string}|null>(null);const [workDate,setWorkDate]=useState('');
+ const [employee,setEmployee]=useState('');const [badge,setBadge]=useState('');const [pin,setPin]=useState('');const [superPin,setSuperPin]=useState('');const [reason,setReason]=useState('');const [active,setActive]=useState(true);const [link,setLink]=useState('');const [error,setError]=useState('');const [busy,setBusy]=useState(false);const [photo,setPhoto]=useState<{id:string;data:string;employee:string}|null>(null);const [workDate,setWorkDate]=useState('');
  const [label,setLabel]=useState<{name:string,code:string}|null>(null);
  const clearLabel=React.useCallback(()=>setLabel(null),[]);
  const [offlineReason,setOfflineReason]=useState('');
@@ -22,9 +22,11 @@ export default function PunchStationAdmin({devices,employees,moaRoster,sites=[],
  const captions:Record<string,string>={one:'One face detected',multiple:'Multiple faces',none:'No face detected',unavailable:'Check unavailable'};
  const review=(row:any)=>row.photo_check!=='one';
  const captures:any[]=report?.captures||[];
- const load=async()=>setReport(await channelRpc('punch_station_admin'));
- useEffect(()=>{void load().catch(e=>setError(e.message));},[]);
- const run=async(fn:()=>Promise<unknown>)=>{setBusy(true);setError('');try{await fn();await load();}catch(e){setError((e as Error).message);}finally{setBusy(false);}};
+ const run=async(fn:()=>Promise<unknown>)=>{
+   setBusy(true);onBusy?.(true);setError('')
+   try{await fn();await reload?.()}catch(e){setError((e as Error).message)}
+   finally{setBusy(false);onBusy?.(false)}
+ }
  const field='rounded border bg-white text-slate-900 p-3 min-h-12';
  return <section ref={panel} id="id-station" className="scroll-mt-24 rounded-2xl border bg-white p-5 dark:bg-slate-800 space-y-4">
  {error&&<p role="alert" className="text-red-600">{error}</p>}
@@ -46,7 +48,7 @@ export default function PunchStationAdmin({devices,employees,moaRoster,sites=[],
      setLink('');
      const id=await channelRpc<string>('save_attendance_device',{p_id:null,p_bu:site.business_unit_id,p_site:site.id,p_name:('ID station · '+site.name).slice(0,80),p_kind:'qr',p_active:true});
      try{setLink(await channelRpc<string>('punch_station_pair',{p_device:id}));}
-     finally{await reload?.();}
+     catch(e){await reload?.();throw e}
    })}>Register and pair ID station</button>
  </div>
  {hasStation&&<p>Use the existing kiosk below. Pairing again disconnects its previous ID station.</p>}
@@ -63,12 +65,12 @@ export default function PunchStationAdmin({devices,employees,moaRoster,sites=[],
  {label&&<BadgeLabel {...label} onClear={clearLabel}/>}
  </>}
  <h3 className="font-bold">Attendance log and offline approvals · Latest 200 punches</h3>
- <p>This log shows camera visibility for all stations. Use Attendance photos above for Gootopia MOA comparisons. Offline approval is a separate attendance decision.</p>
+ <p>This log shows camera visibility for the selected unit. {matching&&"Use Attendance photos above for MOA comparisons. "} Offline approval is a separate attendance decision.</p>
  <label className="block">Reason for offline decision <input className={field} value={offlineReason} onChange={e=>setOfflineReason(e.target.value)}/></label>
  <label className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={reviewOnly} onChange={e=>setReviewOnly(e.target.checked)}/> Show only photo flags and unchecked photos ({captures.filter(review).length})</label>
- <p>Offline captures do not enter accepted attendance until reviewed. Check the photo, recorded time, receipt time and shift date. Review in chronological order. Unknown/revoked badges require the existing attendance correction workflow.</p><label>Actual shift work date for offline approval <input className={field} type="date" value={workDate} onChange={e=>setWorkDate(e.target.value)}/></label><button className={field} disabled={busy} onClick={()=>run(load)}>Refresh</button>
+ <p>Offline captures do not enter accepted attendance until reviewed. Check the photo, recorded time, receipt time and shift date. Review in chronological order. Unknown/revoked badges require the existing attendance correction workflow.</p><label>Actual shift work date for offline approval <input className={field} type="date" value={workDate} onChange={e=>setWorkDate(e.target.value)}/></label><button className={field} disabled={busy} onClick={()=>run(async()=>{setPhoto(null)})}>Refresh</button>
  <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr>{['Employee','Action / method','Captured / received','Status','Visibility','Review'].map(t=><th key={t}>{t}</th>)}</tr></thead><tbody>{captures.filter(r=>!reviewOnly||review(r)).map((r:any)=><tr key={r.id} className="border-t"><td>{r.full_name||'Unknown badge'}</td><td>{r.action}<br/>{r.method}</td><td>{new Date(r.captured_at).toLocaleString('en-PH',{timeZone:'Asia/Manila'})}<br/>{new Date(r.received_at).toLocaleString('en-PH',{timeZone:'Asia/Manila'})}</td><td>{r.status}</td><td><span className={review(r)?'inline-block rounded bg-amber-100 p-2 text-amber-950 font-semibold':''}>{captions[r.photo_check]||'Unchecked'}</span></td><td><button disabled={busy} className={field} onClick={()=>run(async()=>setPhoto({id:r.id,employee:r.employee_id,data:await channelRpc<string>('punch_station_photo',{p_id:r.id})}))}>Review photo</button>{r.status==='Pending HR verification'&&<><button className={field} disabled={busy||!workDate||offlineReason.trim().length<3} onClick={()=>run(()=>channelRpc('punch_station_review',{p_id:r.id,p_approve:true,p_work_date:workDate,p_reason:offlineReason}))}>Approve</button><button className={field} disabled={busy||offlineReason.trim().length<3} onClick={()=>run(()=>channelRpc('punch_station_review',{p_id:r.id,p_approve:false,p_work_date:workDate||null,p_reason:offlineReason}))}>Reject</button></>}</td></tr>)}</tbody></table></div>
- {photo&&<div className="rounded border p-4"><p>Check the person against the profile photo. See the MOA review above for the reference used at punch time.</p><div className="flex items-center gap-8"><img className="max-w-xs" src={'data:image/jpeg;base64,'+photo.data} alt="Punch audit capture"/>{photo.employee&&<EmployeePhoto employeeId={photo.employee} name={employees.find(e=>e.id===photo.employee)?.name||'Employee'}/>}</div><button className={field} onClick={()=>setPhoto(null)}>Close photo</button></div>}
+ {photo&&<div className="rounded border p-4"><p>Check the person against the profile photo. {matching&&'See the MOA review above for the reference used at punch time.'}</p><div className="flex items-center gap-8"><img className="max-w-xs" src={'data:image/jpeg;base64,'+photo.data} alt="Punch audit capture"/>{photo.employee&&<EmployeePhoto employeeId={photo.employee} name={employees.find(e=>e.id===photo.employee)?.name||'Employee'}/>}</div><button className={field} onClick={()=>setPhoto(null)}>Close photo</button></div>}
  <details><summary>Recent device attempts</summary>{report?.attempts?.map((a:any,i:number)=><p key={i}>{a.created_at} · {a.reason}</p>)}</details>
  </section>;
 }

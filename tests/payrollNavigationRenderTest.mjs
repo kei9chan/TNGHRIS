@@ -24,11 +24,11 @@ const constants = compile('constants.ts', { './types': types });
 const workspace = compile('modules/payroll/workspace.ts');
 let cases = 0;
 for (const role of Object.values(types.Role)) {
-  for (const group of ['Payroll', 'Timekeeping & Attendance', 'Compliance & Reports']) {
+  for (const group of ['Payroll', 'Timekeeping & Attendance', 'Compliance & Reports', 'Punch Station']) {
     const { default: Navigation } = compile('components/layout/PayrollSubNav.tsx', {
       react: { ...React, useState: () => [group, () => {}] },
       'react-router-dom': {
-        useLocation: () => ({ pathname: group === 'Payroll' ? '/payroll/timekeeping' : '/payroll/access' }),
+        useLocation: () => ({ pathname: group === 'Punch Station' ? '/payroll/punch-station' : group === 'Payroll' ? '/payroll/timekeeping' : '/payroll/access' }),
         useNavigate: () => () => {},
         Link: ({ to, children, ...props }) => React.createElement('a', { ...props, href: to }, children),
         NavLink: ({ to, children }) => React.createElement('a', { href: to }, children),
@@ -41,7 +41,13 @@ for (const role of Object.values(types.Role)) {
     const html = renderToStaticMarkup(React.createElement(Navigation));
     assert.match(html, /Payroll/);
     if (group === 'Payroll') { assert.match(html, /Schedule Builder/); assert.doesNotMatch(html, /Payroll Home/); assert.match(html, /Run Payroll/); assert.match(html, /Loans &amp; Debt/); }
-    else assert.match(html, /Payroll Access/);
+    else if (group === 'Punch Station') {
+      assert.doesNotMatch(html, /Change business unit/);
+      assert.equal(html.includes('href="/payroll/punch-station"'), [types.Role.Admin, types.Role.HRManager].includes(role));
+    } else {
+      assert.match(html, /Payroll Access/);
+      assert.match(html, /Change business unit/);
+    }
     if (group === 'Timekeeping & Attendance') {
       assert.equal(html.includes('value="/payroll/attendance-devices"'),
         [types.Role.Admin, types.Role.HRManager, types.Role.HRStaff].includes(role));

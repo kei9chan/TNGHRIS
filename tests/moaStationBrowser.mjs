@@ -89,7 +89,13 @@ await page.evaluateOnNewDocument(()=>{
   window.sb={from:()=>table,storage:{from:()=>({download:async()=>({data:await crop()}),upload:async()=>({})})}}
   window.rpc=async(r,p)=>{
     if(r==='my_punch_station')return {hasPin:false,enabled:true}
-    if(r==='punch_station_admin')return {captures:[]}
+    if(r==='punch_station_workspace'){
+      const selected=p.p_bu||bu,matching=selected===bu
+      return {selected,matching,businessUnits:[{id:bu,name:'MOA'},{id:'other',name:'Second unit'}],
+        sites:[{id:matching?'site':'second',name:matching?'MOA':'Other',business_unit_id:selected}],devices:[],
+        people:matching?[person]:[{id:'otherid',full_name:'Other employee',code:'O2',has_photo:false}],
+        captures:matching?[]:[{id:'capture',full_name:'Other punch',photo_check:'one'}],attempts:[]}
+    }
     if(r==='get_attendance_channel_admin')return {devices:[],sites:[{id:'site',name:'MOA',business_unit_id:bu}],businessUnits:[{id:bu,name:'MOA'}],mappings:[]}
     if(r==='punch_station_photo')return 'AAAA'
     if(r!=='punch_moa_review')throw Error('unexpected request')
@@ -143,6 +149,16 @@ try{
   await wait('Upload profile photo')
   await wait('Register and pair ID station')
   assert.equal(await page.$eval('select[aria-label="New ID station site"]',e=>e.value),'site')
+  await page.type('input[aria-label="New personal PIN, 6 digits"]','123456')
+  await page.select('select[aria-label="Business unit"]','other')
+  await wait('Other employee')
+  await wait('Other punch')
+  assert.equal(await page.$eval('select[aria-label="New ID station site"]',e=>e.value),'second')
+  assert.equal(await page.$eval('input[aria-label="New personal PIN, 6 digits"]',e=>e.value),'')
+  assert.doesNotMatch(await page.evaluate(()=>document.body.innerText),/Awaiting approval|Verify photo/)
+  await page.select('select[aria-label="Business unit"]','defed16d-7e65-4570-b9f2-183955d143aa')
+  await wait('Awaiting approval')
+  assert.doesNotMatch(await page.evaluate(()=>document.body.innerText),/Other employee|Other punch/)
   await page.evaluate(async()=>{
     const file=new File([await crop()],'portrait.jpg',{type:'image/jpeg'})
     const data=new DataTransfer();data.items.add(file)
