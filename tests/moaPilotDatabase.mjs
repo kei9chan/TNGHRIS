@@ -1,0 +1,68 @@
+import {PGlite} from '@electric-sql/pglite'
+import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+const db=new PGlite({extensions:{pgcrypto}})
+const result=async (q,args=[]) => (await db.query(q,args)).rows[0].value
+const admin=(action='status',rev=null)=>result('select public.moa_pilot_admin($1,$2) as value',[action,rev])
+const check=(key,code=null)=>result('select public.moa_pilot_check($1,$2) as value',[key,code])
+const a='a'.repeat(64),b='b'.repeat(64)
+try {
+  await db.exec(`create schema extensions;create extension pgcrypto with schema extensions;create schema punch_station;create schema private;
+    create role anon; create role authenticated;
+    create function public.current_hris_user_id() returns uuid language sql as $$select '00000000-0000-0000-0000-000000000012'::uuid$$;
+    create function private.attendance_bu_admin(bu uuid) returns boolean language sql as $$select current_setting('test.scope',true)=bu::text$$;
+    create function punch_station.hash(v text) returns text language sql as $$select encode(extensions.digest(v,'sha256'),'hex')$$;`)
+  await db.exec(readFileSync('supabase/migrations/20261218060500_moa_punch_station_pilot.sql','utf8'))
+  const hr=()=>db.exec('set role authenticated;')
+  const kiosk=()=>db.exec('set role anon;')
+  await kiosk()
+  await assert.rejects(admin(),/permission denied/)
+  await assert.rejects(db.query('select * from punch_station.moa_pilot'),/permission denied/)
+  await hr()
+  await assert.rejects(admin(),/administrator access required/)
+  await db.exec("set test.scope='42e61096-2f8a-4e11-a524-4fc45f0ccd1b'")
+  await assert.rejects(admin(),/administrator access required/)
+  await db.exec("set test.scope='defed16d-7e65-4570-b9f2-183955d143aa'")
+  const initial=await admin()
+  const issue=await admin('issue',initial.revision)
+  assert.match(issue.code,/^[A-F0-9]{16}$/)
+  assert.equal((await admin()).code,undefined)
+  await assert.rejects(admin('issue',initial.revision),/Setup changed/)
+  await kiosk()
+  assert.equal((await check(a,'0'.repeat(16))).active,false)
+  assert.equal((await check('wrong',issue.code)).active,false)
+  const claimed=await check(a,issue.code)
+  assert.equal(claimed.active,true)
+  assert.equal((await check(b,issue.code)).active,false)
+  assert.equal((await check(a,issue.code)).active,false)
+  assert.equal((await check(b)).active,false)
+  assert.equal((await check(a)).active,true)
+  assert.ok(Math.abs(Date.parse(claimed.expires)-Date.parse(claimed.serverTime)-30*86400000)<2500)
+  await hr()
+  const active=await admin()
+  await assert.rejects(admin('issue',active.revision),/already paired/)
+  const renewed=await admin('renew',active.revision)
+  await assert.rejects(admin('release',active.revision),/Setup changed/)
+  const released=await admin('release',renewed.revision)
+  await kiosk()
+  assert.equal((await check(a)).active,false)
+  await hr()
+  const stale=await admin('issue',released.revision)
+  await db.exec("reset role;update punch_station.moa_pilot set setup_until=now()-interval '1 second'")
+  await kiosk()
+  assert.equal((await check(b,stale.code)).active,false)
+  await hr()
+  const fresh=await admin('issue',stale.revision)
+  await kiosk()
+  assert.equal((await check(b,fresh.code)).active,true)
+  await db.exec("reset role;update punch_station.moa_pilot set valid_until=now()-interval '1 second'")
+  await kiosk()
+  assert.equal((await check(b)).active,false)
+  await db.exec("reset role")
+  const records=await db.query('select * from punch_station.moa_pilot_log')
+  assert.equal(records.rows.length,7)
+  assert.ok(!JSON.stringify(records.rows).includes(fresh.code))
+  console.log('PASS: admin scope, RLS, expiry, reuse, wrong key, renewal, release, recovery and audit')
+} catch(e) {console.error(e.message,e.where??'',e.stack?.split('\n').filter(s=>s.includes('moaPilotDatabase')));process.exitCode=1}
+finally {await db.close()}

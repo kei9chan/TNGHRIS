@@ -212,6 +212,9 @@ const Header: React.FC = () => {
                         </Link>
                         {can('Dashboard', Permission.View) && <nav aria-label="Section navigation" className="ml-auto flex shrink-0 items-center lg:hidden">
                             <RouterNavLink to="/operations" title="Operations" aria-label="Operations" className={({isActive})=>`inline-flex h-11 w-11 items-center justify-center rounded-xl ${isActive?'bg-indigo-600 text-white':'text-slate-300 hover:bg-slate-800 hover:text-white'}`}><OpsIcon name="Tasks" className="h-6 w-6"/></RouterNavLink>
+                            <a href="/punch-station/" aria-label="Punch Station" title="Punch Station" className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white">
+                                <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>
+                            </a>
                             <Link to="/dashboard" title="Home" aria-label="Home" aria-current={!location.pathname.startsWith('/operations')?'true':undefined} className={`inline-flex h-11 w-11 items-center justify-center rounded-xl ${!location.pathname.startsWith('/operations')?'bg-indigo-600 text-white':'text-slate-300 hover:bg-slate-800 hover:text-white'}`}>
                                 <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10Z"/></svg>
                             </Link>

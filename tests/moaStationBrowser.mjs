@@ -1,0 +1,148 @@
+// Run after npm run build. No live RPC, real employee, or real webcam is used.
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {createServer} from 'node:http'
+import {once} from 'node:events'
+import chrome from '@sparticuz/chromium'
+import puppeteer from 'puppeteer-core'
+
+const nav=await readFile('constants.ts','utf8')
+assert.match(nav,/name: 'Operations Station'.*\n\s*\{ name: 'Punch Station', path: '\/punch-station\/'/)
+const manifest=JSON.parse(await readFile('dist/punch-station/manifest.webmanifest','utf8'))
+for(const field of ['id','scope','start_url']) assert.equal(manifest[field],'/punch-station/')
+assert.equal(manifest.display,'standalone')
+const server=createServer(async(req,res)=>{
+  try{
+    const route=new URL(req.url,'http://localhost').pathname
+    if(req.method!=='GET'|| !/^\/(assets|punch-station)\//.test(route))throw Error()
+    const file='dist'+route+(route.endsWith('/')?'index.html':'')
+    const data=await readFile(file)
+    const type=({html:'text/html',css:'text/css',js:'application/javascript',json:'application/json',webmanifest:'application/manifest+json',png:'image/png'})[file.split('.').at(-1)]
+    res.setHeader('Content-Type',type||'application/octet-stream')
+    res.end(data)
+  }catch{res.writeHead(404);res.end()}
+})
+server.listen(0,'127.0.0.1')
+await once(server,'listening')
+const host='http://127.0.0.1:'+server.address().port
+const browser=await puppeteer.launch({executablePath:process.env.TNG_TEST_CHROMIUM_PATH||await chrome.executablePath(),args:[...chrome.args,'--disable-webgl'],headless:'shell'})
+const page=await browser.newPage()
+const errors=[],rpc=[],assets=[]
+let slot
+page.on('pageerror',e=>errors.push(e.message))
+await page.setRequestInterception(true)
+page.on('request',r=>{
+  const url=new URL(r.url())
+  if(url.pathname.endsWith('/rpc/moa_pilot_check')&&r.method()==='POST'){
+    const payload=JSON.parse(r.postData())
+    rpc.push(Object.keys(payload).sort().join(','))
+    if(payload.p_code==='112233445566AABB'&&!slot)slot=payload.p_key
+    const ok=slot&&payload.p_key===slot
+    return r.respond({status:200,headers:{'Access-Control-Allow-Origin':host},contentType:'application/json',
+      body:JSON.stringify({active:!!ok,serverTime:new Date().toISOString(),expires:new Date(Date.now()+2592e6).toISOString()})})
+  }
+  if(r.method()==='OPTIONS'&&url.pathname.endsWith('/rpc/moa_pilot_check'))return r.respond({status:204,headers:{'Access-Control-Allow-Origin':host,'Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST'}})
+  if(r.method()!=='GET'||url.origin!==host){ errors.push(r.method()+' '+url.pathname);return r.abort() }
+  assets.push(url.pathname)
+  return r.continue()
+})
+const go=()=>page.goto(host+manifest.start_url)
+const shown=sel=>page.waitForSelector(sel,{visible:true,timeout:12000})
+const click=async sel=>{await shown(sel);await page.click(sel)}
+const msg=sel=>page.$eval(sel,e=>e.textContent)
+const snap=async name=>{if(process.env.MOA_TEST_OUTPUT)await page.screenshot({path:process.env.MOA_TEST_OUTPUT+'/'+name+'.png'})}
+const wait=(sel,text,timeout=12000)=>page.waitForFunction((s,t)=>document.querySelector(s)?.textContent.includes(t),{timeout},sel,text)
+try{
+  await page.evaluateOnNewDocument(()=>{navigator.mediaDevices.getUserMedia=async()=>{throw Error('Test camera is offline')}})
+  await go()
+  await shown('#live')
+  assert.equal(await msg('#startLabel'),'Install on iPad')
+  for(const [width,height] of [[1024,768],[820,1180],[1180,820],[768,1024],[390,844],[1024,670]]){
+    await page.setViewport({width,height})
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.querySelector('#demo').getBoundingClientRect().bottom<=innerHeight),true,'layout '+width)
+    if(width===1024&&height===768||width===820)await snap('home-'+width)
+  }
+  await page.setViewport({width:1024,height:768})
+  await click('#live')
+  await shown('#panel-install')
+  await snap('instructions')
+  await click('#step-pair')
+  assert.equal(await msg('#pairAction'),'Show installation steps')
+  assert.equal(rpc.length,0)
+  await click('#closeGuide')
+  await click('#demo')
+  await page.keyboard.type('0000')
+  await click('#go')
+  assert.match(await msg('#tip'),/Try again/)
+  for(const label of ['in','out']){
+    await shown('#go')
+    await page.keyboard.type('1024')
+    await click('#go')
+    await shown('#confirm')
+    assert.match(await msg('#confirm'),new RegExp('clock '+label))
+    await click('#confirm')
+    assert.match(await msg('#detail'),/No attendance record/)
+    await click('#again')
+  }
+  assert.equal(rpc.length,0)
+  assert.ok(!assets.some(url=>url.includes('/vision/')))
+  console.log('PASS: separate launch, six layouts, wrong ID, practice in/out, no network writes or model loading.')
+  await page.setUserAgent('Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15')
+  await page.evaluateOnNewDocument(()=>Object.defineProperty(navigator,'standalone',{value:true}))
+  await go()
+  await click('#live')
+  await shown('#pairCode')
+  await page.type('#pairCode','1111 2222 3333 4444')
+  await click('#pairAction')
+  await wait('#pairState','invalid')
+  await page.type('#pairCode','1122 3344 5566 aabb')
+  await click('#pairAction')
+  await wait('#pairState','is paired')
+  assert.match(slot,/^[a-f0-9]{64}$/)
+  await go()
+  await click('#live')
+  await wait('#pairState','is paired')
+  await click('#pairAction')
+  await click('#beginStation')
+  await wait('#startLabel','Test my face')
+  assert.equal(await page.$eval('#how',e=>getComputedStyle(e).display),'none')
+  await click('#live')
+  assert.equal(await page.$eval('#create',e=>e.disabled),true)
+  const fixture=await readFile('node_modules/@vladmandic/face-api/demo/sample5.jpg','base64')
+  await page.evaluate(async data=>{
+    const pixels=Uint8Array.from(atob(data), c=>c.charCodeAt(0))
+    const image=await createImageBitmap(new Blob([pixels],{type:'image/jpeg'}))
+    const canvas=document.createElement('canvas')
+    canvas.width=canvas.height=480
+    const ctx=canvas.getContext('2d')
+    navigator.mediaDevices.getUserMedia=async opts=>{
+      if(opts.audio!==false||opts.video.facingMode.exact!=='user')throw Error('Wrong camera')
+      const draw=()=>window.multiple?ctx.drawImage(image,0,0,480,480):ctx.drawImage(image,147,723,648,648,0,0,480,480)
+      draw()
+      const feed=canvas.captureStream(20)
+      window.track=feed.getVideoTracks()[0]
+      const timer=setInterval(()=>window.track.readyState==='live'?draw():clearInterval(timer),75)
+      return feed
+    }
+  },fixture)
+  await click('#agree')
+  await click('#create')
+  await wait('#ask','Turn slightly',42000)
+  await page.evaluate(()=>{window.multiple=true})
+  await wait('#detail','More than one face',20000)
+  assert.equal(await page.evaluate(()=>window.track.readyState),'ended')
+  assert.equal(assets.filter(url=>url.endsWith('.bin')).length,3)
+  assert.ok(rpc.every(fields=>fields==='p_code,p_key'))
+  await page.setViewport({width:768,height:1024})
+  await shown('#stopped')
+  assert.match(await msg('#pauseReason'),/rotated/)
+  console.log('PASS: code, reconnect, consent, real local models with test pattern, multi-face refusal, camera shutdown and rotation pause.')
+  await page.goto(host+'/punch-station/?mode=badge')
+  await shown('input[aria-label="Device pairing token"]')
+  assert.ok((await page.evaluate(()=>document.body.innerText)).includes('Camera off'))
+  assert.deepEqual(errors,[])
+  console.log('PASS: badge/PIN setup preserved, no unexpected writes or errors.')
+}catch(error){
+  console.error(error.message,errors,await page.evaluate(()=>document.body.innerText.slice(0,600)))
+  process.exitCode=1
+}finally{await browser.close();server.close()}

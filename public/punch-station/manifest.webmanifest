@@ -1,0 +1,26 @@
+{
+  "id": "/punch-station/",
+  "name": "TNG Punch Station",
+  "short_name": "Punch Station",
+  "description": "TNG HRIS attendance station and Gootopia MOA iPad pilot",
+  "scope": "/punch-station/",
+  "start_url": "/punch-station/",
+  "display": "standalone",
+  "background_color": "#f7f7fc",
+  "theme_color": "#f7f7fc",
+  "lang": "en-PH",
+  "icons": [
+    {
+      "src": "/punch-station/icons/clock-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/punch-station/icons/clock-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
