@@ -5,6 +5,7 @@ import {createServer} from 'node:http'
 import {once} from 'node:events'
 import chrome from '@sparticuz/chromium'
 import puppeteer from 'puppeteer-core'
+import {database} from './moaFixture.mjs'
 import {guidedBlink} from './moaGuidedBlink.mjs'
 
 const nav=await readFile('constants.ts','utf8')
@@ -29,20 +30,35 @@ const host='http://127.0.0.1:'+server.address().port
 const browser=await puppeteer.launch({executablePath:process.env.TNG_TEST_CHROMIUM_PATH||await chrome.executablePath(),args:[...chrome.args,'--disable-webgl'],headless:'shell'})
 const page=await browser.newPage()
 const errors=[],rpc=[],assets=[]
+const fixture=await database()
 let slot
 page.on('pageerror',e=>errors.push(e.message))
 await page.setRequestInterception(true)
-page.on('request',r=>{
+page.on('request',async r=>{
   const url=new URL(r.url())
+  if(url.pathname.endsWith('/rpc/moa_volunteer_station')&&r.method()==='POST'){
+    const p=JSON.parse(r.postData())
+    if(Object.keys(p).sort().join(',')!=='p_action,p_code,p_consent,p_key,p_ticket'||p.p_key!==slot||r.postData().length>350)errors.push('Unexpected volunteer payload')
+    const result=await fixture.kiosk(p.p_action,p.p_code,p.p_ticket,p.p_consent,p.p_key)
+    return r.respond({status:200,headers:{'Access-Control-Allow-Origin':host},contentType:'application/json',body:JSON.stringify(result)})
+  }
   if(url.pathname.endsWith('/rpc/moa_pilot_check')&&r.method()==='POST'){
     const payload=JSON.parse(r.postData())
     rpc.push(Object.keys(payload).sort().join(','))
-    if(payload.p_code==='112233445566AABB'&&!slot)slot=payload.p_key
+    if(payload.p_code==='112233445566AABB'&&!slot){
+      slot=payload.p_key
+      await fixture.db.exec("set test.hr='HR Manager';set test.scope='defed16d-7e65-4570-b9f2-183955d143aa'")
+      await fixture.one("update punch_station.moa_pilot set device_hash=punch_station.hash('moa-install:'||$1),valid_until=now()+interval '30 days' returning true as value",[slot])
+      await fixture.admin()
+      await fixture.hr('start',null,true)
+      fixture.invite=(await fixture.hr('invite',fixture.uid(1),true)).invitation
+      await fixture.tablet()
+    }
     const ok=slot&&payload.p_key===slot
     return r.respond({status:200,headers:{'Access-Control-Allow-Origin':host},contentType:'application/json',
       body:JSON.stringify({active:!!ok,serverTime:new Date().toISOString(),expires:new Date(Date.now()+2592e6).toISOString()})})
   }
-  if(r.method()==='OPTIONS'&&url.pathname.endsWith('/rpc/moa_pilot_check'))return r.respond({status:204,headers:{'Access-Control-Allow-Origin':host,'Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST'}})
+  if(r.method()==='OPTIONS'&&(url.pathname.endsWith('/rpc/moa_pilot_check')||url.pathname.endsWith('/rpc/moa_volunteer_station')))return r.respond({status:204,headers:{'Access-Control-Allow-Origin':host,'Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST'}})
   if(r.method()!=='GET'||url.origin!==host){ errors.push(r.method()+' '+url.pathname);return r.abort() }
   assets.push(url.pathname)
   return r.continue()
@@ -109,7 +125,7 @@ try{
   assert.equal(await page.$eval('#how',e=>getComputedStyle(e).display),'none')
   await click('#live')
   assert.equal(await page.$eval('#create',e=>e.disabled),true)
-  const fixture=await readFile('node_modules/@vladmandic/face-api/demo/sample5.jpg','base64')
+  const vendorSample=await readFile('node_modules/@vladmandic/face-api/demo/sample5.jpg','base64')
   await page.evaluate(async data=>{
     const pixels=Uint8Array.from(atob(data), c=>c.charCodeAt(0))
     const image=await createImageBitmap(new Blob([pixels],{type:'image/jpeg'}))
@@ -125,7 +141,7 @@ try{
       const timer=setInterval(()=>window.track.readyState==='live'?draw():clearInterval(timer),75)
       return feed
     }
-  },fixture)
+  },vendorSample)
   await click('#agree')
   await click('#create')
   await wait('#ask','Turn slightly',42000)
@@ -140,7 +156,7 @@ try{
   await shown('#stopped')
   assert.match(await msg('#pauseReason'),/rotated/)
   console.log('PASS: code, reconnect, consent, real local models with test pattern, multi-face refusal, camera shutdown and rotation pause.')
-  await guidedBlink({page,go,click,wait,shown,msg,snap})
+  await guidedBlink({page,go,click,wait,shown,msg,snap,fixture})
   assert.ok(rpc.every(fields=>fields==='p_code,p_key'))
   await page.goto(host+'/punch-station/?mode=badge')
   await shown('input[aria-label="Device pairing token"]')
@@ -150,4 +166,4 @@ try{
 }catch(error){
   console.error(error.message,errors,await page.evaluate(()=>document.body.innerText.slice(0,600)))
   process.exitCode=1
-}finally{await browser.close();server.close()}
+}finally{await browser.close();server.close();await fixture.db.close()}

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 
 // Isolated browser test. Supply scripted landmarks at the camera/model boundary
 // so the actual controller, preview, countdown, movement and matching run together.
-export async function guidedBlink({page,go,click,wait,shown,msg,snap}){
+export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture}){
   await page.setViewport({width:1024,height:768})
   await go()
   await click('#live')
@@ -124,4 +124,74 @@ export async function guidedBlink({page,go,click,wait,shown,msg,snap}){
   assert.equal(await page.evaluate(()=>window.tones),2)
   assert.equal(await page.$eval('#decision',e=>e.hidden),true)
   console.log('PASS: guided reference and verification, progress, voice-free cue, missed wink, visible confirmation, camera cleanup, mismatch refusal.')
+
+  const {hr,admin,tablet,uid}=fixture
+  await click('#exit')
+  await set()
+  await shown('#vEnroll')
+  await click('#vEnroll')
+  assert.ok(await page.$eval('#vGo',e=>e.disabled))
+  await page.type('#vCode',fixture.invite)
+  assert.ok(await page.$eval('#vGo',e=>e.disabled))
+  await click('#vAgree')
+  await click('#vGo')
+  await wait('#vHeading','Set up your test face')
+  const challenge=async()=>{
+    await click('#vAction')
+    await untilClose()
+    await set(.20,.18)
+    await wait('#ask','Open both eyes')
+    await set()
+  }
+  await challenge()
+  await wait('#vHeading','Save test profile?')
+  await click('#vAction')
+  await wait('#vHeading','Your private test ID')
+  const id=(await msg('#vID')).replace(/ /g,'')
+  assert.match(id,/^[0-9]{8}$/)
+  const vault=async()=>page.evaluate(()=>new Promise((resolve,reject)=>{
+    const r=indexedDB.open('moa-local-references')
+    r.onsuccess=()=>{
+      const db=r.result
+      const all=db.transaction('sealed').objectStore('sealed').getAll()
+      all.onsuccess=()=>{resolve(all.result.map(x=>[Object.keys(x).sort().join(','),x.iv.byteLength,x.ciphertext.byteLength]));db.close()}
+      all.onerror=reject
+    }
+  }))
+  assert.deepEqual(await vault(),[['ciphertext,iv',12,528]])
+  await click('#vBack')
+  assert.equal(await msg('#vID'),'')
+  const testPunch=async action=>{
+    await click('#vPunch')
+    await page.type('#vCode',id)
+    await click('#vAgree')
+    await click('#vGo')
+    await wait('#vHeading','Test clock-'+action)
+    await challenge()
+    await wait('#vHeading','Confirm test clock-'+action)
+    await click('#vAction')
+    await wait('#vHeading','Test clock-'+action+' saved')
+    await click('#vBack')
+  }
+  await testPunch('in')
+  await testPunch('out')
+  await admin()
+  const status=await hr()
+  assert.deepEqual(status.events.filter(e=>e.confirmed).map(e=>e.action),['out','in','enroll'])
+  await hr('remove',status.members[0].id,true)
+  await tablet()
+  await click('#vPunch')
+  await page.type('#vCode',id)
+  await click('#vAgree')
+  await click('#vGo')
+  await wait('#vError','Check the code')
+  await click('#vCancel')
+  await go()
+  await click('#live')
+  await wait('#pairState','is paired')
+  await click('#pairAction')
+  await click('#beginStation')
+  await shown('#vEnroll')
+  assert.deepEqual(await vault(),[])
+  console.log('PASS: HR invite through PostgreSQL, matching test ID, encrypted local reference, test in/out, removal, denial and local cleanup.')
 }

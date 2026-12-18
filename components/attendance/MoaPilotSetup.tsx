@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import MoaVolunteers from './MoaVolunteers'
 import { channelRpc } from '../../services/attendanceChannels'
 
 type Status = { revision: string; pendingUntil?: string; code?: string; expires?: string }
@@ -69,7 +70,7 @@ export default function MoaPilotSetup() {
     </div>}
     <div className="flex flex-wrap items-center gap-2">
       {confirm ? <>
-        <span>End this test pairing and invalidate any pending code?</span>
+        <span>Unpair this iPad? This cancels codes, ends any volunteer pilot and erases its face keys and test punches.</span>
         <button className={primary} onClick={()=>run('release')}>Release pairing</button>
         <button className={secondary} onClick={()=>setConfirm(false)}>Cancel</button>
       </> : <>
@@ -80,5 +81,6 @@ export default function MoaPilotSetup() {
         {(status?.expires || status?.pendingUntil) && <button className="min-h-11 px-3 text-red-700 dark:text-red-300" disabled={busy} onClick={()=>setConfirm(true)}>{status.expires?'Unpair iPad':'Cancel code'}</button>}
       </>}
     </div>
+    {status&&<MoaVolunteers revision={status.revision}/>}
   </section>
 }

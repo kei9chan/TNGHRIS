@@ -8,13 +8,26 @@ Open **Punch Station** beside **Operations Station** in the HRIS menu. The dedic
 2. On a separate signed-in device, an authorized MOA attendance administrator opens Payroll → Attendance Devices & Punch Station → Gootopia MOA and selects Generate setup code. Enter the single-use code in Pair iPad within ten minutes. Renew or release the 30-day pairing from that same HRIS panel.
 3. Use Test lock and Guided Access with Motion disabled and Touch enabled. Test rotation, switching apps and relaunching after restart on the physical iPad. The web app cannot enforce an iPadOS lock. Do not leave a personal account signed in.
 4. Trial ID 1024 runs the walkthrough. The optional camera test is for the supervising operator’s own face in a private space. The test reference stays in memory for at most five minutes and is cleared on exit, a second failure or completing the trial. The movement challenge is experimental. Never use this result for employment or pay decisions.
-5. The test registration is separate from badge devices and the real attendance queue. It periodically rechecks access and stops on lost connectivity, expiry, detected rotation or revocation. It cannot enroll staff, submit attendance or write payroll. Keep the regular clock official. Complete device and privacy checks before staff testing.
+5. The test registration is separate from badge devices and the real attendance queue. It periodically rechecks access and stops on lost connectivity, expiry, detected rotation or revocation. The personal check cannot enroll staff. Test mode never submits attendance or writes payroll. Keep the regular clock official. Complete device and privacy checks before staff testing.
 
 The live check shows five prompts. Look ahead with both eyes open, turn slightly as directed, return to center, close both eyes, then reopen. Wait for step 4 before closing. Hold for two seconds or open at the chime. If the iPad is silent, reopen after two seconds and check for the green confirmation. A partial blink or a missed eye is explained on the screen. Setup and the movement check each have a separate 45-second limit.
 
 The app measures each eye against its own centered readings and checks for sustained closure and reopening. All observations still require one matching face. It uses the existing local models with WebGL, a same-origin single-threaded TensorFlow.js 4.22.0 WASM fallback, or plain CPU. No microphone or external audio service is used. The in-browser tests use simulated motion and a separate real-model fixture. Test the front camera, sound and silent mode on the physical iPad before staff use.
 
 Run `node tests/moaFaceMotion.mjs`, `node tests/moaPilotDatabase.mjs`, `node tests/punchStationTest.mjs`, `npm run build` and `node tests/moaStationBrowser.mjs`. The browser tests use isolated fake RPCs and the model vendor’s test fixture.
+
+### Supervised volunteer trial
+
+Enrollment starts **off**. Use the regular clock for every shift and break. Test punches are experimental, require connectivity and cannot be used for payroll or employment decisions. Complete the physical iPad tests and the organization’s privacy review before any volunteer participates.
+
+1. A scoped HR Staff member or HR Manager opens **Volunteer enrollment & test punches** on the paired device’s HRIS setup panel. Confirm the mounted iPad and lock checks, documented notice and basis, and continued access to the regular clock. Opening the trial allows up to ten volunteers for 14 days or until the existing pairing expires, whichever comes first.
+2. Choose an active Gootopia MOA employee within scope. Verify their identity in person and document their choice. Generate the single-use enrollment code and stay with them. It expires within ten minutes. On the iPad choose **Start station test**. Allow up to 45 seconds for the volunteer options to appear.
+3. The volunteer chooses **Enroll with HR**, enters the 12 digits, opts in and completes the live challenge. After saving, remember the private eight-digit test ID and tap **Done**. Use **Volunteer test clock** with this ID, complete the one-to-one check and confirm the test punch. The test alternates in and out. One retry is available. If a result is unclear, HR should refresh **Test activity** before another attempt.
+4. Select **Remove & erase** for withdrawal or before issuing a replacement invitation. Cancel unused invitations. The opener or a scoped HR Manager can end the trial early. Unpairing also ends the trial. Loss of eligibility is checked on each request and by a once-per-minute cleanup job.
+
+The encrypted reference stays on the paired iPad. No face images or vectors are sent by the trial API. Removing a volunteer or ending the trial erases the server key share, identifiers and linked test activity from the live pilot tables. The iPad discards unreadable ciphertext at the next successful sync. Administrative events with an actor or random slot ID expire after 30 days. Device loss, storage eviction or reset requires a new enrollment. Browser checks depend on a trusted device and do not establish fraud resistance.
+
+Run `node tests/moaVolunteers.mjs` and `node tests/moaHRBrowser.mjs` in addition to the station tests. These use the migrations in an isolated database with synthetic identities and a simulated scheduler. Never smoke-test by enrolling a real employee or submitting an official punch.
 
 ## Badge and PIN clock
 

@@ -207,3 +207,20 @@ footer #camera.on::before{background:#109675}
  #feedback{margin-top:12px;padding:9px}
  .guided #scanActions{margin-top:14px}
 }
+
+body:not(.station-only) #vOptions{display:none}
+.withPilot #live,.withPilot #demo{font-size:1rem;min-height:46px;color:#4d329d;background:#f6f5fd;margin-top:10px}
+.withPilot #live svg{display:none}
+.withPilot #startLabel{display:none}
+#vPersonal{display:none}
+.withPilot #vPersonal{display:inline}
+#vCode{width:100%;height:48px;border:1px solid #b8b6cd;border-radius:12px;text-align:center;letter-spacing:.18em;font-size:1.3rem;user-select:text;-webkit-user-select:text}
+#vJoin{width:min(100%,480px)}
+#vJoin label{padding:10px;margin-top:10px;font-size:.97rem}
+#vJoin #vLabel{font-weight:700;padding:4px 0;background:none}
+#vJoin p{font-size:1rem;line-height:1.35}
+#vJoin #vUntil{font-size:.95rem}
+#vJoin h1{font-size:clamp(1.6rem,3vw,2.15rem)}
+#vError:not(:empty){color:#922f22;padding-top:9px}
+#vJoin button{margin-top:10px;min-height:46px}
+#vID:not(:empty){display:block;letter-spacing:.05em;background:#e1faef;color:#045641;font-size:2rem;padding:18px 6px;border-radius:16px;margin:16px 0}
