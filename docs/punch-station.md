@@ -10,11 +10,25 @@ Open **Punch Station** beside **Operations Station** in the HRIS menu. The dedic
 4. Trial ID 1024 runs the walkthrough. The optional camera test is for the supervising operator’s own face in a private space. The test reference stays in memory for at most five minutes and is cleared on exit, a second failure or completing the trial. The movement challenge is experimental. Never use this result for employment or pay decisions.
 5. The test registration is separate from badge devices and the real attendance queue. It periodically rechecks access and stops on lost connectivity, expiry, detected rotation or revocation. The personal check cannot enroll staff. Test mode never submits attendance or writes payroll. Keep the regular clock official. Complete device and privacy checks before staff testing.
 
-The live check shows five prompts. Look ahead with both eyes open, turn slightly as directed, return to center, close both eyes, then reopen. Wait for step 4 before closing. Hold for two seconds or open at the chime. If the iPad is silent, reopen after two seconds and check for the green confirmation. A partial blink or a missed eye is explained on the screen. Setup and the movement check each have a separate 45-second limit.
+The live check has five steps. Look ahead with both eyes open. At step 2 follow the first arrow, look forward and wait, then follow the second arrow. They can point the same way. Return to center for step 3. Wait for step 4 before closing. Hold for two seconds or open at the chime. If the iPad is silent, reopen after two seconds and check for the green confirmation. A partial blink or a missed eye is explained on the screen. Setup and the movement check each have a separate 45-second limit.
 
 The app measures each eye against its own centered readings and checks for sustained closure and reopening. All observations still require one matching face. It uses the existing local models with WebGL, a same-origin single-threaded TensorFlow.js 4.22.0 WASM fallback, or plain CPU. No microphone or external audio service is used. The in-browser tests use simulated motion and a separate real-model fixture. Test the front camera, sound and silent mode on the physical iPad before staff use.
 
 Run `node tests/moaFaceMotion.mjs`, `node tests/moaPilotDatabase.mjs`, `node tests/punchStationTest.mjs`, `npm run build` and `node tests/moaStationBrowser.mjs`. The browser tests use isolated fake RPCs and the model vendor’s test fixture.
+
+### Phase 4 · Test the paired camera before enrollment
+
+On the signed-out paired iPad, choose **Start station test → Run camera checks**. This works with volunteer enrollment off. The personal self-test and volunteer path use the same camera, matching and movement logic. The camera checks use a temporary local reference and have no action that can submit a punch or open the volunteer pilot. Keep the regular HRIS clock in service.
+
+1. A supervising operator should prepare a photo and a short recording of their own face turning and blinking on a second device. Work in a private area, away from employees and guests. Check the notice, then set a live reference.
+2. Try a fresh live match in normal light. The two arrows are drawn independently per attempt. If a picture or recording happens to match, stop the pilot and tell HR. Do not enroll volunteers until the issue is resolved.
+3. Test the **Still photo** and **Video replay** separately. Keep your own face outside the frame, show only the test material and let the timer finish. Each check may take 45 seconds. A blocked result means the presented sample did not complete that challenge. An unclear view, face mismatch or camera error is inconclusive. Repeat in better conditions.
+4. Try **Dim light** using your own live face and look for the hint. Restore normal lighting. An overexposure warning asks you to move away from direct light. Checks detect extreme exposure, not all unfavorable conditions.
+5. Note the outcome and displayed seconds for each sample, then choose **End and clear**. Times include setup and camera processing, not a whole attendance transaction. Repeat at the actual mounting height in both busy and quiet lighting conditions. Confirm in-person that an extra face ends the scan and the next person cannot inherit the previous session.
+
+These checks clear on exit, cancellation, app switching or the five-minute timeout. An unexpected match stops that local session and clears the reference. It does not change the HR enrollment setting. No operator photos, scores or reports are sent to HR. HR must review the physical results separately. A face matching two random directions and a blink is still a heuristic. A replay that follows the cues could match. Do not treat a small trial as proof of spoof resistance.
+
+Run `node tests/moaCameraQuality.mjs` for exposure, timing and result handling. After the production build, run `MOA_FULL_REPLAY=1 node tests/moaStationBrowser.mjs` to include the full motion deadlines and an in-memory WebM of a moving vendor fixture. The face model processes a still, video, blank, dark, bright and multiple-face frames. Scripted landmarks cover turn sequences, mismatches and the false-accept stop. These automated tests cannot validate physical presentation attacks or an iPad camera.
 
 ### Supervised volunteer trial
 

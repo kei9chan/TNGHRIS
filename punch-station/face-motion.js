@@ -30,28 +30,40 @@ function closing(sample,base){
 }
 
 export function movement(){
-  // User-relative left is right in the unmirrored camera frame.
-  const sign=crypto.getRandomValues(new Uint8Array(1))[0]>127 ? 1:-1
-  const turn=sign>0?'left':'right'
-  const titles=['Face the camera','Turn slightly to your '+turn,'Look forward again','Close both eyes','Open both eyes']
+  // Two independently drawn cues, separated by a variable centered hold.
+  // A fixed left/center/blink clip must not satisfy the second cue. A movement
+  // challenge cannot establish that every possible video will be rejected.
+  const random=crypto.getRandomValues(new Uint8Array(3))
+  const directions=[random[0],random[1]].map(value=>value>127?1:-1)
+  const settle=300+random[2]*1.6
+  const turn=i=>directions[i]===1?'left':'right'
+  // Keep eye closure at step four. Both arrows belong to the turn exercise.
+  const steps=[1,2,2,2,3,4,5]
+  const titles=['Face the camera','Turn slightly to your '+turn(0),'Face front and wait',
+    'Turn slightly to your '+turn(1),'Look forward again','Close both eyes','Open both eyes']
   const help=[
-    'Keep both eyes open and look straight at the camera.',
-    'Turn your head a little and hold it there. Keep your eyes open.',
+    'Look straight ahead with both eyes open. Two arrows will guide your turns.',
+    'Follow the first arrow with your head. Keep both eyes open.',
+    'Look straight ahead. Wait for the second arrow.',
+    'Follow the second arrow with your head, even if it points the same way.',
     'Face the camera with both eyes open. Wait for the next step.',
     'Hold for two seconds, then open. You can open sooner if you hear a chime.',
     'Look straight at the camera. Hold still to finish.'
   ]
   const limits=[
     'I couldn’t get a clear view of both eyes. Face the light and hold still with both eyes open.',
-    'I didn’t see the full turn. Turn your head a little farther and hold it there.',
+    'I missed the first turn. Follow the arrow and hold briefly.',
+    'I needed a pause between turns. Face forward until the next arrow appears.',
+    'I missed the second turn. Follow each arrow, even if they point the same way.',
     'I couldn’t see both eyes open again. Face the camera directly before closing your eyes.',
     'I didn’t see both eyes close together. Face the light, wait for the close prompt and hold for two seconds.',
     'I saw both eyes close. Open them fully and look straight ahead to finish next time.'
   ]
-  const status=['Finding your eyes','Ready for the turn','Turn detected','Ready for a slow blink','Both eyes closed ✓']
-  const icons=['center',turn,'center','closed','open']
+  const status=['Finding your eyes','First arrow','First turn detected','Second arrow','Both turns detected','Ready for a slow blink','Both eyes closed ✓']
+  const icons=['center',turn(0),'center',turn(1),'center','closed','open']
   let step=0, first, baseline, feedback=status[0], since, lastTime=-1, hold=false
   // Keep a missed attempt visible long enough to read it after reopening.
+  let closedEarly
   let lastMiss='', showUntil=0
   let samples=[]
   const reset=()=>{samples=[];since=undefined;hold=false}
@@ -63,6 +75,7 @@ export function movement(){
   }
   function calibrate(s,time){
     // Copy scalars only, never retain a frame or its face vector here.
+    if(samples.length && time-samples.at(-1).time<40)return
     samples.push({left:s.left,right:s.right,offset:s.offset,time})
     if(samples.length>7)samples.shift()
     if(samples.length<3 || time-samples[0].time<160)return
@@ -74,11 +87,12 @@ export function movement(){
   return {
     get message(){return titles[step]},
     get prompt(){
-      return {step:step+1,title:titles[step],help:help[step],icon:icons[step],feedback,
-        accepted:step===4,timeout:limits[step]}
+      return {step:steps[step],cue:step,title:titles[step],help:help[step],icon:icons[step],feedback,
+        turn:step===1?1:step===3?2:null,accepted:step===6,timeout:limits[step]}
     },
     missing(reason){
       reset()
+      closedEarly=undefined
       feedback=reason
     },
     accept(s,time){
@@ -88,9 +102,20 @@ export function movement(){
         this.missing('Move closer so both eyes are visible')
         return false
       }
+      // Do not stitch together two loops of an old one-turn/slow-blink
+      // clip. Ordinary short blinks do not end or advance a turn.
+      if(step>=1&&step<=4&&center(s)&&closing(s,first).both){
+        closedEarly??=time
+        if(time-closedEarly>=425){
+          throw Object.assign(new Error('Early eye closure'),{
+            feedback:'I saw both eyes close before step 4. Follow both arrows first, then wait for the blink prompt.',
+            reason:'sequence'
+          })
+        }
+      }else closedEarly=undefined
       const centered=center(s)
       let passed=false
-      if(step===0 || step===2){
+      if(step===0 || step===2 || step===4){
         const open=step===0 ? usable(s) : openComparedTo(s,first)
         if(!centered || !open){
           reset()
@@ -98,20 +123,26 @@ export function movement(){
           return false
         }
         feedback='Both eyes visible · Hold still'
+        if(step===2){
+          // Require a fresh neutral pose between turns, including repeats.
+          // Measure elapsed time separately from the rolling calibration window.
+          if(Math.abs(s.offset-first.offset)>.07){reset();feedback='Return to the center';return false}
+          if(!holdFor(true,time,settle))return false
+        }
         const reading=calibrate(s,time)
         if(!reading)return false
         if(step===0)first=reading
-        else baseline=reading
+        else if(step===4)baseline=reading
         passed=true
-      }else if(step===1){
-        const delta=(s.offset-first.offset)*sign
+      }else if(step===1 || step===3){
+        const delta=(s.offset-first.offset)*directions[step===1?0:1]
         const turned=delta>.115 && usable(s)
         passed=holdFor(turned,time,140)
         feedback=turned?'Good · Hold that turn':delta<-.07?'Turn the other way':delta>.115?'Keep both eyes open':'Turn a little farther'
       }else if(!centered || Math.abs(s.offset-baseline.offset)>.085){
         reset()
         feedback='Face the camera straight on'
-      }else if(step===3){
+      }else if(step===5){
         const blink=closing(s,baseline)
         const tooBrief=hold && !blink.both
         // Two distinct captures guard against a single noisy landmark reading.

@@ -1,5 +1,6 @@
 'use strict'
 import {volunteers} from './volunteers'
+import {cameraChecks} from './camera-checks.js'
 const by = id => document.getElementById(id)
 const video = document.querySelector('video')
 const today = new Intl.DateTimeFormat('en-US',{weekday:'long',month:'long',day:'numeric',timeZone:'Asia/Manila'})
@@ -53,6 +54,7 @@ function mediaOff(){
   by('camera').classList.remove('on')
 }
 const pilot=volunteers({show,home:clearTrial,scan:runScan})
+const checks=cameraChecks({show,exit:clearTrial,scan:runScan})
 export {pilot}
 function show(id){
   mediaOff()
@@ -60,15 +62,17 @@ function show(id){
   actionDeadline=0
   document.querySelector('.stage').classList.remove('scanning')
   by('scan').classList.remove('guided')
+  by('testMedia').hidden=true
   for(const name of ['progress','gesture','feedback','remaining'])by(name).hidden=true
   page=id
   document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==id)
   by('how').hidden=id!=='welcome'
   by('exit').hidden=!trial
-  by('mode').textContent=pilot.active?'Volunteer test':trial ? (trial.live ? 'Live self-test' : 'Walkthrough') : 'Test mode'
+  by('mode').textContent=trial?.checks?'Camera checks':pilot.active?'Volunteer test':trial ? (trial.live ? 'Live self-test' : 'Walkthrough') : 'Test mode'
   window.scrollTo(0,0)
 }
 function clearTrial(){
+  checks.clear()
   pilot.reset()
   if(trial?.template) trial.template.fill(0)
   trial=null
@@ -81,11 +85,12 @@ function clearTrial(){
   by('again').onclick=null
   show('welcome')
 }
-function newTrial(live){
+function newTrial(live,deviceChecks=false){
   clearTrial()
-  trial={live,template:null,clocked:false,errors:0,end:Date.now()+300000}
+  trial={live,checks:deviceChecks,template:null,clocked:false,errors:0,end:Date.now()+300000}
   sessionTimer=setTimeout(clearTrial,300000)
-  if(live) show('notice')
+  if(deviceChecks)checks.start()
+  else if(live) show('notice')
   else enter()
 }
 function active(){
@@ -201,7 +206,7 @@ async function check(creating=false){
   })
 }
 
-async function runScan({creating,live,reference,present,passed,failed}){
+async function runScan({creating,live,reference,present,passed,failed,deviceCase}){
   if(operation || !present() || (live&&!document.body.classList.contains('station-only')))return
   if(live&&!creating&&!(reference instanceof Float32Array))return failed('Ask HR to check this test profile.')
   show('scan')
@@ -220,12 +225,17 @@ async function runScan({creating,live,reference,present,passed,failed}){
   }
   document.querySelector('.stage').classList.add('scanning')
   by('scan').classList.add('guided')
+  const media=by('testMedia')
+  if(deviceCase==='photo'||deviceCase==='video'){
+    media.textContent=deviceCase==='photo'?'Keep only the photo in view':'Keep only the video in view'
+    media.hidden=false
+  }
   const ring=setupChime(attempt.signal)
   const stage=creating?'Set up face check':'Check my face'
   by('stage').textContent=stage
   by('explain').textContent='Keep your face centered. Follow each prompt slowly.'
   ask('Allow the front camera')
-  const fail=message=>{if(current()&&present())failed(message)}
+  const fail=(message,reason)=>{if(current()&&present())failed(message,reason)}
   let limitMessage='The front camera did not start. Check Safari camera access and try again.'
   timeout=setTimeout(()=>fail(limitMessage),45000)
   let captured
@@ -254,9 +264,14 @@ async function runScan({creating,live,reference,present,passed,failed}){
     // Permission and initial model download have their own bounded wait.
     clearTimeout(timeout)
     const started=performance.now()
-    let previousStep=0
+    let previousCue=-1,lastReading=0,firstReading,readingIssue,tooDarkSince
     limitMessage='The front camera did not provide a clear view in time. Please retry.'
-    timeout=setTimeout(()=>fail(limitMessage),45000)
+    // A stopped camera, permission problem or missing face proves nothing
+    // about a replay. Only a fresh, matched view held through a movement
+    // deadline can be reported as an incomplete challenge on this iPad.
+    const elapsed=()=>fail(limitMessage,readingIssue||(
+      lastReading-firstReading>=8000 && performance.now()-lastReading<3500?'challenge':'unavailable'))
+    timeout=setTimeout(elapsed,45000)
     const updateClock=()=>{
       const seconds=Math.max(0,Math.ceil((45000-(performance.now()-started))/1000))
       by('remaining').textContent=seconds+'s left'
@@ -268,25 +283,34 @@ async function runScan({creating,live,reference,present,passed,failed}){
     for(const name of ['progress','gesture','feedback','remaining'])by(name).hidden=false
     const guide=prompt=>{
       if(!current())return
-      if(prompt.step!==previousStep){
-        by('stage').textContent=stage+' · Step '+prompt.step+' of 5'
+      readingIssue=prompt.issue
+      if(deviceCase==='dim'&&readingIssue==='dim'){
+        tooDarkSince??=performance.now()
+        if(performance.now()-tooDarkSince>=1200)return fail(prompt.feedback,'dim')
+      }else tooDarkSince=undefined
+      if(prompt.observed&&prompt.step>=2){
+        lastReading=performance.now()
+        firstReading??=lastReading
+      }
+      limitMessage=prompt.issue?prompt.feedback+'. Please retry.':prompt.timeout
+      if(prompt.cue!==previousCue){
+        by('stage').textContent='Step '+prompt.step+' of 5'+(prompt.turn?' · Arrow '+prompt.turn+' of 2':' · '+stage)
         for(const [i,bar] of Array.from(by('progress').children).entries()){
           bar.className=i+1<prompt.step?'done':i+1===prompt.step?'current':''
         }
         ask(prompt.title)
-        by('explain').textContent=prompt.help
+        by('explain').textContent=media.hidden?prompt.help:'Stay out of view. Let the timer finish without following the prompts yourself.'
         by('gesture').dataset.icon=prompt.icon
-        limitMessage=prompt.timeout
         if(prompt.accepted)ring?.()
-        previousStep=prompt.step
+        previousCue=prompt.cue
       }
       const feedback=by('feedback')
       if(feedback.textContent!==prompt.feedback)feedback.textContent=prompt.feedback
-      feedback.dataset.state=prompt.accepted?'success':prompt.step===4?'attention':'normal'
+      feedback.dataset.state=prompt.issue?'quality':prompt.accepted?'success':prompt.step===4?'attention':'normal'
     }
     captured=await engine.verify(video,attempt.signal,reference,guide)
     if(!current()||!present())return
-    if(performance.now()-started>=45000)return fail(limitMessage)
+    if(performance.now()-started>=45000)return fail(limitMessage,'unavailable')
     if(!(captured instanceof Float32Array)||captured.length!==128)return fail('Please try again with even lighting.')
     passed(captured)
   }catch(err){
@@ -297,11 +321,14 @@ async function runScan({creating,live,reference,present,passed,failed}){
       NotFoundError:'This device has no available front camera.',
       NotReadableError:'Close other apps using the camera and try again.',
     }
-    fail(err.feedback || errors[err.name] || 'Could not start the face check. Check your connection and try again in Safari.')
+    fail(err.feedback || errors[err.name] || 'Could not start the face check. Check your connection and try again in Safari.',err.reason)
   }finally{captured?.fill(0)}
 }
 
 by('demo').onclick=()=>newTrial(false)
+by('checkDevice').onclick=()=>{
+  if(page==='welcome'&&document.body.classList.contains('station-only')&&!document.hidden)newTrial(true,true)
+}
 export const beginLive=()=>newTrial(true)
 export { openGuide, clearTrial, show }
 by('diagnostic').onclick=async()=>{
@@ -321,7 +348,7 @@ by('closeGuide').onclick=by('exit').onclick=clearTrial
 by('agree').onchange=()=>by('create').disabled=!by('agree').checked
 by('create').onclick=()=>check(true)
 by('go').onclick=()=>check()
-by('cancel').onclick=()=>pilot.active || (trial?.live && !trial.template) ? clearTrial() : enter()
+by('cancel').onclick=()=>pilot.active || trial?.checks || (trial?.live && !trial.template) ? clearTrial() : enter()
 by('confirm').onclick=confirmTrial
 by('decline').onclick=enter
 document.querySelector('.keys').onclick=e=>{

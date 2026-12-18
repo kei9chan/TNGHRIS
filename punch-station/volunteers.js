@@ -184,7 +184,7 @@ export function volunteers({show,home,scan}){
   }
   function ready(s){
     panel(s,s.enroll?'Set up your test face':'Test clock-'+s.action,
-      'Stay alone in the frame. Follow all five steps. Open your eyes after two seconds or at the chime.',
+      'Stay alone in the frame. Follow both arrows and face forward between turns. At step 4, close both eyes for two seconds or until the chime.',
       'Start face check',()=>{
         if(!current(s))return
         clearTimeout(timer)
