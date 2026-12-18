@@ -1,3 +1,4 @@
+import {usePhotoActions} from '../attendance/MoaPhotoReview';
 import {parseLocalCalendarDate} from '../../utils/calendarDate';
 import ApprovalWidget from './ApprovalWidget';
 import ShiftVarianceInbox from './ShiftVarianceInbox';
@@ -150,6 +151,7 @@ const mapMemoRow = (row: any): Memo => ({
 });
 
 const HRDashboard: React.FC<{ personalServiceAction?: React.ReactNode }> = ({ personalServiceAction }) => {
+    const punchActions = usePhotoActions();
     const { user } = useAuth();
     const removalAction = useEvaluationRemovalAction();
     const { isUserEligibleEvaluator, getCoeAccess } = usePermissions(); // Added hook
@@ -1523,10 +1525,11 @@ const HRDashboard: React.FC<{ personalServiceAction?: React.ReactNode }> = ({ pe
             <ShiftVarianceInbox />
             <ApprovalWidget />
 
-            {(removalAction || personalServiceAction || actionItems.length > 0) ? (
+            {(removalAction || punchActions || personalServiceAction || actionItems.length > 0) ? (
                 <Card title="Action Items">
                     <div className="space-y-4">
                         {removalAction}
+                        {punchActions}
                         {personalServiceAction}
                         {actionItems.map(itemProps => (
                             <ActionItemCard

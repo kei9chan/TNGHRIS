@@ -2,7 +2,7 @@
   "id": "/punch-station/",
   "name": "TNG Punch Station",
   "short_name": "Punch Station",
-  "description": "TNG HRIS attendance station and Gootopia MOA iPad pilot",
+  "description": "TNG HRIS attendance by employee ID or six-digit PIN",
   "scope": "/punch-station/",
   "start_url": "/punch-station/",
   "display": "standalone",

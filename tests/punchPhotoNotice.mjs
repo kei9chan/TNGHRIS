@@ -62,7 +62,7 @@ await page.evaluateOnNewDocument(()=>{
     const p=JSON.parse(options.body)
     if(rpc==='punch_station_status'){
       if(s.offline)throw Error('offline')
-      return Response.json({deviceId:'device',name:'Test station',expiresAt:new Date(Date.now()+86400000).toISOString()})
+      return Response.json({deviceId:'device',moaMatching:true,name:'Test station',expiresAt:new Date(Date.now()+86400000).toISOString()})
     }
     if(rpc==='punch_station_auth'){
       if(p.p_supervisor)return Response.json({supervisor:true,ticket:'preview'})
@@ -70,7 +70,7 @@ await page.evaluateOnNewDocument(()=>{
       return Response.json({name:'Sample',ticket:'mock',state:s.state,requiresClock:true})
     }
     if(rpc==='punch_station_supervisor_action')return Response.json(null)
-    if(rpc==='punch_station_submit_checked'&&p.p_photo_check==='unavailable'){
+    if(rpc==='punch_station_submit_moa'&&p.p_photo_check==='unavailable'){
       s.submissions.push([p.p_action,p.p_photo.startsWith('/9j/'),p.p_offline_badge!==null])
       return Response.json({status:p.p_offline_badge?'Pending HR verification':'Accepted',timestamp:new Date().toISOString()})
     }
@@ -128,7 +128,7 @@ try{
   await wait('System Online')
   await wait('Offline prepared')
   await wait('One photo per punch')
-  await wait('AI checks for missing or multiple faces')
+  await wait('AI compares ID and PIN')
   await wait('Clock only for yourself.')
   await fits()
   await snap('standby')

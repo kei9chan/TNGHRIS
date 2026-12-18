@@ -469,6 +469,8 @@ const AppRoutes: React.FC = () => {
             <Route path="service-charge" element={<ProtectedRoute><ServiceChargeSetupPage /></ProtectedRoute>} />
             <Route path="payroll-prep" element={<ProtectedRoute><PayrollAccessPage staffOnly /></ProtectedRoute>} />
             <Route path="exceptions" element={<ProtectedRoute><AttendanceExceptions /></ProtectedRoute>} />
+            <Route path="punch-station" element={<ProtectedRoute><AttendanceDevices station="settings" /></ProtectedRoute>} />
+            <Route path="punch-review" element={<ProtectedRoute><AttendanceDevices station="review" /></ProtectedRoute>} />
             <Route path="attendance-devices" element={<ProtectedRoute><AttendanceDevices /></ProtectedRoute>} />
             <Route path="missed-punches" element={<ProtectedRoute><MissedPunches /></ProtectedRoute>} />
             <Route path="attendance-pulse" element={<ProtectedRoute><AttendancePulsePage /></ProtectedRoute>} />

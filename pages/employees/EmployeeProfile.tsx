@@ -495,7 +495,7 @@ const EmployeeProfile: React.FC = () => {
             />
 
             {isMyProfile && (!resolvedEmployeeId || resolvedEmployeeId === userToView.id) &&
-                <PunchStationProfile key={'punch-'+userToView.id} />}
+                <PunchStationProfile employeeId={userToView.id} name={userToView.name} key={'punch-'+userToView.id} />}
             {isMyProfile && <><NoticeEmailContact key={'notice-'+userToView.id}/><TelegramSetup key={userToView.id} /></>}
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

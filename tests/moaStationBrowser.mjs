@@ -5,18 +5,52 @@ import {createServer} from 'node:http'
 import {once} from 'node:events'
 import chrome from '@sparticuz/chromium'
 import puppeteer from 'puppeteer-core'
-import {parallelPilot} from './moaFixture.mjs'
-import {guidedBlink} from './moaGuidedBlink.mjs'
+import {build} from 'esbuild'
 
 const nav=await readFile('constants.ts','utf8')
 assert.match(nav,/name: 'Operations Station'.*\n\s*\{ name: 'Punch Station', path: '\/punch-station\/'/)
 const manifest=JSON.parse(await readFile('dist/punch-station/manifest.webmanifest','utf8'))
 for(const field of ['id','scope','start_url']) assert.equal(manifest[field],'/punch-station/')
 assert.equal(manifest.display,'standalone')
+// Exercise the real settings, dashboard actions and profile with isolated RPCs.
+const {outputFiles}=await build({
+  stdin:{loader:'tsx',resolveDir:process.cwd(),contents:`
+    import React from 'react'
+    import {createRoot} from 'react-dom/client'
+    import {BrowserRouter} from 'react-router-dom'
+    import Controls from './pages/payroll/AttendanceDevices'
+    import Profile from './components/employees/PunchStationProfile'
+    import {usePhotoActions} from './components/attendance/MoaPhotoReview'
+    import {sample} from './punch-station/photoAudit'
+    window.sample=sample
+    function Actions(){return usePhotoActions()}
+    const station=location.pathname.slice(1)
+    createRoot(document.getElementById('root')).render(<BrowserRouter>
+      {station==='profile'?<Profile name="Example" employeeId="e"/>:station==='home'?<Actions/>:<Controls station={station}/>}
+    </BrowserRouter>)
+  `},
+  bundle:true,platform:'browser',write:false,define:{'import.meta.env.VITE_SUPABASE_URL':'""','import.meta.env.VITE_SUPABASE_ANON_KEY':'"test"'},
+  plugins:[{name:'local',setup(b){
+    b.onResolve({filter:/services\/(attendanceChannels|employeeAttendance|biometricImport|supabaseClient)$|hooks\/useAuth$|^exceljs$/},()=>({path:'mock',namespace:'mock'}))
+    b.onLoad({filter:/.*/,namespace:'mock'},()=>({contents:`
+      export const useAuth=()=>({user:{id:'test',role:sessionStorage.role}})
+      export const supabase=window.sb
+      export const getExceptionAdmin=async()=>({employees:[]})
+      export const normalizeBiometricRows=parseInt,parseDelimited=parseInt
+      export const channelRpc=(...args)=>window.rpc(...args)`}))
+  }}]
+})
 const server=createServer(async(req,res)=>{
   try{
     const route=new URL(req.url,'http://localhost').pathname
-    if(req.method!=='GET'|| !/^\/(assets|punch-station)\//.test(route))throw Error()
+    if(req.method!=='GET')throw Error()
+    if(['/home','/review','/settings','/profile'].includes(route)){
+      res.setHeader('Content-Type','text/html')
+      return res.end('<div id="root"></div><script src="/mock.js"></script>')
+    }
+    if(route==='/mock.js'){res.setHeader('Content-Type','application/javascript');return res.end(outputFiles[0].contents)}
+    if(route==='/sample.jpg'){res.setHeader('Content-Type','image/jpeg');return res.end(await readFile('node_modules/@vladmandic/face-api/demo/sample5.jpg'))}
+    if( !/^\/(assets|punch-station)\//.test(route))throw Error()
     const file='dist'+route+(route.endsWith('/')?'index.html':'')
     const data=await readFile(file)
     const type=({html:'text/html',css:'text/css',js:'application/javascript',wasm:'application/wasm',json:'application/json',webmanifest:'application/manifest+json',png:'image/png'})[file.split('.').at(-1)]
@@ -29,222 +63,117 @@ await once(server,'listening')
 const host='http://127.0.0.1:'+server.address().port
 const browser=await puppeteer.launch({executablePath:process.env.TNG_TEST_CHROMIUM_PATH||await chrome.executablePath(),args:[...chrome.args,'--disable-webgl'],headless:'shell'})
 const page=await browser.newPage()
-const errors=[],rpc=[],assets=[]
-const fixture=await parallelPilot()
-let slot
+const errors=[]
 page.on('pageerror',e=>errors.push(e.message))
 await page.setRequestInterception(true)
-page.on('request',async r=>{
-  const url=new URL(r.url())
-  if(url.pathname.endsWith('/rpc/moa_volunteer_station')&&r.method()==='POST'){
-    const p=JSON.parse(r.postData())
-    if(Object.keys(p).sort().join(',')!=='p_action,p_code,p_consent,p_key,p_ticket'||p.p_key!==slot||r.postData().length>350)errors.push('Unexpected volunteer payload')
-    const result=await fixture.kiosk(p.p_action,p.p_code,p.p_ticket,p.p_consent,p.p_key)
-    return r.respond({status:200,headers:{'Access-Control-Allow-Origin':host},contentType:'application/json',body:JSON.stringify(result)})
-  }
-  if(url.pathname.endsWith('/rpc/moa_pilot_check')&&r.method()==='POST'){
-    const payload=JSON.parse(r.postData())
-    rpc.push(Object.keys(payload).sort().join(','))
-    if(payload.p_code==='112233445566AABB'&&!slot){
-      slot=payload.p_key
-      await fixture.db.exec("set test.hr='HR Manager';set test.scope='defed16d-7e65-4570-b9f2-183955d143aa'")
-      await fixture.one("update punch_station.moa_pilot set device_hash=punch_station.hash('moa-install:'||$1),valid_until=now()+interval '30 days' returning true as value",[slot])
-      await fixture.admin()
-      await fixture.hr('start',null,true)
-      fixture.invite=(await fixture.hr('invite',fixture.uid(1),true)).invitation
-      await fixture.tablet()
-    }
-    const ok=slot&&payload.p_key===slot
-    return r.respond({status:200,headers:{'Access-Control-Allow-Origin':host},contentType:'application/json',
-      body:JSON.stringify({active:!!ok,serverTime:new Date().toISOString(),expires:new Date(Date.now()+2592e6).toISOString()})})
-  }
-  if(r.method()==='OPTIONS'&&(url.pathname.endsWith('/rpc/moa_pilot_check')||url.pathname.endsWith('/rpc/moa_volunteer_station')))return r.respond({status:204,headers:{'Access-Control-Allow-Origin':host,'Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST'}})
-  if(r.method()!=='GET'||url.origin!==host){ errors.push(r.method()+' '+url.pathname);return r.abort() }
-  assets.push(url.pathname)
-  return r.continue()
+page.on('request',r=>{
+  if(r.url().startsWith(host+'/')&&r.method()==='GET'||r.url().startsWith('blob:')||r.url().startsWith('data:'))return r.continue()
+  errors.push('External request');return r.abort()
 })
-const go=()=>page.goto(host+manifest.start_url)
-const shown=sel=>page.waitForSelector(sel,{visible:true,timeout:12000})
-const click=async sel=>{await shown(sel);await page.click(sel)}
-const msg=sel=>page.$eval(sel,e=>e.textContent)
-const snap=async name=>{if(process.env.MOA_TEST_OUTPUT)await page.screenshot({path:process.env.MOA_TEST_OUTPUT+'/'+name+'.png'})}
-const wait=(sel,text,timeout=12000)=>page.waitForFunction((s,t)=>document.querySelector(s)?.textContent.includes(t),{timeout},sel,text)
+await page.evaluateOnNewDocument(()=>{
+  const bu='defed16d-7e65-4570-b9f2-183955d143aa'
+  const person={id:'e',full_name:'Employee',code:'E1',photo_id:'original',storage_path:'photo'}
+  const check={id:'p',full_name:'Employee',method:'EMPLOYEE_ID_PIN',action:'CLOCK_IN',captured_at:new Date().toISOString(),outcome:'different',storage_path:'photo'}
+  const list={access:true,manager:sessionStorage.role==='Admin',missing:1,pending:1,approved:0,flags:1,history:[],checks:[check],people:[person,{...person,id:'b',storage_path:null}]}
+  window.crop=async(x=147,y=723,size=648,scale=480,quality=.92)=>{
+    const image=await createImageBitmap(await (await fetch('/sample.jpg')).blob())
+    const c=document.createElement('canvas')
+    c.width=c.height=scale
+    c.getContext('2d').drawImage(image,x,y,size,size,0,0,scale,scale)
+    image.close()
+    return new Promise(r=>c.toBlob(r,'image/jpeg',quality))
+  }
+  const table={select:()=>table,eq:()=>table,order:()=>table,limit:()=>table,maybeSingle:async()=>({}),insert:async()=>{
+    list.people[1].storage_path='replacement';list.missing--;list.pending++;return {}
+  }}
+  window.sb={from:()=>table,storage:{from:()=>({download:async()=>({data:await crop()}),upload:async()=>({})})}}
+  window.rpc=async(r,p)=>{
+    if(r==='my_punch_station')return {hasPin:false,enabled:true}
+    if(r==='punch_station_admin')return {captures:[]}
+    if(r==='get_attendance_channel_admin')return {devices:[],sites:[{id:'site',name:'MOA',business_unit_id:bu}],businessUnits:[{id:bu,name:'MOA'}],mappings:[]}
+    if(r==='punch_station_photo')return 'AAAA'
+    if(r!=='punch_moa_review')throw Error('unexpected request')
+    if(p.p_action==='approve'&&p.p_vector?.length===128&&p.p_id==='e'&&p.p_photo==='original'){
+      window.approved=p.p_vector.slice()
+      list.pending--;list.approved++;person.approved_at=new Date().toISOString()
+    }
+    if(p.p_action==='cleared'&&p.p_id==='p'&&p.p_note==='Checked'){
+      list.checks=[];list.flags=0
+    }
+    return structuredClone(list)
+  }
+})
+page.setDefaultTimeout(13000)
+const view=async path=>{await page.goto(host+path)}
+const wait=t=>page.waitForFunction(t=>document.body.innerText.includes(t),{},t)
+const click=async t=>{
+  const button=await page.waitForFunction(t=>[...document.querySelectorAll('button')].find(b=>!b.disabled&&b.innerText.includes(t)),{},t)
+  await button.click();await button.dispose()
+}
 try{
-  await page.evaluateOnNewDocument(()=>{navigator.mediaDevices.getUserMedia=async()=>{throw Error('Test camera is offline')}})
-  await go()
-  await shown('#live')
-  assert.equal(await msg('#startLabel'),'Install on iPad')
-  assert.equal(await page.$eval('#checkDevice',e=>getComputedStyle(e).display),'none')
-  for(const [width,height] of [[1024,768],[820,1180],[1180,820],[768,1024],[390,844],[1024,670]]){
-    await page.setViewport({width,height})
-    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.querySelector('#demo').getBoundingClientRect().bottom<=innerHeight),true,'layout '+width)
-    if(width===1024&&height===768||width===820)await snap('home-'+width)
+  for(const suffix of ['','?mode=profile','?mode=scan-test','?mode=badge']){
+    await view('/punch-station/'+suffix)
+    await wait('Set up this tablet')
+    assert.doesNotMatch(await page.evaluate(()=>document.body.innerText),/volunteer|practice|sample|test/i)
   }
-  await page.setViewport({width:1024,height:768})
-  await click('#live')
-  await shown('#panel-install')
-  await snap('instructions')
-  await click('#step-pair')
-  assert.equal(await msg('#pairAction'),'Show installation steps')
-  assert.equal(rpc.length,0)
-  await click('#closeGuide')
-  await click('#demo')
-  await page.keyboard.type('0000')
-  assert.equal(await page.$eval('#go',e=>e.disabled),true)
-  await page.keyboard.type('00')
-  await click('#go')
-  assert.match(await msg('#tip'),/Try again/)
-  for(const label of ['in','out']){
-    await shown('#go')
-    await page.keyboard.type('102480')
-    await click('#go')
-    await shown('#confirm')
-    assert.match(await msg('#confirm'),new RegExp('clock '+label))
-    await click('#confirm')
-    assert.match(await msg('#detail'),/No attendance record/)
-    await click('#again')
-  }
-  assert.equal(rpc.length,0)
-  assert.ok(!assets.some(url=>url.includes('/vision/')))
-  console.log('PASS: separate launch, six layouts, wrong ID, practice in/out, no network writes or model loading.')
-  await page.goto(host+'/punch-station/?mode=profile')
-  await guidedBlink({page,click,wait,shown,msg,snap,profile:true})
-  assert.equal(rpc.length,0)
-  assert.deepEqual(errors,[])
-  await page.setUserAgent('Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15')
-  await page.evaluateOnNewDocument(()=>Object.defineProperty(navigator,'standalone',{value:true}))
-  await go()
-  await click('#live')
-  await shown('#pairCode')
-  await page.type('#pairCode','1111 2222 3333 4444')
-  await click('#pairAction')
-  await wait('#pairState','invalid')
-  await page.type('#pairCode','1122 3344 5566 aabb')
-  await click('#pairAction')
-  await wait('#pairState','is paired')
-  assert.match(slot,/^[a-f0-9]{64}$/)
-  await go()
-  await click('#live')
-  await wait('#pairState','is paired')
-  await click('#pairAction')
-  await click('#beginStation')
-  await wait('#startLabel','Test my face')
-  assert.equal(await page.$eval('#how',e=>getComputedStyle(e).display),'none')
-  await shown('#vPunch')
-  await snap('paired')
-  await click('#checkDevice')
-  for(const [width,height] of [[1024,768],[1024,670],[1180,820],[1024,768]]){
-    await page.setViewport({width,height})
-    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
-      document.querySelector('#endChecks').getBoundingClientRect().bottom<=innerHeight),'device checks '+height)
-  }
-  await snap('start-checks')
-  await click('#endChecks')
-  await click('#live')
-  assert.equal(await page.$eval('#create',e=>e.disabled),true)
-  const vendorSample=await readFile('node_modules/@vladmandic/face-api/demo/sample5.jpg','base64')
-  await page.evaluate(async ([data,replay])=>{
-    const pixels=Uint8Array.from(atob(data), c=>c.charCodeAt(0))
-    const image=await createImageBitmap(new Blob([pixels],{type:'image/jpeg'}))
-    const canvas=document.createElement('canvas')
-    canvas.width=canvas.height=480
-    const ctx=canvas.getContext('2d')
-    // At detector size 416 this crop is strong at 0, weak near 10 and can
-    // disappear at 12 pixels of drift. The subject never leaves the frame.
-    const drift=[0,4,8,10,12,14,20,26,32,24,16,12,10,8,4,0,-4,-8,-12,-4]
-    const shifted=i=>ctx.drawImage(image,147+drift[i%drift.length],723,648,648,0,0,480,480)
-    window.driftFrames=0
-    // Entirely in memory. Record a short moving crop of the vendor fixture,
-    // then play it back independent of the challenge or camera controller.
-    let clip
-    if(replay){
-      const stream=canvas.captureStream(12)
-      const chunks=[],rec=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp8',videoBitsPerSecond:6000000})
-      rec.ondataavailable=e=>chunks.push(e.data)
-      const stopped=new Promise(resolve=>{rec.onstop=resolve})
-      rec.start()
-      for(let i=0;i<drift.length;i++){
-        shifted(i)
-        await new Promise(r=>setTimeout(r,85))
-      }
-      rec.stop()
-      await stopped
-      stream.getTracks().forEach(t=>t.stop())
-      clip=document.createElement('video')
-      clip.muted=true;clip.loop=true;clip.playsInline=true
-      clip.src=URL.createObjectURL(new Blob(chunks,{type:'video/webm'}))
-      await clip.play()
-      window.fixtureClip=clip
+  await view('/profile')
+  await wait('Set my PIN')
+  await wait('Upload profile photo')
+  assert.doesNotMatch(await page.evaluate(()=>document.body.innerText),/enroll|pilot|practice/i)
+  await page.evaluate(()=>sessionStorage.role='HR Staff')
+  await view('/home')
+  await wait('Missing photos (1)')
+  assert.equal(await page.$eval('a',a=>a.pathname),'/payroll/punch-review')
+  await view('/settings')
+  await wait('require Admin')
+  await view('/review#flags')
+  await wait('Possible mismatch')
+  assert.equal(await page.$('select[aria-label="New ID station site"]'),null)
+  await click('View photos')
+  await page.waitForSelector('img[alt="Punch capture"]')
+  await page.waitForSelector('img[alt="Employee profile"]')
+  await page.type('textarea','Checked')
+  await click('Clear photo flag')
+  await wait('No punches need review')
+  await page.evaluate(()=>sessionStorage.role='Admin')
+  await view('/home')
+  await wait('Missing photos (1)')
+  assert.equal(await page.$eval('a',a=>a.pathname),'/payroll/punch-station')
+  await view('/settings')
+  await wait('Upload profile photo')
+  await wait('Register and pair ID station')
+  assert.equal(await page.$eval('select[aria-label="New ID station site"]',e=>e.value),'site')
+  await page.evaluate(async()=>{
+    const file=new File([await crop()],'portrait.jpg',{type:'image/jpeg'})
+    const data=new DataTransfer();data.items.add(file)
+    const input=document.querySelector('input[type=file]');input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}))
+  })
+  await wait('Nothing here yet')
+  await click('Awaiting approval')
+  await click('Verify photo')
+  await click('Approve photo')
+  await page.waitForFunction(()=>window.approved?.length===128)
+  const metrics=await page.evaluate(async()=>{
+    const measure=async blob=>{
+      const r=await sample(blob)
+      if(!r.vector)return null
+      return Math.hypot(...r.vector.map((v,i)=>v-approved[i]))
     }
-    window.scene='dark'
-    navigator.mediaDevices.getUserMedia=async opts=>{
-      if(opts.audio!==false||opts.video.facingMode.exact!=='user')throw Error('Wrong camera')
-      const draw=()=>{
-        if(window.multiple)return ctx.drawImage(image,0,0,480,480)
-        if(window.scene==='clip')return ctx.drawImage(clip,0,0)
-        if(window.scene==='drift')return shifted(window.driftFrames++)
-        if(window.scene==='photo')return ctx.drawImage(image,147,723,648,648,0,0,480,480)
-        ctx.fillStyle={dark:'#000',glare:'#fff',blank:'#939393'}[window.scene]
-        ctx.fillRect(0,0,480,480)
-      }
-      draw()
-      const feed=canvas.captureStream(20)
-      window.track=feed.getVideoTracks()[0]
-      const timer=setInterval(()=>window.track.readyState==='live'?draw():clearInterval(timer),75)
-      return feed
+    const same=await measure(await crop(140,720,660,360,.65))
+    let different=0,similar=0,inconclusive=0
+    for(const [x,y,s] of [[1504,554,440],[1190,350,340],[680,555,440],[849,235,354]]){
+      const gap=await measure(await crop(x-s/2,y-s/2,s))
+      if(gap===null)inconclusive++
+      else if(gap<.47)similar++
+      else different++
     }
-  },[vendorSample,process.env.MOA_FULL_REPLAY==='1'])
-  await click('#agree')
-  await click('#create')
-  await wait('#feedback','Too dark',42000)
-  await page.evaluate(()=>{window.scene='glare'})
-  await wait('#feedback','Too bright',12000)
-  await page.evaluate(()=>{window.scene='blank'})
-  await wait('#feedback','inside the guide',12000)
-  await page.evaluate(()=>{window.scene='photo'})
-  await wait('#stage','Arrow 1',22000)
-  const arrow=await msg('#ask')
-  assert.match(arrow,/Turn (left|right)/i)
-  await page.evaluate(()=>{window.scene='drift'})
-  await page.waitForFunction(()=>window.driftFrames>=20)
-  assert.equal(await page.$eval('#scan',e=>e.hidden),false)
-  assert.match(await msg('#stage'),/Arrow 1/)
-  await page.evaluate(()=>{window.scene='blank'})
-  await wait('#feedback','inside the guide')
-  assert.equal(await page.evaluate(()=>window.track.readyState),'live')
-  await page.evaluate(()=>{window.scene='photo'})
-  await wait('#ask',arrow)
-  await page.waitForFunction(()=>!document.querySelector('#feedback').textContent.includes('inside the guide'))
-  assert.match(await msg('#stage'),/Arrow 1/)
-  console.log('PASS: vendor sample pan, temporary occlusion, same turn after reacquisition and no movement credit for drift.')
-  if(process.env.MOA_FULL_REPLAY==='1'){
-    await page.evaluate(()=>{window.scene='clip'})
-    await page.waitForFunction(()=>window.fixtureClip.currentTime>0.3)
-    await new Promise(r=>setTimeout(r,4400))
-    assert.equal(await page.$eval('#scan',e=>e.hidden),false)
-    assert.match(await msg('#stage'),/Arrow 1/)
-    await page.evaluate(()=>{window.fixtureClip.pause();URL.revokeObjectURL(window.fixtureClip.src)})
-    console.log('PASS: actual WebM playback from translated vendor still stalled at turn one with local models.')
-  }
-  assert.equal(await page.evaluate(()=>window.faceapi.tf.getBackend()),'wasm')
-  assert.equal(assets.filter(url=>url.endsWith('.wasm')).length,1)
-  await page.evaluate(()=>{window.multiple=true})
-  await wait('#detail','More than one face',20000)
-  assert.equal(await page.evaluate(()=>window.track.readyState),'ended')
-  assert.equal(assets.filter(url=>url.endsWith('.bin')).length,3)
-  assert.ok(rpc.every(fields=>fields==='p_code,p_key'))
-  await page.setViewport({width:768,height:1024})
-  await shown('#stopped')
-  assert.match(await msg('#pauseReason'),/rotated/)
-  console.log('PASS: code, reconnect, consent, real local models with test pattern, multi-face refusal, camera shutdown and rotation pause.')
-  await guidedBlink({page,go,click,wait,shown,msg,snap,fixture})
-  assert.ok(rpc.every(fields=>fields==='p_code,p_key'))
-  await page.goto(host+'/punch-station/?mode=badge')
-  await shown('input[aria-label="Device pairing token"]')
-  assert.ok((await page.evaluate(()=>document.body.innerText)).includes('Camera off'))
+    approved.fill(0)
+    return {same: same!==null&&same<.47,different,similar,inconclusive}
+  })
+  console.log('Vendor still crops only:',metrics)
+  assert.ok(metrics.same&&metrics.different>0&&metrics.similar===0)
   assert.deepEqual(errors,[])
-  console.log('PASS: badge/PIN setup preserved, no unexpected writes or errors.')
-}catch(error){
-  console.error(error.message,errors,await page.evaluate(()=>document.body.innerText.slice(0,600)))
-  process.exitCode=1
-}finally{await browser.close();server.close();await fixture.db.close()}
+  console.log('PASS: live-only routes, profile upload, HR action links, settings boundaries, human flag resolution, MOA site and approved photo inference.')
+}catch(e){
+  console.error(errors,await page.evaluate(()=>document.body.innerText.slice(0,650)));throw e
+}finally{await browser.close();server.close()}

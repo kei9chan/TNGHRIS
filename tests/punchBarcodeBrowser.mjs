@@ -78,7 +78,7 @@ try{
   await page.select('select[aria-label="Employee for ID or PIN"]','1')
   await page.type('input[placeholder^="Reason"]','Issue ID')
   await page.type('input[aria-label="Barcode or badge value"]','DEMO0001')
-  await wait('reserved for tests')
+  await wait('code is reserved')
   assert.equal(await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Save credential change').disabled),true)
   await click('Generate barcode')
   await click('Save credential change')
@@ -99,14 +99,18 @@ try{
     window.fetch=async (url,o)=>{
       if(!String(url).includes('/rpc/'))return oldFetch(url,o)
       const p=JSON.parse(o.body)
-      if(url.endsWith('/punch_station_status'))return Response.json({deviceId:'station',expiresAt:new Date(Date.now()+86400000).toISOString()})
+      if(url.endsWith('/punch_station_status'))return Response.json({deviceId:'station',moaMatching:true,expiresAt:new Date(Date.now()+86400000).toISOString()})
       if(url.endsWith('/punch_station_auth')){
         s.auth.push(p.p_badge===badge&&p.p_employee_code===null&&p.p_pin===null&&!p.p_supervisor)
         return Response.json({name:'Test',requiresClock:true,ticket:'mock',state:'not_started'})
       }
-      if(url.endsWith('/punch_station_submit_checked')){
+      if(url.endsWith('/punch_station_submit_moa')){
         s.submits.push([p.p_photo_check,p.p_action,p.p_photo.startsWith('/9j/'),p.p_ticket])
-        return Response.json({status:'Accepted',timestamp:new Date().toISOString()})
+        return Response.json({id:p.p_id,auditJob:p.p_photo_check==='one'?'mock-job':null,status:'Accepted',timestamp:new Date().toISOString()})
+      }
+      if(url.endsWith('/punch_station_finish_moa')){
+        s.audit=[p.p_vector?.length,p.p_issue,p.p_job]
+        return Response.json({})
       }
       throw Error('Unexpected write')
     }
@@ -145,16 +149,10 @@ try{
   },badge,label,demo,process.env.TEST_BARCODE_PNG||'')
   const url=host+'/punch-station/'
   await page.goto(url+'?mode=scan-test')
-  await wait('Try the ID scanner')
+  await wait('Set up this tablet')
+  assert.doesNotMatch(await page.evaluate(()=>document.body.innerText),/sample|test|practice|volunteer/i)
   await page.setViewport({width:820,height:1180})
-  await snap('sample')
-  await click('Start test scan')
-  await wait('Sample ID read successfully')
   const stats=()=>page.evaluate(()=>[sc.auth.length,sc.submits.length,sc.snaps,sc.tracks.filter(t=>t.readyState==='live').length])
-  assert.deepEqual(await stats(),[0,0,0,0])
-  await page.evaluate(()=>sc.source='real')
-  await click('Scan again')
-  await wait('This test accepts only')
   assert.deepEqual(await stats(),[0,0,0,0])
   await page.evaluate(()=>localStorage.setItem('punch-device','test-only'))
   await page.goto(url)
@@ -190,7 +188,7 @@ try{
     await click('Scan ID barcode')
     await wait('Hello, Test')
     assert.ok(await page.evaluate(()=>sc.auth.every(Boolean)&&sc.tracks.every(t=>t.readyState==='ended')))
-    await wait('AI checks for missing or multiple faces')
+    await wait('AI compares ID and PIN')
     if(which!=='one')await page.waitForFunction(()=>window.faceapi?.nets.tinyFaceDetector.isLoaded)
     await click('Clock In')
     await wait('Your attendance photo was saved')
@@ -198,9 +196,11 @@ try{
     if(which!=='none')await wait('Scan ID barcode')
   }
   assert.deepEqual(await stats(),[3,3,3,0])
-  assert.ok(!assets.some(p=>p.includes('landmark')||p.includes('recognition')))
+  await page.waitForFunction(()=>sc.audit)
+  assert.deepEqual(await page.evaluate(()=>sc.audit),[128,null,'mock-job'])
+  assert.ok(assets.some(p=>p.includes('recognition')))
   assert.deepEqual(errors,[])
-  console.log('PASS: generated HR label → badge auth → exactly one JPEG per punch → on-device single, multiple and missing face results. No identification.')
+  console.log('PASS: generated HR label → badge auth → exactly one JPEG per punch → on-device single, multiple and missing face results. Real on-device descriptor sent only to the simulated MOA comparison.')
 }catch(e){
   console.error(e.message,errors,await page.evaluate(()=>document.body.innerText))
   await snap('test-error')

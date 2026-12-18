@@ -5,7 +5,7 @@ export const sampleBadge = 'DEMO0001'
 const supported = /^[A-Za-z0-9_-]{8,128}$/
 const startHint = 'Fit all the bars across the green line.'
 const noCamera = 'Front camera unavailable. Check camera access and try again.'
-type Props = {onRead:(code:string)=>void, onClose:()=>void, onPin?:(()=>void), practice?:boolean}
+type Props = {onRead:(code:string)=>void, onClose:()=>void, onPin?:(()=>void)}
 
 // Use the camera's native pixels across the guide. The mirrored CSS preview
 // never touches the unmirrored bytes. Keep only a narrow strip in memory.
@@ -26,7 +26,7 @@ function readStrip(video:HTMLVideoElement, ctx:CanvasRenderingContext2D, reader:
   }catch{return}
 }
 
-export function BarcodeScanner({onRead,onClose,onPin,practice}:Props){
+export function BarcodeScanner({onRead,onClose,onPin}:Props){
   const video=useRef<HTMLVideoElement>(null)
   const [hint,setHint]=useState('Starting front camera…')
   const [retry,setRetry]=useState(0)
@@ -99,7 +99,7 @@ export function BarcodeScanner({onRead,onClose,onPin,practice}:Props){
     return ()=>{stop();document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',leave)}
   },[retry])
   return <section className="ps-scanner">
-    <h1>{error?'Unable to scan':practice?'Scan the sample ID':'Show your ID barcode'}</h1>
+    <h1>{error?'Unable to scan':'Show your ID barcode'}</h1>
     <p role="status" className="ps-scan-hint">{hint}</p>
     <div className="ps-scan-stage" hidden={error}>
       <div className="ps-scan-video" style={{aspectRatio:ratio}}>
@@ -110,30 +110,13 @@ export function BarcodeScanner({onRead,onClose,onPin,practice}:Props){
         <div className="ps-aim" aria-hidden="true"/>
       </div>
     </div>
-    <p>{practice?'Test only. No attendance or photos saved.':'Lower your ID after the scan. Your attendance photo is taken only when you punch.'}</p>
+    <p>Lower your ID after the scan. Your attendance photo is taken only when you punch.</p>
     <div className="ps-scan-buttons">
       {error&&<button onClick={()=>setRetry(n=>n+1)}>Retry scan</button>}
       {onPin&&<button onClick={onPin}>Use PIN instead</button>}
       <button className="ps-secondary" onClick={onClose}>Cancel scan</button>
     </div>
   </section>
-}
-
-// Deliberately isolated from pairing, employee lookup, queue and attendance.
-export function BarcodeTest(){
-  const [state,change]=useState<'start'|'scan'|'ok'|'other'>('start')
-  return <main className="punch-station ps-practice">
-    <header><strong>Punch Station</strong><b>Scanner test only</b></header>
-    {state==='scan'?<BarcodeScanner practice onRead={code=>change(code===sampleBadge?'ok':'other')} onClose={()=>change('start')}/>:
-      <section className="ps-scanner">
-        <ScanIcon/>
-        <h1 role="status">{state==='start'?'Try the ID scanner':state==='ok'?'Sample ID read successfully':'Use the sample ID'}</h1>
-        <p>{state==='ok'?'DEMO0001 · Code 128':state==='other'?'This test accepts only DEMO0001.':'Show the DEMO0001 barcode on another screen or a printed card.'}</p>
-        <p className="ps-scan-hint">No attendance, photos or barcode images are saved in this test.</p>
-        <button onClick={()=>change('scan')}>{state==='start'?'Start test scan':'Scan again'}</button>
-        <a href="/punch-station/">Back to Punch Station</a>
-      </section>}
-  </main>
 }
 export function ScanIcon(){
   return <svg width="34" height="30" viewBox="0 0 34 30" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
