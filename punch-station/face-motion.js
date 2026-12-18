@@ -30,55 +30,52 @@ function closing(sample,base){
 }
 
 export function movement(){
-  // Two independently drawn cues, separated by a variable centered hold.
-  // A fixed left/center/blink clip must not satisfy the second cue. A movement
-  // challenge cannot establish that every possible video will be rejected.
+  // Never reveal the second target until the first turn and a fresh,
+  // randomly timed return to neutral have been verified.
   const random=crypto.getRandomValues(new Uint8Array(3))
   const directions=[random[0],random[1]].map(value=>value>127?1:-1)
   const settle=300+random[2]*1.6
   const turn=i=>directions[i]===1?'left':'right'
-  // Keep eye closure at step four. Both arrows belong to the turn exercise.
-  const steps=[1,2,2,2,3,4,5]
   const titles=['Face the camera','Turn '+turn(0),'Face front and wait',
-    'Turn '+turn(1),'Look forward again','Close both eyes','Open both eyes']
+    'Turn '+turn(1),'Look forward again','Blink slowly','Open both eyes']
   const help=[
-    'Look straight ahead. Keep both eyes open.',
-    'Turn your head a little, then hold. Keep both eyes open.',
-    'Look straight ahead. Wait for the second arrow.',
-    'Follow this arrow too, even if it points the same way.',
-    'Face the camera with both eyes open. Wait for the next step.',
-    'Hold for 2 seconds or until you hear the chime.',
-    'Look straight at the camera. Hold still to finish.'
+    'Look straight at the camera with both eyes open.',
+    'Turn your head slightly toward the arrow.',
+    'Look straight ahead until the next arrow appears.',
+    'Follow this arrow, even if it points the same way.',
+    'Look at the camera and blink once.',
+    'Reopen at the double chime or after a slow blink.',
+    'Keep looking at the camera to finish.'
   ]
   const limits=[
-    'I couldn’t get a clear view of both eyes. Face the light and hold still with both eyes open.',
-    'I missed the first turn. Follow the arrow and hold briefly.',
-    'I needed a pause between turns. Face forward until the next arrow appears.',
-    'I missed the second turn. Follow each arrow, even if they point the same way.',
-    'I couldn’t see both eyes open again. Face the camera directly before closing your eyes.',
-    'I didn’t see both eyes close together. Face the light, wait for the close prompt and hold for two seconds.',
-    'I saw both eyes close. Open them fully and look straight ahead to finish next time.'
+    'I couldn’t see both eyes clearly. Face a light and look straight ahead.',
+    'I missed the first turn. Turn your head slightly toward the arrow.',
+    'I missed the return to center. Face forward until the next arrow.',
+    'I missed the second turn. Wait for the next arrow before turning.',
+    'Return to center after the second arrow.',
+    'I couldn’t confirm a blink. Face the light and close both eyes together at the last step.',
+    'I saw the blink. Open both eyes and face the camera to finish.'
   ]
-  const status=['Finding your eyes','First arrow','First turn detected','Second arrow','Both turns detected','Ready for a slow blink','Both eyes closed ✓']
   const icons=['center',turn(0),'center',turn(1),'center','closed','open']
-  let step=0, first, baseline, feedback=status[0], since, lastTime=-1, hold=false
-  // Keep a missed attempt visible long enough to read it after reopening.
-  let closedEarly,reopening=false
-  let lastMiss='', showUntil=0
-  let samples=[]
-  const reset=()=>{samples=[];since=undefined;hold=false}
-  function holdFor(valid,time,duration){
-    if(!valid){reset();return false}
-    since??=time
-    hold=true
-    return time-since>=duration
+  const status=['Finding your face','Follow the arrow','First turn complete','Follow the next arrow',
+    'Second turn complete','Close both eyes together','Blink detected ✓']
+  let step=0,first,baseline,feedback=status[0],lastTime=-1,closedEarly
+  let mustReopen=false,previous,held=0,samples=[],blinkAt,reminder='',until=0
+  const reset=()=>{previous=undefined;held=0;samples=[];blinkAt=undefined}
+  function advance(){
+    step++;reset();feedback=status[step]
+    return step===titles.length
+  }
+  function hold(time,ms){
+    if(previous!=null)held+=time-previous
+    previous=time
+    return held>=ms
   }
   function calibrate(s,time){
-    // Copy scalars only, never retain a frame or its face vector here.
-    if(samples.length && time-samples.at(-1).time<40)return
+    if(samples.length&&time-samples.at(-1).time<40)return
     samples.push({left:s.left,right:s.right,offset:s.offset,time})
     if(samples.length>7)samples.shift()
-    if(samples.length<3 || time-samples[0].time<160)return
+    if(samples.length<3||time-samples[0].time<160)return
     const base={}
     for(const key of ['left','right','offset'])base[key]=median(samples.map(x=>x[key]))
     if(samples.slice(-3).some(x=>!openComparedTo(x,base)||Math.abs(x.offset-base.offset)>.055))return
@@ -87,14 +84,15 @@ export function movement(){
   return {
     get message(){return titles[step]},
     get prompt(){
-      return {step:steps[step],cue:step,title:titles[step],help:help[step],icon:icons[step],feedback,
+      return {step:Math.min(5,step+1),cue:step,title:titles[step],help:help[step],icon:icons[step],feedback,
         turn:step===1?1:step===3?2:null,accepted:step===6,timeout:limits[step]}
     },
     missing(reason,rewind=false){
-      // After a sustained interruption re-establish neutral, open eyes.
-      // A valid closure may not be joined to a later, unrelated reopening.
-      if(rewind&&step===6){step=4;reopening=true}
-      reset()
+      // Never join a closure and reopening across a tracking interruption.
+      // Preserve only verified time on a short interruption of a head turn.
+      if(step===6||step===5&&rewind){step=4;mustReopen=true}
+      if(rewind||step!==1&&step!==3)reset()
+      previous=undefined
       closedEarly=undefined
       feedback=reason
     },
@@ -102,69 +100,80 @@ export function movement(){
       if(step>=titles.length || !Number.isFinite(time) || time<=lastTime)return false
       lastTime=time
       if(![s.left,s.right,s.offset].every(Number.isFinite)||Math.min(s.left,s.right)<=0){
-        this.missing('Move closer so both eyes are visible')
+        this.missing('Keep both eyes visible',true)
         return false
       }
-      // Do not stitch together two loops of an old one-turn/slow-blink
-      // clip. Ordinary short blinks do not end or advance a turn.
-      if(!reopening&&step>=1&&step<=4&&center(s)&&closing(s,first).both){
-        closedEarly??=time
-        if(time-closedEarly>=425){
-          throw Object.assign(new Error('Early eye closure'),{
-            feedback:'I saw both eyes close before step 4. Follow both arrows first, then wait for the blink prompt.',
-            reason:'sequence'
-          })
-        }
-      }else closedEarly=undefined
       const centered=center(s)
-      let passed=false
-      if(step===0 || step===2 || step===4){
-        const open=step===0 ? usable(s) : openComparedTo(s,first)
-        if(!centered || !open){
+      // Resist stitching a one-turn/blink clip together. An ordinary blink
+      // before the last turn earns no credit and needn't end the attempt.
+      if(step>=1&&step<=3&&centered&&closing(s,first).both){
+        closedEarly??=time
+        if(time-closedEarly>=425)throw Object.assign(new Error('Early eye closure'),{
+          feedback:'Keep your eyes open until you have followed both arrows.',reason:'sequence'
+        })
+      }else closedEarly=undefined
+      if(step===0||step===2){
+        if(!centered||step===2&&Math.abs(s.offset-first.offset)>.07){
+          reset();feedback='Look straight ahead';return false
+        }
+        if(!(step===0?usable(s):openComparedTo(s,first))){
+          reset();feedback='Open both eyes and face the light';return false
+        }
+        feedback=step===0?'Face detected · Hold still':'Stay here for the next arrow'
+        // Calibrate DURING the neutral hold. The old code started another
+        // three-frame calibration only after the random hold had elapsed.
+        const reading=calibrate(s,time)
+        if((step===2&&!hold(time,settle))||!reading)return false
+        if(step===0)first=reading
+        else baseline=reading
+        return advance()
+      }
+      if(step===1||step===3){
+        const delta=(s.offset-first.offset)*directions[step===1?0:1]
+        if(delta<=.115||!usable(s)){
           reset()
-          feedback=!centered?'Look straight ahead':'Open both eyes and face the light'
+          feedback=delta<-.07?'Turn the other way':delta>.115?'Keep both eyes open':'Turn a little farther'
           return false
         }
-        feedback='Both eyes visible · Hold still'
-        if(step===2){
-          // Require a fresh neutral pose between turns, including repeats.
-          // Measure elapsed time separately from the rolling calibration window.
-          if(Math.abs(s.offset-first.offset)>.07){reset();feedback='Return to the center';return false}
-          if(!holdFor(true,time,settle))return false
-        }
-        const reading=calibrate(s,time)
-        if(!reading)return false
-        if(step===0)first=reading
-        else if(step===4){baseline=reading;reopening=false}
-        passed=true
-      }else if(step===1 || step===3){
-        const delta=(s.offset-first.offset)*directions[step===1?0:1]
-        const turned=delta>.115 && usable(s)
-        passed=holdFor(turned,time,140)
-        feedback=turned?'Good · Hold that turn':delta<-.07?'Turn the other way':delta>.115?'Keep both eyes open':'Turn a little farther'
-      }else if(!centered || Math.abs(s.offset-baseline.offset)>.085){
-        reset()
-        feedback='Face the camera straight on'
-      }else if(step===5){
-        const blink=closing(s,baseline)
-        const tooBrief=hold && !blink.both
-        // Two distinct captures guard against a single noisy landmark reading.
-        passed=holdFor(blink.both,time,75)
-        if(tooBrief || (!blink.both && blink.partial)){
-          lastMiss=tooBrief?'Too quick · Hold for two seconds':
-            blink.one?'I saw one eye close · Try both together':'I saw a partial blink · Close both eyes fully'
-          showUntil=time+3000
-        }
-        feedback=blink.both?'Hold both eyes closed':time<showUntil?lastMiss:'Both eyes still look open'
-      }else{
-        passed=holdFor(openComparedTo(s,baseline),time,140)
-        feedback='Both eyes closed ✓'
+        feedback='Good · Hold there'
+        return hold(time,140)&&advance()
       }
-      if(!passed)return false
-      step++
-      reset()
-      feedback=status[step]
-      return step===titles.length
+      // A natural blink on returning from the second target counts. Require
+      // BOTH eyes to fall from independent open baselines on two fresh,
+      // identity-checked frames >=75ms apart, then verify the reopening.
+      if(!centered||Math.abs(s.offset-baseline.offset)>.085){
+        reset();step=4;feedback='Look straight ahead';return false
+      }
+      if(step===6){
+        if(!openComparedTo(s,baseline)){
+          reset();feedback='Open both eyes';return false
+        }
+        feedback='Checking your face'
+        return hold(time,140)&&advance()
+      }
+      const blink=closing(s,baseline)
+      if(mustReopen&&!openComparedTo(s,baseline)){
+        feedback='Open both eyes and look straight ahead';return false
+      }
+      if(step===4&&openComparedTo(s,baseline)){
+        mustReopen=false
+        // Recheck against a fresh open sample without demanding a second pose.
+        baseline={...baseline,left:Math.min(s.left,baseline.left),right:Math.min(s.right,baseline.right)}
+        return advance()
+      }
+      if(step===4)step=5
+      if(blink.both){
+        blinkAt??=time
+        feedback='Both eyes closed'
+        return time-blinkAt>=75&&advance()
+      }
+      if(blinkAt!=null||blink.partial){
+        reminder=blinkAt!=null?'Too quick · Blink more slowly':blink.one?'I saw one eye · Close both':'Close both eyes fully'
+        until=time+2000
+      }
+      blinkAt=undefined
+      feedback=time<until?reminder:'Close both eyes together'
+      return false
     }
   }
 }

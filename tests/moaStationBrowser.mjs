@@ -108,7 +108,7 @@ try{
   assert.ok(!assets.some(url=>url.includes('/vision/')))
   console.log('PASS: separate launch, six layouts, wrong ID, practice in/out, no network writes or model loading.')
   await page.goto(host+'/punch-station/?mode=profile')
-  await guidedBlink({page,click,wait,shown,msg,profile:true})
+  await guidedBlink({page,click,wait,shown,msg,snap,profile:true})
   assert.equal(rpc.length,0)
   assert.deepEqual(errors,[])
   await page.setUserAgent('Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15')

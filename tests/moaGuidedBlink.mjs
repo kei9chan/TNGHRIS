@@ -129,6 +129,7 @@ export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture,pro
     // enough to show coaching. No missing frame may contribute to a hold.
     await page.evaluate(()=>{window.drop='sustained'})
     await wait('#feedback','inside the guide')
+    await snap('guidance')
     const before=await page.evaluate(()=>[window.misses,window.descriptors])
     await page.waitForFunction(n=>window.misses>=n+6,{},before[0])
     assert.equal(await page.evaluate(()=>window.descriptors),before[1])
@@ -142,30 +143,51 @@ export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture,pro
   const untilClose=async(withMisses=false)=>{
     for(const turn of [1,2]){
       await wait('#stage','Arrow '+turn+' of 2')
-      if(withMisses&&turn===2)await recover()
+      if(withMisses){
+        await snap('turn-'+turn)
+        if(turn===2)await recover()
+      }
       const sign=(await msg('#ask')).includes('left')?1:-1
       await set(.33,.29,.17*sign)
       await wait('#ask',turn===1?'Face front and wait':'Look forward')
       await set()
     }
     await set()
-    await wait('#ask','Close both eyes')
-    assert.match(await msg('#stage'),/Step 4 of 5/)
+    await wait('#ask','Blink slowly')
+    assert.match(await msg('#stage'),/Step 5 of 5/)
     if(withMisses)await recover()
   }
   if(profile){
     assert.equal(await page.$eval('#create',e=>e.disabled),true)
     assert.equal(await page.$eval('#how',e=>e.hidden),true)
     await click('#agree')
+    const results=[]
     for(const button of ['#create','#again']){
+      const start=Date.now()
       await click(button)
       await untilClose()
+      if(button==='#create'){
+        for(const [width,height] of [[375,667],[390,844],[768,1024],[820,1180],[1024,768]]){
+          await page.setViewport({width,height})
+          await page.waitForFunction(()=>document.querySelector('#faceGuide').style.width)
+          assert.ok(await page.evaluate(()=>{
+            const bounds=sel=>document.querySelector(sel).getBoundingClientRect()
+            const guide=bounds('#faceGuide'),video=bounds('video'),cue=bounds('#cuePanel')
+            return document.documentElement.scrollWidth<=innerWidth&&bounds('#cancel').bottom<=innerHeight&&
+              video.height>=180&&cue.bottom<=video.top+1&&guide.top>=video.top&&guide.bottom<=video.bottom
+          }),'Profile viewport '+width)
+          if(width===390)await snap('mobile')
+        }
+      }
       await set(.2,.18)
       await wait('#ask','Open both eyes')
       await set()
       await shown(button==='#create'?'#again':'#practiceHome')
       assert.equal(await page.evaluate(()=>window.track.readyState),'ended')
+      results.push(Date.now()-start)
     }
+    await snap('matched')
+    console.log('Synthetic UI elapsed ms including automation and first layout checks',results)
     assert.match(await msg('#practiceMessage'),/Face matched/)
     await click('#repeatPractice')
     assert.equal(await page.$eval('#agree',e=>e.checked),false)
@@ -178,7 +200,7 @@ export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture,pro
   await click('#agree')
   await click('#create')
   await untilClose(true)
-  await wait('#feedback','Both eyes still look open')
+  await wait('#feedback','Close both eyes together')
   for(const [width,height] of [[1024,768],[1180,820],[1024,670],[1024,768]]){
     await page.setViewport({width,height})
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
@@ -190,11 +212,11 @@ export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture,pro
   await wait('#feedback','one eye')
   await set()
   await wait('#feedback','one eye')
-  assert.equal(await page.evaluate(()=>window.tones),0)
+  assert.equal(await page.evaluate(()=>window.tones),4)
   await set(.2,.18)
   await wait('#ask','Open both eyes')
-  assert.match(await msg('#feedback'),/Both eyes closed/)
-  assert.equal(await page.evaluate(()=>window.tones),1)
+  assert.match(await msg('#feedback'),/Blink detected|Open both eyes/)
+  assert.equal(await page.evaluate(()=>window.tones),5)
   await snap('open-both')
   await set()
   await wait('#headline','Reference ready')
@@ -218,9 +240,9 @@ export async function guidedBlink({page,go,click,wait,shown,msg,snap,fixture,pro
   await wait('#feedback','inside the guide')
   await set(.20,.18,0,.65)
   await page.evaluate(()=>{window.drop=null})
-  await wait('#detail','same face at step 4')
+  await wait('#detail','same face at step 5')
   assert.equal(await page.evaluate(()=>window.track.readyState),'ended')
-  assert.equal(await page.evaluate(()=>window.tones),2)
+  assert.equal(await page.evaluate(()=>window.tones),14)
   assert.equal(await page.$eval('#decision',e=>e.hidden),true)
   console.log('PASS: single and sustained detection gaps at turn and blink, same-step recovery, wink, chime, confirmation, cleanup and mismatch refusal.')
 

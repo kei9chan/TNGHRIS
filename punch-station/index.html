@@ -153,14 +153,14 @@
       <section id="practiceHome" hidden>
         <div class="eyebrow">My Profile · Punch Station</div>
         <h1>Personal face test</h1>
-        <p id="practiceMessage">Your temporary face reference has been cleared. No attendance was recorded.</p>
+        <p id="practiceMessage" role="status">Your temporary face reference has been cleared. No attendance was recorded.</p>
         <button class="primary" id="repeatPractice">Try again</button>
         <a class="other" href="/my-profile#punch-station">Back to My Profile</a>
       </section>
       <section id="notice" hidden>
         <div class="eyebrow">Personal camera test</div>
         <h1>One face at a time</h1>
-        <p>Follow two arrows with your head. Face forward between turns. At step 4, close both eyes for two seconds or until the chime. Then try a new match with your own face.</p>
+        <p>Follow two arrows with your head. Face forward between turns, then blink once with both eyes. If you hear the chime, open your eyes. Repeat to test the match.</p>
         <p><b>The front camera captures live images.</b> No photo is saved or uploaded. Your face reference stays on this device until you leave, finish or reach five minutes.</p>
         <label><input type="checkbox" id="agree"><span>I am testing my own face in a private space, away from staff and guests.</span></label>
         <button class="primary" disabled id="create">Start front camera</button>
@@ -178,8 +178,10 @@
       </section>
       <section id="scan" hidden>
         <div id="monitor">
-          <video autoplay muted playsinline></video>
-          <div id="faceGuide" aria-hidden="true"></div>
+          <video autoplay muted playsinline aria-label="Mirrored front camera preview"></video>
+          <div id="faceGuide" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 32h38M30 15 13 32l17 17"/></svg>
+          </div>
           <div id="testMedia" hidden></div>
           <img src="/punch-station/icons/clock-192.png" id="fake" alt="Simulated check" hidden>
         </div>
@@ -195,13 +197,13 @@
               <g class="open"><path d="M4 32q28-37 56 0-28 37-56 0Z"/><circle cx="32" cy="32" r="9"/></g>
             </svg>
           </div>
-          <h1 id="ask" role="status" aria-atomic="true">Look ahead</h1>
-          <p id="explain"></p>
+          <h1 id="ask" aria-live="assertive" aria-atomic="true">Look ahead</h1>
+          <div id="feedback" role="status" aria-atomic="true" hidden></div>
           </div>
           <div id="scanActions">
             <button class="secondary" id="cancel">Cancel check</button>
-            <div id="feedback" hidden></div>
-            <span id="remaining" hidden></span>
+            <p id="explain"></p>
+            <span id="remaining" role="timer" hidden></span>
           </div>
         </div>
       </section>

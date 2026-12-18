@@ -18,7 +18,7 @@ setInterval(refresh,1000)
 let page, trial, timeout, sessionTimer
 let digits='', operation, actionDeadline=0
 // Start audio inside the button gesture for iPadOS. A muted or unsupported
-// device still has the two-second instruction and visual acknowledgement.
+// device still has on-screen guidance and visual acknowledgement.
 function setupChime(signal){
   let context
   try{
@@ -28,16 +28,16 @@ function setupChime(signal){
     signal.addEventListener('abort',()=>{context.close().catch(()=>{})},{once:true})
     context.resume().catch(()=>{})
   }catch{return}
-  return ()=>{
+  return (blink=false)=>{
     if(signal.aborted || context.state!=='running')return
     try{
       const tone=context.createOscillator(), volume=context.createGain()
       const start=context.currentTime
-      tone.frequency.setValueAtTime(750,start)
-      tone.frequency.setValueAtTime(990,start+.105)
+      tone.frequency.setValueAtTime(blink?750:580,start)
+      if(blink)tone.frequency.setValueAtTime(990,start+.105)
       volume.gain.setValueAtTime(.001,start)
-      volume.gain.exponentialRampToValueAtTime(.12,start+.012)
-      volume.gain.exponentialRampToValueAtTime(.001,start+.255)
+      volume.gain.exponentialRampToValueAtTime(blink ? .12 : .055,start+.012)
+      volume.gain.exponentialRampToValueAtTime(.001,start+(blink ? .255 : .09))
       tone.connect(volume)
       volume.connect(context.destination)
       tone.start(start)
@@ -91,6 +91,7 @@ function clearTrial(){
   by('detail').textContent=''
   by('headline').textContent=''
   by('again').onclick=null
+  by('practiceMessage').dataset.state=''
   by('practiceMessage').textContent='Your temporary face reference has been cleared. No attendance was recorded.'
   show(practice?'practiceHome':'welcome')
 }
@@ -201,6 +202,7 @@ async function check(creating=false){
     failed:message=>{
       if(practice){
         clearTrial()
+        by('practiceMessage').dataset.state='failure'
         by('practiceMessage').textContent=message+' The test has been cleared.'
         return
       }
@@ -223,6 +225,7 @@ async function check(creating=false){
         outcome('Reference ready','Blink confirmed. Enter the trial ID to test a fresh face match. Your reference clears when you finish or leave.','Enter trial ID',enter)
       }else if(practice){
         clearTrial()
+        by('practiceMessage').dataset.state='success'
         by('practiceMessage').textContent='Face matched. Both scans are cleared. To enroll, finish registration with HR on the paired iPad.'
       }else offer()
     }
@@ -254,7 +257,7 @@ function frameGuide(signal){
 const recovery={
   dim:'Face a light',glare:'Move into shade',far:'Move back a little',
   near:'Move closer',center:'Center your face',identity:'Face forward',
-  focus:'Face the camera',visibility:'Face the camera'
+  slow:'One moment',blur:'Hold still',focus:'Finding your face',visibility:'Face the camera'
 }
 
 async function runScan({creating,practiceScan=false,live,reference,present,passed,failed,deviceCase}){
@@ -277,6 +280,10 @@ async function runScan({creating,practiceScan=false,live,reference,present,passe
   document.querySelector('.stage').classList.add('scanning')
   by('scan').classList.add('guided')
   by('cuePanel').dataset.state=''
+  by('faceGuide').dataset.state=''
+  by('gesture').dataset.icon='center'
+  by('feedback').textContent=''
+  by('remaining').textContent=''
   const media=by('testMedia')
   if(deviceCase==='photo'||deviceCase==='video'){
     media.textContent=deviceCase==='photo'?'Keep only the photo in view':'Keep only the video in view'
@@ -287,7 +294,11 @@ async function runScan({creating,practiceScan=false,live,reference,present,passe
   by('stage').textContent=stage
   by('explain').textContent='Keep your face centered. Follow each prompt slowly.'
   ask('Allow the front camera')
-  const fail=(message,reason)=>{if(current()&&present())failed(message,reason)}
+  const fail=(message,reason)=>{
+    if(!current()||!present())return
+    by('cuePanel').dataset.state=by('faceGuide').dataset.state='failure'
+    failed(message,reason)
+  }
   let limitMessage='The front camera did not start. Check Safari camera access and try again.'
   timeout=setTimeout(()=>fail(limitMessage),45000)
   let captured
@@ -305,19 +316,21 @@ async function runScan({creating,practiceScan=false,live,reference,present,passe
     track.onended=()=>fail('The camera disconnected.')
     by('camera').textContent='Camera on'
     by('camera').classList.add('on')
+    limitMessage='The camera preview did not start. Close other camera apps and retry.'
+    const loading=import('./self-test.js').then(async engine=>{await engine.ready();return engine}).catch(error=>({error}))
     await video.play()
     if(!current())return
     frameGuide(attempt.signal)
     limitMessage='The camera software took too long to load. Check Wi-Fi and try again.'
     ask('Preparing face check')
     by('explain').textContent='The first check loads the model over Wi-Fi. Your face stays on this device.'
-    const engine=await import('./self-test.js')
-    await engine.ready()
+    const engine=await loading
+    if(engine.error)throw engine.error
     if(!current()||!present())return
     // Permission and initial model download have their own bounded wait.
     clearTimeout(timeout)
     const started=performance.now()
-    let previousCue,closed=false,lastReading=0,firstReading,readingIssue,tooDarkSince
+    let previousCue,announced=0,lastReading=0,firstReading,readingIssue,tooDarkSince
     limitMessage='The front camera did not provide a clear view in time. Please retry.'
     // A stopped camera, permission problem or missing face proves nothing
     // about a replay. Only a fresh, matched view held through a movement
@@ -334,8 +347,14 @@ async function runScan({creating,practiceScan=false,live,reference,present,passe
     const countdown=setInterval(updateClock,1000)
     attempt.signal.addEventListener('abort',()=>clearInterval(countdown),{once:true})
     for(const name of ['progress','gesture','feedback','remaining'])by(name).hidden=false
+    let latest=started
+    const liveCheck=setInterval(()=>{
+      if(performance.now()-latest>8500)fail('Face analysis stopped responding. Reopen the page and try again.','model')
+    },1000)
+    attempt.signal.addEventListener('abort',()=>clearInterval(liveCheck),{once:true})
     const guide=prompt=>{
       if(!current())return
+      latest=performance.now()
       readingIssue=prompt.issue
       if(prompt.paused||prompt.restarted){
         firstReading=undefined
@@ -353,7 +372,9 @@ async function runScan({creating,practiceScan=false,live,reference,present,passe
       }
       limitMessage=prompt.issue?prompt.feedback+'. Please retry.':prompt.timeout
       const cue=prompt.cue+'-'+(prompt.issue||'')
-      if(!prompt.accepted)closed=false
+      if(prompt.restarted)announced=0
+      if(!prompt.accepted&&announced===6)announced=4
+      by('faceGuide').dataset.state=prompt.issue?'quality':prompt.observed?'success':'normal'
       if(cue!==previousCue||prompt.restarted){
         by('stage').textContent='Step '+prompt.step+' of 5'+(prompt.turn?' · Arrow '+prompt.turn+' of 2':' · '+stage)
         for(const [i,bar] of Array.from(by('progress').children).entries()){
@@ -363,12 +384,16 @@ async function runScan({creating,practiceScan=false,live,reference,present,passe
         by('explain').textContent=!media.hidden?'Stay out of view. Let the timer finish.':
           prompt.paused?'Hold still. The check will continue automatically.':prompt.help
         by('gesture').dataset.icon=prompt.paused?'center':prompt.icon
-        if(prompt.accepted&&!closed&&!prompt.paused){ring?.();closed=true}
+        if(!prompt.paused&&prompt.cue>announced){
+          if(prompt.accepted||prompt.cue<=4)ring?.(prompt.accepted)
+          announced=prompt.cue
+        }
         previousCue=cue
       }
       const feedback=by('feedback')
-      if(feedback.textContent!==prompt.feedback)feedback.textContent=prompt.feedback
-      by('cuePanel').dataset.state=feedback.dataset.state=prompt.issue?'quality':prompt.accepted?'success':prompt.step===4?'attention':'normal'
+      const hint=prompt.restarted?'Face found · Follow the new arrows':prompt.feedback
+      if(feedback.textContent!==hint)feedback.textContent=hint
+      by('cuePanel').dataset.state=feedback.dataset.state=prompt.issue?'quality':prompt.accepted?'success':'normal'
     }
     captured=await engine.verify(video,attempt.signal,reference,guide)
     if(!current()||!present())return

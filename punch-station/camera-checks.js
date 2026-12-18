@@ -1,10 +1,10 @@
 // An operator can check the paired iPad without opening volunteer enrollment.
 // No employee lookup, storage, network calls, or access to any punch action.
 const cases=[
-  ['Live reference','Use my face','Prepare a photo and a short video of yourself turning and blinking on another device. Start here with your real face.'],
-  ['Live match','Match my face','Look into the camera again and follow both arrows. This checks that the same person can complete a fresh challenge.'],
+  ['Live reference','Use my face','Prepare a photo and a video of yourself following both arrows and blinking on another device. Start here with your real face.'],
+  ['Live match','Match my face','Look into the camera again. Follow both arrows, then blink with both eyes. This checks that the same person can complete a fresh challenge.'],
   ['Still photo','Check photo','Step out of view. Hold only your own photo in front of the camera for up to 45 seconds. Keep it centered.'],
-  ['Video replay','Check video','Stay out of view. Play a recording of yourself turning and blinking on another screen. Keep the video in view for up to 45 seconds.'],
+  ['Video replay','Check video','Stay out of view. Play the recording of both turns and a blink on another screen. Keep the video in view for up to 45 seconds.'],
   ['Dim light','Check dim light','Lower the light and face the camera yourself. Look for a lighting hint, then restore normal lighting.']
 ]
 const by=id=>document.getElementById(id)

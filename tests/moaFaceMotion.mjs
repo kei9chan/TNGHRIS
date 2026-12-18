@@ -20,63 +20,63 @@ function fixture(direction,openL=.33,openR=.29,ms=110,second=direction){
   const feed=(l=openL,r=openR,yaw=0)=>task.accept(pose(l,r,yaw),t+=ms)
   const repeat=(n,...args)=>{for(let i=0;i<n;i++)assert.equal(feed(...args),false)}
   const step=n=>assert.equal(task.prompt.step,n,task.prompt.title)
+  const checkBlink=accepted=>{step(5);assert.equal(task.prompt.accepted,accepted,task.prompt.feedback)}
   repeat(5,undefined,undefined,.16);step(1)
   repeat(3);step(2)
   assert.equal(task.prompt.icon,direction>0?'left':'right')
   repeat(4,undefined,undefined,-direction*.17);step(2)
-  repeat(3,undefined,undefined,direction*.17);step(2)
+  repeat(3,undefined,undefined,direction*.17);step(3)
   assert.equal(task.prompt.icon,'center')
-  repeat(3,undefined,undefined,second*.17);step(2)
+  repeat(3,undefined,undefined,second*.17);step(3)
   const limit=Math.ceil(1100/ms)+5
   for(let i=0;i<limit&&task.prompt.icon==='center';i++)repeat(1)
   assert.equal(task.prompt.turn,2)
   assert.equal(task.prompt.icon,second>0?'left':'right')
   // A single-turn recording followed by a blink cannot complete the trial.
-  repeat(1,.13,.13);repeat(6);step(2)
-  repeat(5,undefined,undefined,-second*.17);step(2)
-  repeat(3,undefined,undefined,second*.17);step(3)
-  repeat(1,.12,.12);step(3)
-  repeat(3);step(4)
-  return {feed,step,repeat,task}
+  repeat(1,.13,.13);repeat(6);step(4)
+  repeat(5,undefined,undefined,-second*.17);step(4)
+  repeat(3,undefined,undefined,second*.17);step(5)
+  repeat(3);step(5)
+  return {feed,step,repeat,task,checkBlink}
 }
 for(const direction of [1,-1])for(const second of [1,-1]){
-  const {feed,step,repeat,task}=fixture(direction,.33,.29,110,second)
-  repeat(4);step(4)
-  repeat(3,.13,.29);step(4)
+  const {feed,checkBlink,step,repeat,task}=fixture(direction,.33,.29,110,second)
+  repeat(4);checkBlink(false)
+  repeat(3,.13,.29);checkBlink(false)
   assert.match(task.prompt.feedback,/one eye/)
   repeat(3);assert.match(task.prompt.feedback,/one eye/)
-  repeat(3,.265,.25);step(4)
-  repeat(4,.12,.12,.19);step(4)
-  repeat(2,.2,.18);step(5) // .20 used to fail the absolute .18 cutoff
+  repeat(3,.265,.25);checkBlink(false)
+  repeat(4,.12,.12,.19);checkBlink(false)
+  repeat(2,.2,.18);checkBlink(true) // .20 used to fail the absolute .18 cutoff
   assert.equal(task.prompt.accepted,true)
-  repeat(4,.2,.18);step(5)
-  repeat(4,.33,.15);step(5) // a single open eye can no longer finish
+  repeat(4,.2,.18);checkBlink(true)
+  repeat(4,.33,.15);checkBlink(true) // a single open eye can no longer finish
   repeat(2);assert.equal(feed(),true)
 }
 {
-  const {repeat,step,task}=fixture(1)
-  repeat(1,.15,.14);repeat(3);step(4)
+  const {repeat,checkBlink,step,task}=fixture(1)
+  repeat(1,.15,.14);repeat(3);checkBlink(false)
   assert.match(task.prompt.feedback,/Too quick/)
-  repeat(6,.32,.29);step(4)
-  repeat(1,.14,.14);repeat(1,NaN,.14);repeat(1,.15,.13);step(4)
-  repeat(2,0,0);step(4)
+  repeat(6,.32,.29);checkBlink(false)
+  repeat(1,.14,.14);repeat(1,NaN,.14);repeat(1,.15,.13);checkBlink(false)
+  repeat(2,0,0);checkBlink(false)
 }
 {
-  const {repeat,step,task,feed}=fixture(1)
+  const {repeat,checkBlink,step,task,feed}=fixture(1)
   repeat(1,.15,.14)
   task.missing('Hold still')
-  repeat(1,.15,.14);step(4)
-  repeat(1,.15,.14);step(5)
+  repeat(1,.15,.14);checkBlink(false)
+  repeat(1,.15,.14);checkBlink(true)
   task.missing('Center your face',true)
-  repeat(8,.15,.14);step(3)
-  repeat(5);step(4)
-  repeat(2,.15,.14);step(5)
+  repeat(8,.15,.14);checkBlink(false)
+  repeat(5);checkBlink(false)
+  repeat(2,.15,.14);checkBlink(true)
   repeat(2);assert.equal(feed(),true)
 }
 for(const [l,r] of [[.19,.17],[.38,.24],[.275,.29]]){
-  const {feed,repeat,step}=fixture(-1,l,r,650)
-  repeat(4,l*.91,r*.91);step(4)
-  repeat(2,l*.61,r*.60);step(5)
+  const {feed,repeat,checkBlink,step}=fixture(-1,l,r,650)
+  repeat(4,l*.91,r*.91);checkBlink(false)
+  repeat(2,l*.61,r*.60);checkBlink(true)
   repeat(1);assert.equal(feed(),true)
 }
 {

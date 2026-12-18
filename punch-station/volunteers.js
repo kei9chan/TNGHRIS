@@ -122,8 +122,9 @@ export function volunteers({show,home,scan}){
       hide()
     }
   }
-  function panel(s,title,message,caption,fn,expires=30000){
+  function panel(s,title,message,caption,fn,expires=30000,state=''){
     if(!current(s))return
+    by('vPanel').dataset.state=state
     show('vPanel')
     set('vHeading',title);set('vMessage',message)
     const button=by('vAction')
@@ -135,14 +136,14 @@ export function volunteers({show,home,scan}){
     clearTimeout(timer)
     timer=setTimeout(home,expires)
   }
-  function finish(s,title,message,displayId){
+  function finish(s,title,message,displayId,state='failure'){
     if(!current(s))return
     if(s.ticket&&!s.saving)void pilotRequest('cancel',s.ticket).catch(()=>{})
     s.ticket=null
     s.starting=false
     wipe(s)
     set('vID',displayId?displayId.slice(0,4)+' '+displayId.slice(4):'')
-    panel(s,title,message,'',null,displayId?30000:11000)
+    panel(s,title,message,'',null,displayId?30000:11000,state)
   }
   function start(enroll){
     if(!pilot||!locked()||session)return
@@ -204,7 +205,7 @@ export function volunteers({show,home,scan}){
   }
   function ready(s){
     panel(s,s.enroll?'Set up your test face':'Test clock-'+s.action,
-      'Stay alone in the frame. Follow both arrows and face forward between turns. At step 4, close both eyes for two seconds or until the chime.',
+      'Stay alone in the frame. Follow two arrows with your head. Face forward between turns, then blink once with both eyes. The chime means you can open your eyes.',
       'Start face check',()=>{
         if(!current(s))return
         clearTimeout(timer)
@@ -219,7 +220,7 @@ export function volunteers({show,home,scan}){
             const proof=s.proof={ticket:s.ticket,action:s.action,slot:s.slot,at:performance.now(),wall:Date.now()}
             panel(s,s.enroll?'Save test profile?':'Confirm test clock-'+s.action+'?',
               s.enroll?'This profile is for the MOA trial only. You will get a private test ID.':'Face matched for this test. Keep using the official clock.',
-              s.enroll?'Save test profile':'Confirm test clock-'+s.action,()=>confirm(s,proof),20000)
+              s.enroll?'Save test profile':'Confirm test clock-'+s.action,()=>confirm(s,proof),20000,'success')
           }})
       })
   }
@@ -235,7 +236,7 @@ export function volunteers({show,home,scan}){
         if(!result.ok)throw Error()
         if(current(s))ready(s)
       }catch{finish(s,'Test paused','Check with HR and use the regular clock.')}
-    })
+    },30000,'failure')
   }
   async function confirm(s,proof){
     if(!current(s)||s.saving||proof!==s.proof)return
@@ -257,8 +258,8 @@ export function volunteers({show,home,scan}){
       if(!current(s))return
       if(result.paused)return hold()
       if(!result.ok||result.action!==s.action||!result.recorded)throw Error()
-      if(s.enroll)finish(s,'Your private test ID','Remember this number for test punches. Tap Done before leaving. Use the regular clock for work.',result.testId)
-      else finish(s,'Test clock-'+s.action+' saved',manila(result.recorded)+' Manila time. Official attendance and pay were unchanged.')
+      if(s.enroll)finish(s,'Your private test ID','Remember this number for test punches. Tap Done before leaving. Use the regular clock for work.',result.testId,'success')
+      else finish(s,'Test clock-'+s.action+' saved',manila(result.recorded)+' Manila time. Official attendance and pay were unchanged.',null,'success')
     }catch{
       finish(s,'No confirmation','Ask HR to check test activity before trying again. Use the regular clock for attendance.')
     }finally{by('vBack').disabled=false}
