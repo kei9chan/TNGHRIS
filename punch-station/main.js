@@ -9,9 +9,14 @@ const start = async () => {
     mount()
   } else {
     await import('./kiosk.css')
-    await import('./app')
-    const {setup} = await import('./setup')
-    setup()
+    const app = await import('./app')
+    if (new URLSearchParams(location.search).get('mode') === 'profile' &&
+        !navigator.standalone && !matchMedia('(display-mode: standalone)').matches) {
+      app.profilePractice()
+    } else {
+      const {setup} = await import('./setup')
+      setup()
+    }
     document.querySelector('main').hidden = false
   }
 }

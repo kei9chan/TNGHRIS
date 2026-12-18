@@ -139,7 +139,7 @@
           <ol>
             <li>In Settings, turn on <b>Accessibility → Guided Access</b> and set a private passcode. Return here and tap <b>Start station test</b>.</li>
             <li>Triple-click the top or Home button. Choose Guided Access. In Options, turn <b>Motion off</b> and keep <b>Touch on</b>. Tap <b>Start</b> if shown.</li>
-            <li>Try switching apps and rotating the iPad. Check that the clock stays in place. Try a walkthrough with <b>1024</b>.</li>
+            <li>Try switching apps and rotating the iPad. Check that the clock stays in place. Try a walkthrough with <b>102480</b>.</li>
           </ol>
           <details><summary>End the lock and check a restart</summary>
              <p>Triple-click the same button (double-click on iPadOS 18 or earlier), enter the passcode and tap End. Leave the app and reopen it to restore setup.</p>
@@ -149,6 +149,13 @@
           <button class="primary" id="beginStation">Check pairing</button>
         </div>
         <button id="closeGuide" class="secondary">Back to station</button>
+      </section>
+      <section id="practiceHome" hidden>
+        <div class="eyebrow">My Profile · Punch Station</div>
+        <h1>Personal face test</h1>
+        <p id="practiceMessage">Your temporary face reference has been cleared. No attendance was recorded.</p>
+        <button class="primary" id="repeatPractice">Try again</button>
+        <a class="other" href="/my-profile#punch-station">Back to My Profile</a>
       </section>
       <section id="notice" hidden>
         <div class="eyebrow">Personal camera test</div>
@@ -161,9 +168,9 @@
       <section id="code" hidden>
         <div class="eyebrow" id="phase">Walkthrough</div>
         <h1>Enter trial ID</h1>
-        <p id="tip">Use <b>1024</b> for this test.</p>
+        <p id="tip">Use <b>102480</b> for this test.</p>
         <p hidden id="liveNotice">The camera will check your face live. No photo is saved.</p>
-        <div id="pin" role="status" aria-label="0 of 4 digits entered"><i></i><i></i><i></i><i></i></div>
+        <div id="pin" role="status" aria-label="0 of 6 digits entered"><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <div class="keys">
           <button>1</button><button>2</button><button>3</button><button>4</button><button>5</button><button>6</button><button>7</button><button>8</button><button>9</button><button id="wipe">Clear</button><button>0</button><button id="back" aria-label="Delete last digit">⌫</button>
         </div>

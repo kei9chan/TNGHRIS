@@ -14,6 +14,7 @@ import { supabase } from '../../services/supabaseClient';
 import { formatEmployeeName } from '../../services/formatEmployeeName';
 import { formatDateOnly, resolveEmployeePosition } from '../../services/employeeProfile';
 
+import PunchStationProfile from '../../components/employees/PunchStationProfile';
 import ProfileHeader from '../../components/employees/ProfileHeader';
 import PersonalInformationCard from '../../components/employees/PersonalInformationCard';
 import { ProfileClassification } from '../../components/employees/ClassificationControls';
@@ -493,6 +494,8 @@ const EmployeeProfile: React.FC = () => {
                 canEdit={canEditProfile}
             />
 
+            {isMyProfile && (!resolvedEmployeeId || resolvedEmployeeId === userToView.id) &&
+                <PunchStationProfile key={'punch-'+userToView.id} />}
             {isMyProfile && <><NoticeEmailContact key={'notice-'+userToView.id}/><TelegramSetup key={userToView.id} /></>}
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

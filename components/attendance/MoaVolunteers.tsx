@@ -4,7 +4,7 @@ import MoaAttendanceComparison from './MoaAttendanceComparison'
 import MoaDailyPilot from './MoaDailyPilot'
 import MoaQueueTimer from './MoaQueueTimer'
 
-type Person={id:string;name:string;code:string|null}
+type Person={id:string;name:string;code:string|null;requested?:boolean}
 type Member=Person & {activated:string|null;pendingUntil:string|null;inProgress:boolean}
 type Entry={name:string;action:'in'|'out'|'enroll';started:string;confirmed:string|null;tries:number;closed:boolean}
 type State={hr:boolean;paired:boolean;paused?:boolean;asOf?:string;receivedAt?:number;canEnd?:boolean;until?:string;members?:Member[];people?:Person[];remaining?:number;events?:Entry[];invitation?:string;invitedSlot?:string}
@@ -151,10 +151,11 @@ export default function MoaVolunteers({revision}:{revision:string}){
         {tab==='team'?<>
           {!state.paused&&<p className="text-sm">Choose Start station test on the paired iPad. Volunteer buttons appear within 45 seconds. Refresh this panel after each enrollment. Test arrivals and departures after each official punch.</p>}
           {!state.paused&&!!state.remaining&&<div className="rounded-xl bg-slate-50 p-4 text-slate-900">
+            {state.people?.some(p=>p.requested)&&<p className="mb-2 text-sm text-indigo-800"><strong>Registration requests from My Profile</strong> · {state.people.filter(p=>p.requested).length} waiting. Meet each person at the iPad before issuing a code.</p>}
             <label className="block font-semibold">Add a volunteer · {state.remaining} places left
               <select disabled={busy} className="mt-2 block min-h-12 w-full rounded-xl border bg-white px-3" value={selected} onChange={e=>{setSelected(e.target.value);setWitnessed(false);setCode(undefined)}}>
                 <option value="">Select an active MOA employee</option>
-                {state.people?.map(p=><option value={p.id} key={p.id}>{p.name}{p.code?' · '+p.code:''}</option>)}
+                {state.people?.map(p=><option value={p.id} key={p.id}>{p.requested?'Requested · ':''}{p.name}{p.code?' · '+p.code:''}</option>)}
               </select>
             </label>
             <label className={check}><input className="h-5 w-5 shrink-0" type="checkbox" checked={witnessed} onChange={e=>setWitnessed(e.target.checked)}/>I checked this volunteer’s identity in person. They read the notice and chose to participate.</label>
