@@ -14,7 +14,7 @@ const fixtureSdk = String.raw`
     if (name === 'get_payroll_break_review_inbox') {
       return window.payrollReady ? {data: []} : {error: {message:'canceling statement due to statement timeout'}};
     }
-    if (name === 'record_nte_receipt') {
+    if (name === 'record_nte_attempt') {
       window.saves.push(args);
       if (window.failReceipt) {
         window.failReceipt = false;
@@ -80,9 +80,12 @@ try {
         `export const useAuth=()=>({user:{id:'test-user', name:'Test User', role:window.testRole, roles:[window.testRole],
           dashboardType:window.testRole==='Board of Director'?'executive':window.testRole.startsWith('HR ')?'hr':'employee'}});`}));
       b.onResolve({filter:/^\.\.\//},a=>{
+        // This legacy suite exercises the dedicated service tools. nteMonitorBrowser covers the lifecycle dashboard.
+        if (a.importer.endsWith('/pages/Dashboard.tsx') && a.path.endsWith('/nte/Dashboard'))return {path:'service-tools',namespace:'legacy'};
         if (a.importer.endsWith('/pages/Dashboard.tsx') && !a.path.endsWith('/PersonalServiceAction'))
           return {path:a.path.split('/').pop(),namespace:'other-content'};
       });
+      b.onLoad({filter:/.*/,namespace:'legacy'},()=>({contents:"export {usePersonalServiceDashboard as useNteMonitoring} from './components/dashboard/PersonalServiceAction'",resolveDir:process.cwd()}));
       b.onLoad({filter:/.*/,namespace:'other-content'},a=>{
         const contents=a.path.endsWith('Dashboard')
           ? `import React from 'react';import Inbox from './modules/payroll/PayrollAttendanceInbox';
@@ -133,15 +136,19 @@ try {
     await page.waitForFunction(()=>!document.querySelector('[aria-label="Payroll attendance approvals"]'));
 
     await page.click(unitButton('Unit B'));
+    assert.equal(await page.$eval('fieldset input[type=checkbox]',el=>el.checked),false);
+    await page.click('fieldset input[type=checkbox]');
     assert.equal(await page.$eval('fieldset input[type=checkbox]',el=>el.checked),true);
     assert.match(await text(),/Assign 21 selected to/);
     assert.equal(await page.$$eval(panel+' li',els=>els.length),10);
     assert.match(await page.$eval(panel+' li a',a=>a.getAttribute('href')),/\/case-1#nte-receipt$/);
     await page.click(panel+' li button');
-    assert.equal(await page.$eval('form button[type=submit]',el=>el.disabled),true);
+    assert.equal(await page.$eval('form',el=>el.checkValidity()),false);
     await clickAction('Cancel');
     assert.deepEqual(await page.evaluate(()=>window.saves),[]);
     await page.click(panel+' li button');
+    await page.select('form select','unavailable');
+    await page.type('form input[placeholder^="HR office"]','Main office');
     await page.$eval('input[type=datetime-local]',input=>{
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'2026-12-08T11:35');
       input.dispatchEvent(new Event('input',{bubbles:true}));
@@ -154,10 +161,16 @@ try {
     await page.waitForFunction(()=>document.querySelector('#nte-personal-service h3 span').textContent==='42');
     const saves=await page.evaluate(()=>window.saves);
     assert.equal(saves.length,2);
-    assert.deepEqual(saves[1],{p_nte_id:'case-1',p_received_at:'2026-12-08T11:35+08:00',p_proof:'Served personally — Signed copy HR-123'});
-    assert.match(await text(),/Receipt recorded for Employee 1/);
+    assert.equal(saves[1].p_nte_id,'case-1');
+    assert.equal(saves[1].p_outcome,'unavailable');
+    assert.equal(saves[1].p_actual_at,'2026-12-08T11:35+08:00');
+    assert.equal(saves[1].p_details.notes,'Signed copy HR-123');
+    assert(saves[1].p_command);
+    assert.deepEqual(saves[0],saves[1]);
+    assert.match(await text(),/Service entry saved for Employee 1/);
 
     await page.click(unitButton('Unit A'));
+    await page.click('fieldset input[type=checkbox]');
     assert.equal(await page.$('fieldset select option[value="only-b"]'),null);
     await clickAction('Next');
     assert.match(await text(),/11–20 of 22/);
@@ -174,7 +187,7 @@ try {
     assert(await noOverflow(page));
     await clickAction('Close list');
     assert.equal(await page.$(panel+' li'),null);
-    assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('aria-label')),'Assign staff for Unit A');
+    assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('aria-label')),'Change assignee for Unit A');
     await page.evaluate(()=>{window.caseCount=0;window.clockOffset+=20000;window.dispatchEvent(new Event('focus'));});
     await page.waitForFunction(()=>document.querySelector('#nte-personal-service h3 span')?.textContent==='0');
     assert.match(await text(),/No notices awaiting personal service/);
@@ -186,7 +199,7 @@ try {
     await page.goto(base+'?role='+encodeURIComponent(role)+'#nte-personal-service');
     const unit=role==='Board of Director'?'Unit A':'Unit B';
     await page.waitForSelector(unitButton(unit,'View notices'));
-    assert.equal(await page.$(panel+' li'),null);
+    assert.equal(await page.$$eval(panel+' li',items=>items.length),role==='Board of Director'?0:1);
     assert.equal(await page.$eval(panel+' h3 span',e=>e.textContent),role==='Board of Director'?'43':'1');
     await page.click(unitButton(unit,'View notices'));
     const visible=await page.$eval(panel,e=>e.innerText);

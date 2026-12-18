@@ -20,11 +20,11 @@ import AttendancePulse from '../components/dashboard/AttendancePulse';
 import QuickLinks from '../components/dashboard/QuickLinks';
 import PhoneNotificationSetup from '../components/notifications/PhoneNotificationSetup';
 import PersonalNTECard from '../components/dashboard/PersonalNTECard';
-import { usePersonalServiceDashboard } from '../components/dashboard/PersonalServiceAction';
+import { useNteMonitoring } from '../components/dashboard/nte/Dashboard';
 
 const Dashboard: React.FC = () => {
   const { user } = useAuth();
-  const personalService = usePersonalServiceDashboard();
+  const personalService = useNteMonitoring();
   const greetingName = (user?.name?.includes(',') ? user.name.split(',')[1] : user?.name)?.trim().split(/\s+/)[0];
 
   const renderDashboard = () => {

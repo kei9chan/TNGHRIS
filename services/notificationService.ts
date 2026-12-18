@@ -70,10 +70,22 @@ export const fetchNotifications = async (userId: string): Promise<Notification[]
     .limit(50);
 
   if (error) throw new Error(error.message || 'Failed to fetch notifications');
-  return (data as NotificationRow[]).map(mapNotification);
+  // Only the authenticated inbox can see these. No trigger forwards a private case to chat.
+  const regular=(data as NotificationRow[]).map(mapNotification);
+  try {
+    const {data: inbox,error: failed}=await supabase.rpc('nte_monitor',{p_action:'mail',p_data:{}});
+    if(!failed && Array.isArray(inbox))return [...regular,...(inbox as NotificationRow[]).filter(r=>r.user_id===userId).map(mapNotification)]
+      .sort((a,b)=>new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime()).slice(0,50);
+  } catch { /* Regular HRIS notifications remain available during a rollout. */ }
+  return regular;
 };
 
 export const markNotificationRead = async (id: string): Promise<void> => {
+  if(id.startsWith('nte-watch:')){
+    const {error}=await supabase.rpc('nte_monitor',{p_action:'open',p_data:{id:id.slice(10)}});
+    if(error) throw new Error('Refresh your NTE inbox.');
+    return;
+  }
   const { error } = await supabase.from('notifications').update({ is_read: true }).eq('id', id);
   if (error) throw new Error(error.message || 'Failed to mark notification as read');
 };
@@ -85,6 +97,8 @@ export const markAllNotificationsRead = async (userId: string): Promise<void> =>
     .eq('user_id', userId)
     .eq('is_read', false);
   if (error) throw new Error(error.message || 'Failed to mark all notifications as read');
+  const watch=await supabase.rpc('nte_monitor',{p_action:'openAll',p_data:{}});
+  if(watch.error)throw new Error('Refresh your NTE inbox.');
 };
 
 /**
