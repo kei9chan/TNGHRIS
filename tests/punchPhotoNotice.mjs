@@ -70,7 +70,7 @@ await page.evaluateOnNewDocument(()=>{
       return Response.json({name:'Sample',ticket:'mock',state:s.state,requiresClock:true})
     }
     if(rpc==='punch_station_supervisor_action')return Response.json(null)
-    if(rpc==='punch_station_submit'){
+    if(rpc==='punch_station_submit_checked'&&p.p_photo_check==='unavailable'){
       s.submissions.push([p.p_action,p.p_photo.startsWith('/9j/'),p.p_offline_badge!==null])
       return Response.json({status:p.p_offline_badge?'Pending HR verification':'Accepted',timestamp:new Date().toISOString()})
     }
@@ -85,7 +85,7 @@ const click=async label=>{
 const wait=async text=>page.waitForFunction(t=>document.body.innerText.includes(t),{timeout:10500},text)
 const stats=()=>page.evaluate(()=>[station.start,station.snapshots,station.submissions.length,station.tracks.filter(t=>t.readyState==='live').length,!!document.querySelector('video').srcObject])
 const badge=async (code='TEST0123')=>{
-  await wait('Tap your employee badge')
+  await wait('Scan ID barcode')
   await page.keyboard.type(code)
   await page.keyboard.press('Enter')
 }
@@ -112,7 +112,7 @@ const guideFits=async()=>{
   }),'The oval must stay inside the camera image')
 }
 const credentials=async supervisor=>{
-  await click(supervisor?'Supervisor access':'Forgot your badge?')
+  await click(supervisor?'Supervisor access':'Forgot your ID? Use PIN')
   for(const digit of '0123')await click(digit)
   await click('Enter')
   for(const digit of supervisor?'12345678':'3456')await click(digit)
@@ -128,6 +128,8 @@ try{
   await wait('System Online')
   await wait('Offline prepared')
   await wait('One photo per punch')
+  await wait('AI checks for missing or multiple faces')
+  await wait('Clock only for yourself.')
   await fits()
   await snap('standby')
   assert.deepEqual(await stats(),[0,0,0,0,false])
@@ -158,7 +160,7 @@ try{
   await click('Clock In')
   await wait('Photo in 2')
   await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')))
-  await wait('Tap your employee badge')
+  await wait('Scan ID barcode')
   await new Promise(r=>setTimeout(r,2100))
   assert.deepEqual(await stats(),[3,0,0,0,false])
   await page.evaluate(()=>{station.scenario='deny'})
@@ -175,7 +177,7 @@ try{
   assert.deepEqual(await stats(),[5,1,1,0,false])
   assert.equal(await page.evaluate(()=>document.body.innerText.includes('Pending HR verification')),false)
   console.log('PASS: notice before activation, five tablet layouts, credential rejection, delayed permission cancellation, countdown cancellation, handoff, permission denial, fresh retry and one badge JPEG.')
-  await wait('Tap your employee badge')
+  await wait('Scan ID barcode')
   await page.evaluate(()=>{station.state='working'})
   await credentials(false)
   await wait('2-second countdown')
@@ -184,7 +186,7 @@ try{
   await click('Start Break')
   await wait('Your attendance photo was saved.')
   assert.deepEqual(await stats(),[6,2,2,0,false])
-  await wait('Tap your employee badge')
+  await wait('Scan ID barcode')
   await credentials(true)
   await wait('Supervisor access active')
   await click('Camera test · 10-second preview only')
@@ -195,7 +197,7 @@ try{
   await click('Stop preview')
   assert.deepEqual(await stats(),[7,2,2,0,false])
   await click('Exit supervisor mode')
-  await wait('Tap your employee badge')
+  await wait('Scan ID barcode')
   await page.evaluate(()=>{station.offline=true;window.dispatchEvent(new Event('offline'))})
   await wait('Offline captures require sync')
   await badge()

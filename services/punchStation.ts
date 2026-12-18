@@ -29,8 +29,9 @@ export async function queued():Promise<{id:string;payload:any}[]>{
  return rows.sort((a,b)=>String(a.payload.p_captured_at).localeCompare(String(b.payload.p_captured_at)));
 }
 export const removeQueued=(id:string)=>operation('queue','readwrite',s=>s.delete(id));
-export async function capture(video:HTMLVideoElement):Promise<string>{
+export async function capture(video:HTMLVideoElement,onFrame?:(frame:HTMLCanvasElement)=>void):Promise<string>{
  if(video.readyState<2||!video.videoWidth||!video.srcObject||(video.srcObject as MediaStream).getVideoTracks().every(t=>t.readyState!=='live'))throw new Error('Camera access is required to complete this punch.');
  const canvas=document.createElement('canvas');canvas.width=480;canvas.height=Math.round(480*video.videoHeight/video.videoWidth);canvas.getContext('2d')!.drawImage(video,0,0,canvas.width,canvas.height);
- const encoded=canvas.toDataURL('image/jpeg',0.65).split(',')[1];if(!encoded||encoded.length>266000)throw new Error('Audit photo could not be captured. Contact your supervisor.');return encoded;
+ const encoded=canvas.toDataURL('image/jpeg',0.65).split(',')[1];if(!encoded||encoded.length>266000)throw new Error('Audit photo could not be captured. Contact your supervisor.');
+ onFrame?.(canvas);return encoded;
 }

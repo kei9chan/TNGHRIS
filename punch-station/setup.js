@@ -93,6 +93,7 @@ function leave(){
   el('pairCode').value=''
   el('lockStatus').hidden=true
   document.body.classList.remove('station-only')
+  text('stationIntro','Scan your employee ID or use your six-digit PIN on a paired station.')
   label()
 }
 function stop(message){
@@ -133,6 +134,7 @@ async function begin(){
     locked=true
     orientation=landscape()
     document.body.classList.add('station-only')
+    text('stationIntro','Face pilot only. Use the regular HRIS clock for attendance.')
     text('lockStatus','Station test')
     el('lockStatus').hidden=false
     label()
