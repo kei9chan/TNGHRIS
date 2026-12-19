@@ -218,11 +218,11 @@ assert.match(payrollHomeScenarioSource, /Open next issue after saving/);
 assert.match(payrollHomeScenarioSource, /Save & recalculate/);
 assert.match(
   payrollHomeScenarioSource,
-  /Finish \{selected\.name\} before moving on/,
+  /disabled=\{selectedIssues\.length > 0\}[\s\S]*2\. Review pay &amp; benefits/,
 );
 assert.match(
   payrollHomeScenarioSource,
-  /const employeeIssues = issues\.filter/,
+  /const employeeIssues = issues\.filter\(\s*\(item\) => item\.employee\.id === employee,[\s\S]*employeeIssues\[current \+ 1\]/,
 );
 assert.doesNotMatch(
   payrollHomeScenarioSource,

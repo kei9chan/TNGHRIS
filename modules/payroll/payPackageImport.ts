@@ -115,10 +115,24 @@ export function prepareImport(row:ImportRow,context:PayContext){
  if(!['Monthly','Daily','Hourly',...(stream==='professional_fee'?['Per invoice','Other approved frequency']:[])].includes(v['Amount unit']))fail(stream==='professional_fee'?'Amount unit must be Monthly, Daily, Hourly, Per invoice, or Other approved frequency.':'Amount unit must be Monthly, Daily or Hourly.');
  if(!amount(v['Basic pay / fee amount']))fail('Basic amount must be a nonnegative number with up to 6 decimals.');
  const salarySource=resolveSalarySource(v,context);
- if(v['Import format']==='completion'&&stream==='employee_payroll'&&salarySource&&
-   (Number(v['Basic pay / fee amount'])!==Number(salarySource.baseAmount)||
-    (salarySource.rateType&&v['Amount unit']!==salarySource.rateType)))
-   fail('Needs review: completion-workbook salary amount or basis differs from the Current HRIS record. Reconcile the rate before importing; monthly pay must not be entered as a daily rate.');
+ if(stream==='employee_payroll'&&salarySource){
+  const wrongBasis=salarySource.rateType&&importKey(v['Amount unit'])!==importKey(salarySource.rateType);
+  const wrongAmount=Number(v['Basic pay / fee amount'])!==Number(salarySource.baseAmount);
+  if(wrongBasis||wrongAmount){
+   if(v['Import format']==='completion')
+    fail('Needs review: completion-workbook salary amount or basis differs from the Current HRIS record. Reconcile the rate before importing.');
+   fail('Conflicting salary source — '+(wrongBasis?'amount unit':'amount')+' does not match the Current HRIS record. Verify the source or use a dated change in Pay Package Builder.');
+  }
+  // Protect existing allowances on a legacy Packages/Components upload where
+  // omitting a component row could otherwise silently remove it.
+  if(v['Salary source']===undefined){
+   for(const field of ['deminimis','reimbursable'] as const){
+    const current=Number(salarySource[field]||0);
+    if(current>0 && !row.components.some(c=>c['Legacy field']===field&&Number(c.Amount)>0))
+     fail('Needs review: existing '+field+' is missing from Components. Include the approved benefit or review the change in Pay Package Builder.');
+   }
+  }
+ }
  for(const k of ['Source reference','Reason'])if(v[k].trim().length<3)fail(`${k} needs at least 3 characters.`);
  const engagement=stream==='employee_payroll'?'employee':v['Engagement reference'];
  if(stream==='professional_fee'&&(!engagement||engagement==='employee'||v['Tax profile reference'].length<3))fail('Consultant invoice or supporting document required, including a distinct engagement and tax-profile reference.');
@@ -184,7 +198,10 @@ function resolveSalarySource(v:Record<string,string>,context:PayContext){
  const invalid=(s:string):never=>{throw new Error(s);};
  if(!kind)invalid('Missing salary source — choose the approved source for this row.');
  if(!['current hris record','approved pan','consultant agreement'].includes(kind))invalid('Invalid salary source — choose Current HRIS record, Approved PAN, or Consultant agreement.');
- if(kind==='approved pan')invalid('Approved PAN compensation is generated automatically after final approval; do not upload or reapprove it as a pay-package draft.');
+ if(kind==='approved pan'){
+  if(!v['PAN ID (optional)'])invalid('Missing salary source — Approved PAN requires its PAN ID or PAN reference.');
+  invalid('Approved PAN compensation is generated automatically after final approval. Do not upload or reapprove it as a pay-package draft.');
+ }
  if(v['Pay stream']==='professional_fee'){
   if(kind!=='consultant agreement')invalid('Conflicting salary source — Consultant fee requires a Consultant agreement, not an employee salary source.');
   if(v['PAN ID (optional)'])invalid('Conflicting salary source — a salary PAN cannot authorize a consultant-fee stream.');
@@ -192,12 +209,11 @@ function resolveSalarySource(v:Record<string,string>,context:PayContext){
  }
  if(kind==='consultant agreement')invalid('Conflicting salary source — Consultant agreement cannot authorize Employee salary.');
  const pan=importKey(v['PAN ID (optional)']);
- if(kind==='approved pan'&&!pan)invalid('Missing salary source — Approved PAN requires its PAN ID or PAN reference.');
  if(pan&&!/^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|pan-[0-9a-f]{8})$/.test(pan))invalid('Invalid salary source — PAN ID must be a UUID or PAN-XXXXXXXX reference.');
  const pans=pan?context.sources.filter(s=>s.id&&(importKey(s.id)===pan||`pan-${s.id.slice(0,8).toLowerCase()}`===pan)):[];
  if(pan&&pans.length!==1)invalid(`Conflicting salary source — ${v['PAN ID (optional)']} matches ${pans.length} approved records for this employee${pans.length?': '+pans.map(s=>s.id).join(', '):'; check the employee code and PAN approval'}.`);
  // The optional PAN is supporting documentation when Current HRIS record is selected.
- const matches=kind==='approved pan'?pans:context.sources.filter(s=>s.id==null);
+ const matches=context.sources.filter(s=>s.id==null);
  if(matches.length!==1)invalid(`Conflicting salary source — ${kind} matches ${matches.length} approved records: ${matches.map(s=>s.id||s.label).join(', ')||'none'}.`);
  const source=matches[0];
  if(source.conflict)invalid(`Conflicting salary source — ${source.label}: HRIS rate ${context.legacy?.rateAmount} and basic salary ${context.legacy?.salaryBasic} need reconciliation.`);

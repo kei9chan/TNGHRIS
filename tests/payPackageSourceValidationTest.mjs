@@ -35,7 +35,7 @@ sheet.getCell(2,headers.indexOf('Salary source')+1).dataValidation={type:'list',
 const parsed=simpleImportRows(readImportSheet(workbook,'Pay Input',simpleHeaders))[0];
 assert.equal(prepareImport(parsed,context).payload.sourcePanId,null);
 assert.equal(ready({...input,'Business unit':' test\u00a0bu ','Amount unit':'monthly','Pay type':' EMPLOYEE SALARY ','PAN ID (if applicable)':' pan-abcdef01 '}).payload.sourcePanId,null);
-assert.equal(ready({...input,'Salary source':' APPROVED pan ','PAN ID (if applicable)':pan.toUpperCase(),'Effective date':'2024-07-15'}).payload.sourcePanId,pan);
+assert.throws(()=>ready({...input,'Salary source':' APPROVED pan ','PAN ID (if applicable)':pan.toUpperCase(),'Effective date':'2024-07-15'}),/generated automatically after final approval/);
 console.log('2 PASS: capitalization, spacing, invisible characters, dropdown/rich-text values and reordered headers.');
 // 3. Missing and unsupported choices are distinct, even when a supporting note exists.
 assert.throws(()=>ready({...input,'Salary source':''}),/^Error: Missing salary source/);
@@ -45,12 +45,13 @@ console.log('3 PASS: missing and invalid source messages.');
 // 4. Genuine mismatches remain blocked; unrelated approved records do not conflict with the selected current record.
 assert.throws(()=>ready(input,{...context,sources:context.sources.slice(0,1)}),/Conflicting salary source.*0 approved records.*employee/);
 assert.throws(()=>ready({...input,'Business unit':'Other BU'}),/Conflicting salary source.*Business unit/);
-assert.throws(()=>ready({...input,'Salary source':'Approved PAN'}),/Conflicting salary source.*effective date/);
+assert.throws(()=>ready({...input,'Salary source':'Approved PAN'}),/generated automatically after final approval/);
 assert.throws(()=>ready({...input,'Pay type':'Consultant fee'}),/Conflicting salary source.*Consultant fee/);
 assert.throws(()=>ready({...input,'Approved basic pay / fee':'26000'}),/Conflicting salary source.*amount/);
 assert.throws(()=>ready({...input,'Amount unit':'Daily'}),/Conflicting salary source.*amount unit/);
 assert.throws(()=>ready(input,{...context,sources:[...context.sources,context.sources[1]]}),/Conflicting salary source.*2 approved records/);
 assert.throws(()=>ready(input,{...context,sources:context.sources.map(s=>s.id?s:{...s,conflict:true})}),/Conflicting salary source.*HRIS rate/);
+assert.throws(()=>ready(input,{...context,sources:[...context.sources,{...context.sources[1],id:'abcdef01-0000-0000-0000-000000000002'}]}),/matches 2 approved records/);
 assert.equal(ready(input,{...context,sources:[...context.sources,{...context.sources[1],id:'fedcba98-0000-0000-0000-000000000001'}]}).payload.sourcePanId,null);
 console.log('4 PASS: employee, BU, date, stream, amount, unit, source and ambiguous-record conflicts.');
 // 5. Execute the existing save RPC and package trigger in isolated Postgres, then reload from SQL.

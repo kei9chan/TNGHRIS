@@ -57,7 +57,10 @@ assert.equal(classifyImportIssue('Employee and business unit do not match the ap
 
 // 9. Save logic processes only Ready rows and retains failed rows for correction.
 const batchSource=await fs.readFile(new URL('../modules/payroll/PayPackageBatchUpload.tsx',import.meta.url),'utf8');
-assert.match(batchSource,/status!=='ready'\)continue/);assert.match(batchSource,/status:'saved'/);assert.match(batchSource,/status:'blocked',error/);
+assert.match(batchSource,/if\(row.status!=='ready'&&row.status!=='draft'\)continue/);
+assert.match(batchSource,/await savePayPackage[\s\S]*verifySavedImport[\s\S]*await submitPayPackageDraft\(id\)[\s\S]*status:'submitted'/);
+assert.match(batchSource,/catch\(e\).*status:'review',error/);
+assert.match(batchSource,/Duplicate row.*status:'blocked'/);
 
 // 10. Missing, invalid, conflicting, and unauthorized salary-source errors remain distinct.
 assert.throws(()=>prepareImport(row({...baseRow,'Salary source':''}),employeeContext),/Missing salary source/);
