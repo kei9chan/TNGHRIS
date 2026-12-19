@@ -61,7 +61,7 @@ const Dashboard: React.FC = () => {
         <CaseFollowups />
         <AttendanceFollowups />
         <AlertBanner />
-        <PayrollApprovalNotice key={user?.id} onQueue={payroll.update} />
+        <PayrollApprovalNotice key={user?.id} onQueue={payroll.update} boardLinks={payroll.boardLinks} />
         <ApprovalFollowupCard />
         <React.Suspense fallback={<p role="status" className="p-4">Loading your dashboard…</p>}>
           {renderDashboard()}

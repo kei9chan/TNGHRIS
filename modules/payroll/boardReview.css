@@ -1,0 +1,57 @@
+.br-panel {
+  --br-bg:#fff;--br-ink:#19263d;--br-muted:#566680;--br-line:#dee4ef;--br-soft:#f4f7fc;
+  --br-violet:#6333c6;--br-pale:#f0ebff;--br-warm:#fff4df;--br-amber:#83420b;
+  display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:clamp(16px,2.5vw,28px);
+  background:var(--br-bg);color:var(--br-ink);border-radius:20px;border:1px solid var(--br-line);
+  line-height:1.48;overflow-wrap:anywhere;font-size:.94rem;font-variant-numeric:tabular-nums
+}
+.dark .br-panel {
+  --br-bg:#1c293e;--br-ink:#f6f8ff;--br-muted:#b9c7df;--br-line:#3a4b68;--br-soft:#142036;
+  --br-violet:#c8b9ff;--br-pale:#352c5c;--br-warm:#413320;--br-amber:#ffe1a0
+}
+.br-panel .br-flex,.br-panel .br-actions {display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+.br-panel h2 {font-size:clamp(1.4rem,2.4vw,1.8rem);font-weight:750;letter-spacing:-.035em}
+.br-panel h3 {font-size:1.08rem;font-weight:720}
+.br-panel .br-kicker,.br-panel a,.br-panel summary {font-weight:680;color:var(--br-violet)}
+.br-panel .br-kicker {font-size:.86rem}
+.br-panel .br-status,.br-panel .br-prior {border-radius:10px;background:var(--br-pale);color:var(--br-violet);padding:10px 14px;font-weight:650}
+.br-panel .br-hero {display:grid;grid-template-columns:1.45fr repeat(3,1fr);align-items:center;gap:14px;padding:clamp(14px,2vw,24px);color:white;background:linear-gradient(115deg,#342070,#4825a2 65%,#5333b8);border-radius:16px}
+.br-hero span {display:block;color:#e1dcff;font-size:.88rem}
+.br-hero strong {display:block;font-size:clamp(1.06rem,1.6vw,1.34rem);letter-spacing:-.02em}
+.br-hero>div:first-child strong {font-size:clamp(1.36rem,2.45vw,2.2rem);letter-spacing:-.035em}
+.br-hero .br-delta {font-weight:600;color:white;margin-top:4px}
+.br-panel .br-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.br-pair>div,.br-panel details {border:1px solid var(--br-line);border-radius:14px;padding:16px;min-width:0}
+.br-panel .br-muted,.br-panel small {color:var(--br-muted);font-size:.85rem;margin-top:5px}
+.br-panel .br-note {background:var(--br-soft);padding:12px;border-radius:10px;margin-top:14px}
+.br-driver {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;margin-top:14px}
+.br-driver div {grid-column:1/-1;height:6px;background:var(--br-soft);border-radius:5px}
+.br-driver i {display:block;border-radius:5px;background:#0eae94;height:100%}
+.br-driver i.less {background:#f49b41}
+.br-panel .br-sum {margin-top:16px;border-top:1px solid var(--br-line);padding:12px 0 5px}
+.br-scroll {overflow:auto;max-height:310px}
+.br-item {background:var(--br-warm);color:var(--br-amber);border-radius:10px;margin-top:10px;padding:11px 14px}
+.br-panel .br-item small {color:inherit}
+.br-panel summary {cursor:pointer}
+.br-panel table {border-collapse:collapse;width:100%;margin-top:8px;text-align:right;white-space:nowrap}
+.br-panel th,.br-panel td {border-bottom:1px solid var(--br-line);padding:10px}
+.br-panel th:first-child,.br-panel td:first-child {text-align:left}
+.br-decision {display:grid;gap:12px}
+.br-panel .br-actions {justify-content:flex-end}
+.br-panel button {cursor:pointer;border-radius:10px;padding:10px 16px;min-height:44px;border:1px solid var(--br-line);font-weight:680}
+.br-panel button.br-go {background:#6236cc;color:white;border-color:#6236cc}
+.br-panel button:disabled {opacity:.55;cursor:default}
+.br-panel button:hover:not(:disabled) {box-shadow:0 0 0 2px var(--br-violet)}
+.br-confirm {padding:14px;background:var(--br-soft);border-radius:12px}
+.br-confirm p {margin-bottom:10px;font-weight:700}
+.br-confirm textarea {color:var(--br-ink);background:var(--br-bg);border:1px solid var(--br-line);display:block;width:100%;border-radius:8px;padding:10px;margin-top:6px}
+.br-total {display:block;font-variant-numeric:tabular-nums}
+@media(max-width:920px){.br-panel .br-hero {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.br-panel .br-pair {grid-template-columns:minmax(0,1fr)}}
+@media(max-width:540px){
+  .br-hero>div:first-child {grid-column:1/-1}
+  .br-hero>div:nth-child(2) {grid-column:1/-1}
+  .br-panel button {width:100%}
+  .br-driver {grid-template-columns:minmax(0,1fr)}
+  .br-panel .br-pair>div,.br-panel details {padding:12px}
+}

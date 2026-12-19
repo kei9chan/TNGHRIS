@@ -1,3 +1,5 @@
+import {BoardAmount} from './BoardReview';
+import {boardStep} from './boardModel';
 import React, {useEffect, useState} from 'react';
 import {Link, Navigate, useNavigate, useSearchParams} from 'react-router-dom';
 import {useAuth} from '../../hooks/useAuth';
@@ -157,6 +159,9 @@ function Tasks({unit,period,view,open,requested}:{requested:string;key?:string;u
   const runs=approvals?.value;
   const mine=(runs||[]).filter(a=>actionable(a) && a.mode===mode && reviewer(a.step)===view);
   const rows=mine.concat((runs||[]).filter(a=>!mine.includes(a)));
+  const board=view==='BOD'?mine.filter(boardStep):[];
+  const reviewPath=(t:(typeof rows)[number])=>'/payroll/approvals?run='+encodeURIComponent(t.id)+
+    (t.kind==='regular'?'&track=1':'')+(board.includes(t)?'&board=1':'');
   const [chosen,select]=useState(requested);
   const versions=(runs||[]).filter(r=>r.kind==='regular');
   const ticket=chooseVersion(versions,mode,chosen||mine.find(r=>r.kind==='regular')?.id);
@@ -176,6 +181,20 @@ function Tasks({unit,period,view,open,requested}:{requested:string;key?:string;u
     </div>
     {working && <p role="status">Checking this cutoff…</p>}
     {partial && <p role="alert">Some checks are unavailable. Refresh or use the existing payroll screens. Missing checks do not mean this cutoff is clear.</p>}
+    {board.length>0 && <section className="po-panel" aria-label="Board requests">
+      <div className="po-row"><h2>My approvals · {board.length}</h2>
+        <span className="po-muted">Two different board members must sign each version.</span></div>
+      {board.map(t=><div className="po-row po-item" key={t.id}>
+        <div className="po-copy"><strong>{unit.name} · v{t.version}</strong>
+          <p className="po-muted">{formatCutoff(t.from,t.to)} · {modeLabel(t.mode)}</p>
+          <p>{t.step} of 6 complete · {t.step===4?'First board signature':'Final board signature'}</p>
+        </div>
+        <BoardAmount ticket={t}/>
+        <span className="po-badge">Your review</span>
+        <button type="button" className="po-go" onClick={()=>open(reviewPath(t))}>Review version →</button>
+      </div>)}
+      <p className="po-muted">Each approval is separate. You cannot approve your own pay.</p>
+    </section>}
     {runs && (ticket || chosen) && <>
       {(versions.length>1 || !ticket) && <label className="po-label">Revision history · Regular payroll
         <select value={ticket?.id||''} onChange={e=>select(e.target.value)}>
@@ -183,7 +202,7 @@ function Tasks({unit,period,view,open,requested}:{requested:string;key?:string;u
           {versions.map((v,i)=><option key={v.id} value={v.id}>v{v.version} · {modeLabel(v.mode)} · {v.stage} · submission {versions.length-i}</option>)}
         </select>
       </label>}
-      {ticket ? <ApprovalTracker selection={s} ticket={ticket} open={open}/> :
+      {ticket ? <ApprovalTracker selection={s} ticket={ticket} open={board.includes(ticket)?()=>open(reviewPath(ticket)):open}/> :
         <p role="status">The requested payroll version is unavailable for this cutoff or your current access.</p>}
     </>}
     {hr?.value && <HrReadinessPanel unit={unit} period={period} open={open} result={hr.value}/> }
@@ -191,14 +210,15 @@ function Tasks({unit,period,view,open,requested}:{requested:string;key?:string;u
     {view==='Finance' && h && r && <FinanceInbox unit={unit} period={period} r={r} h={h} check={draft} open={open}/>}
     {runs && !chosen && !versions.length && <ApprovalTracker selection={s}/>}
     {runs && <section className="po-panel">
-      <div className="po-row"><h2>{mine.length ? 'Waiting for you · '+mine.length : 'Submitted versions'}</h2>
+      <div className="po-row"><h2>{board.length ? 'Other submitted versions' : mine.length ? 'Waiting for you · '+mine.length : 'Submitted versions'}</h2>
         <button type="button" onClick={()=>open('/payroll/approvals')}>All approvals →</button>
       </div>
       {!rows.length && <p>No submitted versions are visible for this unit and cutoff.</p>}
-      {rows.map(a=><div className="po-row po-item" key={a.id}>
+      {board.length>0 && rows.length===board.length && <p className="po-muted">No other versions for this cutoff.</p>}
+      {rows.filter(a=>!board.includes(a)).map(a=><div className="po-row po-item" key={a.id}>
         <div className="po-copy"><strong>{a.stage}</strong><p className="po-muted">{a.kind} · v{a.version} · {modeLabel(a.mode)}</p></div>
         {mine.includes(a) && <span className="po-badge">Your review</span>}
-        <button type="button" className={mine.includes(a)?'po-go':''} onClick={()=>open('/payroll/approvals?run='+encodeURIComponent(a.id)+(a.kind==='regular'?'&track=1':''))}>{mine.includes(a)?'Review version':'View version'} →</button>
+        <button type="button" className={mine.includes(a)?'po-go':''} onClick={()=>open(reviewPath(a))}>{mine.includes(a)?'Review version':'View version'} →</button>
       </div>)}
     </section>}
     <p className="po-muted">This overview is read-only. Approval, payment confirmation and payslip release are separate steps.</p>
