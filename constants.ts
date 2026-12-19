@@ -2,6 +2,10 @@
 import { NavLink, Permission, Resource, Role } from './types';
 
 // Feature Flags
+// Empty this list to restore the original payroll landing page everywhere.
+// Exact, unique names are matched only within server-authorized business units.
+export const PAYROLL_OVERVIEW_UNITS: readonly string[] = ['Gootopia - SM MOA'];
+
 export const F_CLOCK_ADMIN_AUDIT_UI = true; // Set to false by default in production
 export const F_SELF_SERVICE_ENABLED = true;
 
@@ -95,6 +99,11 @@ export const NAV_LINKS: NavLink[] = [
         path: '/payroll/home',
         requiredPermission: { resource: 'Timekeeping', permission: Permission.View },
         children: [
+            ...(PAYROLL_OVERVIEW_UNITS.length ? [{
+                name: 'Overview', path: '/payroll/overview',
+                requiredPermission: { resource: 'Dashboard' as Resource, permission: Permission.View },
+                visibilityRoles: [Role.Admin, Role.HRStaff, Role.HRManager, Role.FinanceStaff, Role.BOD]
+            }] : []),
             { name: 'Payroll Access', path: '/payroll/access', requiredPermission: { resource: 'Dashboard', permission: Permission.View } },
             { name: 'Pay Packages', path: '/payroll/pay-packages', requiredPermission: { resource: 'Dashboard', permission: Permission.View } },
             { name: 'Gross Pay Review', path: '/payroll/gross-pay', requiredPermission: { resource: 'Dashboard', permission: Permission.View } },

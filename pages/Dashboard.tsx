@@ -13,6 +13,7 @@ const HRDashboard = React.lazy(() => import('../components/dashboard/HRDashboard
 const ManagerDashboard = React.lazy(() => import('../components/dashboard/ManagerDashboard'));
 // FIX: Changed to a named import as the default export was not being resolved correctly, likely due to syntax errors in the imported file.
 const EmployeeDashboard = React.lazy(() => import('../components/dashboard/EmployeeDashboard'));
+import {usePayrollOverviewAction} from '../modules/payroll/PayrollOverviewAction';
 import PayrollApprovalNotice from '../modules/payroll/PayrollApprovalNotice';
 import { Link } from 'react-router-dom';
 import AlertBanner from '../components/dashboard/AlertBanner';
@@ -24,7 +25,9 @@ import { useNteMonitoring } from '../components/dashboard/nte/Dashboard';
 
 const Dashboard: React.FC = () => {
   const { user } = useAuth();
-  const personalService = useNteMonitoring();
+  const nte = useNteMonitoring();
+  const payroll = usePayrollOverviewAction();
+  const personalService = payroll.action ? <>{payroll.action}{nte}</> : nte;
   const greetingName = (user?.name?.includes(',') ? user.name.split(',')[1] : user?.name)?.trim().split(/\s+/)[0];
 
   const renderDashboard = () => {
@@ -58,7 +61,7 @@ const Dashboard: React.FC = () => {
         <CaseFollowups />
         <AttendanceFollowups />
         <AlertBanner />
-        <PayrollApprovalNotice />
+        <PayrollApprovalNotice key={user?.id} onQueue={payroll.update} />
         <ApprovalFollowupCard />
         <React.Suspense fallback={<p role="status" className="p-4">Loading your dashboard…</p>}>
           {renderDashboard()}

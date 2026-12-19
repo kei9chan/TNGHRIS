@@ -1,0 +1,58 @@
+.payroll-overview {
+  --panel:#fff; --edge:#d9e0eb; --text:#162239; --muted:#52617a; --brand:#6136cc;
+  --soft:#f0edff; --warn:#8b4703; --amber:#fef3d7; --green:#066952; --mint:#dcf8ee;
+  display:grid; grid-template-columns:minmax(0,1fr); gap:20px; max-width:1200px;
+  margin:0 auto; padding:clamp(14px,3vw,36px); color:var(--text); line-height:1.5;
+}
+.dark .payroll-overview {
+  --panel:#1c293e; --edge:#364762; --text:#f5f7ff; --muted:#becbe0; --brand:#cabaff;
+  --soft:#322958; --warn:#ffda97; --amber:#46341e; --green:#7feed0; --mint:#163e39;
+}
+.payroll-overview h1 {font-size:clamp(1.55rem,3vw,2rem);font-weight:750;letter-spacing:-.04em}
+.payroll-overview h2 {font-weight:700;font-size:1.13rem}
+.payroll-overview .po-row,.payroll-overview .po-actions,.payroll-overview .po-links {
+  display:flex; align-items:center; flex-wrap:wrap; gap:12px; justify-content:space-between;
+}
+.payroll-overview .po-actions,.payroll-overview .po-links {justify-content:flex-start;gap:8px}
+.payroll-overview .po-links {gap:8px 22px;margin:10px 0}
+.payroll-overview .po-label {font-size:.78rem;text-transform:uppercase;letter-spacing:.12em;font-weight:750;color:var(--brand)}
+.payroll-overview p,.payroll-overview dt,.payroll-overview .po-muted {color:var(--muted);font-size:.925rem}
+.payroll-overview p {margin:5px 0; overflow-wrap:anywhere}
+.payroll-overview .po-panel,.payroll-overview .po-bar,.payroll-overview dl {
+  border:1px solid var(--edge);border-radius:16px;background:var(--panel);padding:clamp(14px,2vw,22px);
+}
+.payroll-overview .po-bar {align-items:flex-end}
+.payroll-overview label {flex:1 1 195px;min-width:0;font-size:.85rem;font-weight:650;color:var(--muted)}
+.payroll-overview label:nth-child(2) {flex:0 0 148px}
+.payroll-overview label:last-child {flex:2 1 385px}
+.payroll-overview .po-year {display:flex;gap:9px;align-items:center;color:var(--text);justify-content:space-between;margin-top:6px}
+.payroll-overview select,.payroll-overview button {
+  background:var(--panel);color:var(--text);font:inherit;font-size:.92rem;border:1px solid var(--edge);
+  font-weight:650;border-radius:10px;padding:9px 14px;min-height:44px;min-width:44px;cursor:pointer;
+}
+.payroll-overview select {display:block;width:100%;margin-top:6px;padding-inline:10px}
+.payroll-overview a {color:var(--brand);font-weight:650;text-decoration:underline;text-underline-offset:4px}
+.payroll-overview button:hover {border-color:var(--brand)}
+.payroll-overview button:disabled,.payroll-overview select:disabled {opacity:.65;cursor:default}
+.payroll-overview :focus-visible {outline:3px solid var(--brand);outline-offset:3px}
+.payroll-overview button.po-go,.payroll-overview button[aria-pressed=true] {color:white;background:#6837d5;border-color:#6837d5}
+.payroll-overview button.po-go:hover {background:#542ac1}
+.payroll-overview dl {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.payroll-overview dl div+div {border-left:1px solid var(--edge);padding-left:20px}
+.payroll-overview dd {font-size:1.36rem;letter-spacing:-.02em;font-weight:700;margin-top:4px}
+.payroll-overview .po-badge {background:var(--soft);color:var(--brand);border-radius:9px;padding:6px 12px;font-size:.82rem;font-weight:700}
+.payroll-overview .po-badge.warn,.payroll-overview [role=alert] {color:var(--warn);background:var(--amber)}
+.payroll-overview .po-badge.ok {color:var(--green);background:var(--mint)}
+.payroll-overview [role=alert] {border-radius:12px;padding:14px}
+.payroll-overview .po-panel.warn {border-left:5px solid #eaab43}
+.payroll-overview .po-panel.ok {border-left:5px solid #39b995}
+.payroll-overview .po-copy {flex:1 1 260px;min-width:0}
+.payroll-overview .po-item,.payroll-overview footer {border-top:1px solid var(--edge);padding-top:15px;margin-top:15px}
+@media(max-width:600px){
+ .payroll-overview dl {grid-template-columns:1fr;gap:8px}
+ .payroll-overview dl div,.payroll-overview dl div+div {display:flex;align-items:center;justify-content:space-between;border:0;padding:0}
+ .payroll-overview dd {font-size:1.1rem;margin:0}
+ .payroll-overview label,.payroll-overview label:nth-child(2) {flex-basis:100%}
+ .payroll-overview .po-year {justify-content:flex-start}
+ .payroll-overview .po-go {width:100%}
+}

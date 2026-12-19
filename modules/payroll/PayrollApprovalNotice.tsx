@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {Link,useNavigate} from 'react-router-dom';
 import {useAuth} from '../../hooks/useAuth';
+import {PAYROLL_ACCESS_CHANGED} from './access';
 import {Role} from '../../types';
 import {listApprovals,type ApprovalSummary} from './approvals';
 import {grossContext,type GrossScope} from './grossPay';
@@ -20,27 +21,32 @@ export function openHandoffs(scopes:GrossScope[],runs:ApprovalSummary[]){
   }
   return [...result.values()].sort((a,b)=>b.to.localeCompare(a.to)||a.name.localeCompare(b.name));
 }
-export default function PayrollApprovalNotice(){
+export default function PayrollApprovalNotice({onQueue}:{key?:string;onQueue?:(queue:{pending:ApprovalSummary[];handoffs:Cutoff[]}|null,signal:AbortSignal)=>void}={}){
   const {user}=useAuth(), navigate=useNavigate();
   const finance=user?.role===Role.FinanceStaff||!!user?.roles?.includes(Role.FinanceStaff);
   const [,setScope]=usePayrollField('scope'),[,setFrom]=usePayrollField('from'),[,setTo]=usePayrollField('to');
   const [pending,setPending]=useState<ApprovalSummary[]>([]),[handoffs,setHandoffs]=useState<Cutoff[]>([]);
   const [error,setError]=useState(false);
   useEffect(()=>{
-    let seq=0;
+    let seq=0, task=new AbortController();
     const refresh=async()=>{
       const request=++seq;
+      task.abort();task=new AbortController();
+      onQueue?.(null,task.signal);
       const [approvals,context]=await Promise.allSettled([listApprovals(),finance?grossContext():Promise.resolve(null)]);
       if(seq!==request)return;
       const runs=approvals.status==='fulfilled'?approvals.value:[];
-      setPending(runs.filter(r=>r.canAct));
-      setHandoffs(context.status==='fulfilled'&&context.value?openHandoffs(context.value.scopes,runs):[]);
+      const pending=runs.filter(r=>r.canAct);
+      const handoffs=context.status==='fulfilled'&&context.value?openHandoffs(context.value.scopes,runs):[];
+      setPending(pending);setHandoffs(handoffs);
+      if(approvals.status==='fulfilled')onQueue?.({pending,handoffs},task.signal);
       setError(finance&&(context.status==='rejected'||approvals.status==='rejected'));
     };
     setPending([]);setHandoffs([]);setError(false);void refresh();
     window.addEventListener('focus',refresh);
-    return()=>{++seq;window.removeEventListener('focus',refresh);};
-  },[user?.id,finance]);
+    window.addEventListener(PAYROLL_ACCESS_CHANGED,refresh);
+    return()=>{++seq;task.abort();window.removeEventListener('focus',refresh);window.removeEventListener(PAYROLL_ACCESS_CHANGED,refresh);};
+  },[user?.id,finance,onQueue]);
   if(!pending.length&&!handoffs.length&&!error)return null;
   return <section className="mb-4 space-y-3 rounded-xl border border-indigo-200 bg-white p-4 dark:bg-slate-900">
     <h2 className="text-lg font-semibold">Payroll awaiting your review</h2>

@@ -29,6 +29,7 @@ import Layout from './components/layout/Layout';
 import AssignedPanAccess from './components/auth/AssignedPanAccess';
 import DirectReportScheduleAccess from './components/auth/DirectReportScheduleAccess';
 import { isPayrollAccessRoute, isStaffPayrollRoute } from './modules/payroll/routes';
+const PayrollOverview = React.lazy(() => import('./modules/payroll/PayrollOverview'));
 const PayrollAccessPage = React.lazy(() => import('./modules/payroll/PayrollAccessPage'));
 const PayPackagesPage = React.lazy(() => import('./modules/payroll/PayPackagesPage'));
 const GrossPayPage = React.lazy(() => import('./modules/payroll/GrossPayPage'));
@@ -438,6 +439,7 @@ const AppRoutes: React.FC = () => {
 
         {/* Payroll Section */}
         <Route path="payroll" element={<Outlet />}>
+            <Route path="overview" element={<ProtectedRoute><PayrollOverview /></ProtectedRoute>} />
             <Route path="access" element={<ProtectedRoute><PayrollAccessPage /></ProtectedRoute>} />
             <Route path="pay-packages" element={<ProtectedRoute><PayPackagesPage /></ProtectedRoute>} />
             <Route path="gross-pay" element={<ProtectedRoute><GrossPayPage /></ProtectedRoute>} />
