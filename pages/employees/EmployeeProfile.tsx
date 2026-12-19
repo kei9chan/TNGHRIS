@@ -33,6 +33,7 @@ import MemoViewModal from '../../components/feedback/MemoViewModal';
 import Button from '../../components/ui/Button';
 import PayrollAccessCard from '../../modules/payroll/PayrollAccessCard';
 
+const ProfileId = React.lazy(() => import('../../components/employeeId/CardView'));
 const EmployeeProfile: React.FC = () => {
     const { employeeId, userId } = useParams<{ employeeId?: string; userId?: string }>();
     const resolvedEmployeeId = employeeId || userId;
@@ -494,6 +495,9 @@ const EmployeeProfile: React.FC = () => {
                 canEdit={canEditProfile}
             />
 
+            {(isMyProfile || canEditEmploymentDetails) && <React.Suspense fallback={null}>
+                <ProfileId key={'card-'+userToView.id} employee={userToView.id} unit={userToView.businessUnitId} manage={canEditEmploymentDetails}/>
+            </React.Suspense>}
             {isMyProfile && (!resolvedEmployeeId || resolvedEmployeeId === userToView.id) &&
                 <PunchStationProfile employeeId={userToView.id} name={userToView.name} key={'punch-'+userToView.id} />}
             {isMyProfile && <><NoticeEmailContact key={'notice-'+userToView.id}/><TelegramSetup key={userToView.id} /></>}

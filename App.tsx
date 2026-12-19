@@ -60,6 +60,7 @@ const Notifications = React.lazy(() => import('./pages/Notifications'));
 const Integrations = React.lazy(() => import('./pages/Integrations'));
 
 // New Employee Pages
+const EmployeeIdGenerator = React.lazy(() => import('./components/employeeId/Generator'));
 const EmployeeList = React.lazy(() => import('./pages/employees/EmployeeList'));
 const EmployeeProfile = React.lazy(() => import('./pages/employees/EmployeeProfile'));
 const PersonnelActionNotice = React.lazy(() => import('./pages/employees/PersonnelActionNotice'));
@@ -387,6 +388,7 @@ const AppRoutes: React.FC = () => {
         
         <Route path="employees" element={<Outlet />}>
             <Route index element={<Navigate to="list" replace />} />
+            <Route path="id-generator" element={<ProtectedRoute><EmployeeIdGenerator/></ProtectedRoute>} />
             <Route path="list" element={<ProtectedRoute><EmployeeList/></ProtectedRoute>} />
             <Route path="view/:employeeId" element={<ProtectedRoute><EmployeeProfile/></ProtectedRoute>} />
             <Route path="pan" element={<ProtectedRoute><PersonnelActionNotice/></ProtectedRoute>} />
