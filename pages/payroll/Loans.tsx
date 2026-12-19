@@ -4,7 +4,7 @@ import LoanCsvReview,{useLoanCsvReviewCount} from '../../modules/payroll/LoanCsv
 import CompanyLoanRegister from '../../modules/payroll/CompanyLoanRegister';
 import LoanAcknowledgments from '../../modules/payroll/LoanAcknowledgments';
 import React,{useEffect,useMemo,useState} from 'react';
-import {Link} from 'react-router-dom';
+import {Link,useLocation} from 'react-router-dom';
 import Button from '../../components/ui/Button';
 import Card from '../../components/ui/Card';
 import {usePayrollField} from '../../modules/payroll/usePayrollSelection';
@@ -72,6 +72,14 @@ export default function Loans(){
  useEffect(()=>{let mounted=true;setBusy(true);setError('');void getDebtContext(scope||null).then(result=>{if(mounted)setData(result);}).catch(cause=>{if(mounted)setError((cause as Error).message);}).finally(()=>{if(mounted)setBusy(false);});return()=>{mounted=false;};},[scope,refresh]);
  const debts=data?.debts||[];const filtered=useMemo(()=>debts.filter(d=>statusGroup(d,tab)),[debts,tab]);const active=debts.filter(d=>d.status==='Active');const next=active.reduce((sum,d)=>sum+Math.min(Number(d.installment),Number(d.current_balance)),0);const tabs:Tab[]=['Active','Pending approvals','Needs correction','Paid or closed','Authorized NTE deductions','Inventory charges'];
  const [reviewAll,setReviewAll]=useState(false);
+ const location=useLocation();
+ const opened=React.useRef('');
+ useEffect(()=>{
+  const target=location.state;
+  if(!target?.debt||target.scope!==scope||!data?.canViewScope||busy||error||opened.current===location.key)return;
+  const record=data.debts.find(d=>d.id===target.debt&&d.employee_id===target.employee&&d.scope_id===scope);
+  if(record){opened.current=location.key;setSelected(record);}
+ },[location.key,location.state,data,scope,busy,error]);
  const intakeCount=useLoanCsvReviewCount(reviewAll?null:scope||null,refresh,!!data?.canManage);
  const reload=()=>setRefresh(value=>value+1);
  return <div className="space-y-6"><header><p className="font-semibold text-violet-700">Payroll workspace</p><h1 className="text-3xl font-bold">Loans & Debt</h1><p className="mt-1 text-slate-600 dark:text-slate-300">Review company loan balances, employee signatures and approved manual deductions.</p></header><CompanyLoanRegister revision={refresh} onUpdated={reload} onUnit={setScope}/>{error?<p role="alert" className="rounded-xl border border-red-300 bg-red-50 p-3 text-red-800">{error}</p>:null}{busy&&!data?<p role="status">Loading secured loan records…</p>:data?<><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[['Total active loans',active.length],['Deductions in next payroll',peso(next)],['Employees with debt',new Set(debts.filter(d=>!['Paid or closed','Completed','Cancelled'].includes(d.status)).map(d=>d.employee_id)).size],['Pending approvals',debts.filter(d=>['Pending HR approval','Pending Finance approval','Pending Regine approval'].includes(d.status)).length]].map(([label,value])=><Card key={String(label)}><p className="text-sm text-slate-500">{label}</p><strong className="mt-2 block text-3xl">{value}</strong></Card>)}</div>

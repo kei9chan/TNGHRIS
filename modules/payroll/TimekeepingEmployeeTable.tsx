@@ -1,5 +1,5 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {Link} from 'react-router-dom';
+import {Link,useLocation} from 'react-router-dom';
 import OvertimeWeekReview from '../../components/overtime/OvertimeWeekReview';
 import RecordedBreakApprovals from './RecordedBreakApprovals';
 import {isRestDaySourceIssue,isScheduleReconciliation,needsRosterReview,rosterReviewPath} from './payrollTaskReview';
@@ -8,15 +8,28 @@ import EmployeeReviewBoundary from './EmployeeReviewBoundary';
 import Button from '../../components/ui/Button';
 import type {ReviewTimeRow,TestTimeEvidence} from './attendanceReadiness';
 import {correctionLink,employeeReviews,timeTotals} from './timeReviewModel';
-import {groupEmployeeReadiness,ReadinessCategory,EmployeeReadinessCard,setupDependencies} from './readinessDashboardModel';
+import {specificIssue,groupEmployeeReadiness,ReadinessCategory,EmployeeReadinessCard,setupDependencies} from './readinessDashboardModel';
 import {downloadHistoricalSource,historyDetail} from './historicalAttendance';
 
 const link='text-indigo-700 underline dark:text-indigo-300';
 const num=(value:number)=>value.toLocaleString('en-PH',{maximumFractionDigits:4});
 const stamp=(value:string)=>new Date(value).toLocaleString('en-PH',{timeZone:'Asia/Manila',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 export const TimekeepingEmployeeTable:React.FC<{rows:ReviewTimeRow[];test:TestTimeEvidence[];saved:boolean;canOpenOffset:boolean;busy:boolean;hasReason:boolean;onOpenOffset:(id:string)=>void;scopeId?:string;onApplied?:()=>void;scopeName?:string;from?:string;to?:string}>=({rows,test,saved,canOpenOffset,busy,hasReason,onOpenOffset,scopeId,onApplied,scopeName='Selected business unit',from='',to=''})=>{
- const [review,setReview]=useState<{key:string;issue:string|null}|null>(null);
+ const [review,setReview]=useState<{key:string;issue:string|null;day?:string}|null>(null);
  const [search,setSearch]=useState('');const [status,setStatus]=useState('');const [expanded,setExpanded]=useState<string|null>(null);const totals=useMemo(()=>timeTotals(rows),[rows]);const cards=useMemo(()=>groupEmployeeReadiness(rows,scopeName,from,to),[rows,scopeName,from,to]);const historical=useMemo(()=>employeeReviews([],test),[test]);
+ const location=useLocation();
+ const opened=useRef('');
+ useEffect(()=>{
+  const target=location.state;
+  if(!target||saved||opened.current===location.key||target.scope!==scopeId||target.from!==from||target.to!==to||!Number.isInteger(target.issue))return;
+  const card=cards.find(c=>c.employeeId===target.employee);
+  const day=card?.days.find(d=>d.date===target.day);
+  if(!card||!day)return;
+  opened.current=location.key;
+  const raw=day.issues[target.issue];
+  // Only select a current issue on this employee's own day. Never apply a preset.
+  setReview({key:card.key,issue:raw?specificIssue(raw,day.date).label:null,day:day.date});
+ },[location.key,location.state,cards,scopeId,from,to,saved]);
  const shared=setupDependencies(rows).filter(item=>item.key==='payroll_setup:Attendance policy — Needs setup'||item.key==='payroll_setup:Government holiday calendar — Update needed');
  const sharedLabels=new Set(shared.map(item=>item.label));
  const filtered=cards.filter(card=>(!status||card.status===status)&&(!search||`${card.employeeName} ${card.employeeCode}`.toLowerCase().includes(search.trim().toLowerCase())));
@@ -35,7 +48,7 @@ export const TimekeepingEmployeeTable:React.FC<{rows:ReviewTimeRow[];test:TestTi
     <details className="mt-5"><summary className="cursor-pointer font-semibold text-slate-600">View daily evidence and original source IDs</summary><div className="mt-4 space-y-4">{card.days.map(day=><DayDetail key={day.date} row={day} saved={saved} canOpenOffset={canOpenOffset} busy={busy} hasReason={hasReason} onOpenOffset={onOpenOffset}/>)}{historical.find(item=>item.id===card.employeeId)?.test.length?<HistoricalSources records={historical.find(item=>item.id===card.employeeId)!.test}/>:null}</div></details>
    </div>}
   </article>;})}
-  {review&&cards.find(card=>card.key===review.key)&&<EmployeeReviewBoundary key={`${review.key}:${review.issue}`} onClose={()=>setReview(null)}><EmployeeIssueReview card={cards.find(card=>card.key===review.key)!} initialIssue={review.issue} scopeId={scopeId} onApplied={onApplied} saved={saved} onClose={()=>setReview(null)}/></EmployeeReviewBoundary>}
+  {review&&cards.find(card=>card.key===review.key)&&<EmployeeReviewBoundary key={`${review.key}:${review.issue}`} onClose={()=>setReview(null)}><EmployeeIssueReview card={cards.find(card=>card.key===review.key)!} initialIssue={review.issue} initialDay={review.day} scopeId={scopeId} onApplied={onApplied} saved={saved} onClose={()=>setReview(null)}/></EmployeeReviewBoundary>}
   {!filtered.length&&<div className="rounded-xl border border-dashed p-8 text-center text-slate-500">{cards.length?'No employees match these filters.':'No employee records for this payroll cycle.'}</div>}
  </div>;
 };
@@ -54,11 +67,11 @@ function taskCopy(raw:string){
  if(/Published schedule|unpublished schedule/i.test(raw))return {title:'Check the published schedule',detail:'Check the employee and dates in Schedule Builder, then correct or publish the applicable schedule.',owner:'Scheduling manager'};
  return {title:raw,detail:'Review the affected dates and use the source action below to resolve this task.',owner:'Authorized reviewer'};
 }
-function EmployeeIssueReview({card,initialIssue,saved,onClose,scopeId,onApplied}:{key?:string;scopeId?:string;onApplied?:()=>void;card:EmployeeReadinessCard;initialIssue:string|null;saved:boolean;onClose:()=>void}){
+function EmployeeIssueReview({card,initialIssue,initialDay,saved,onClose,scopeId,onApplied}:{key?:string;scopeId?:string;onApplied?:()=>void;card:EmployeeReadinessCard;initialIssue:string|null;initialDay?:string;saved:boolean;onClose:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null);
  const initialGroups=[...new Set([...card.issues.map(issue=>issue.label),...card.setup.map(issue=>issue.label)])];
  const [selected,setSelected]=useState(initialIssue||(initialGroups.length===1?initialGroups[0]:''));
- const [date,setDate]=useState('');
+ const [date,setDate]=useState(initialDay||'');
  useEffect(()=>{const node=dialog.current;node?.showModal();return()=>{node?.close();};},[]);
  const groups=[...new Set([...card.issues.map(issue=>issue.label),...card.setup.map(issue=>issue.label)])];
  const issues=card.issues.filter(issue=>issue.label===selected);

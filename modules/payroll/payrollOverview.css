@@ -56,3 +56,26 @@
  .payroll-overview .po-year {justify-content:flex-start}
  .payroll-overview .po-go {width:100%}
 }
+
+.payroll-overview .hr-summary dl {padding:14px 0 0;margin:14px 0 0;border:none;border-radius:0;border-top:1px solid var(--edge)}
+.payroll-overview .hr-filters {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(212px,100%),1fr));gap:8px;margin:14px 0}
+.payroll-overview .hr-filters button {text-align:left}
+.payroll-overview .hr-filters span {display:block;font-size:.83rem;font-weight:500}
+.payroll-overview .hr-filters button[aria-pressed=false] span {color:var(--muted)}
+.payroll-overview .hr-find {justify-content:flex-start;margin-top:16px}
+.payroll-overview .hr-find input {flex:1 1 230px;min-width:0;width:100%;border:1px solid var(--edge);border-radius:10px;background:var(--panel);color:var(--text);padding:10px 14px;min-height:44px}
+.payroll-overview .hr-find input::placeholder {color:var(--muted)}
+.payroll-overview .hr-find input:focus-visible {outline:2px solid var(--brand)}
+.payroll-overview .hr-issue .po-copy {overflow-wrap:anywhere}
+.payroll-overview .hr-issue label {flex:0 1 165px}
+.payroll-overview .hr-issue p {color:var(--text)}
+.payroll-overview .hr-complete {color:var(--green);font-size:.91rem}
+.payroll-overview .hr-complete summary {cursor:pointer;font-weight:700;padding:10px 0}
+.payroll-overview .hr-complete .po-row {padding:8px;background:var(--mint);border-bottom:1px solid var(--panel)}
+.payroll-overview .hr-more {margin-top:16px;width:100%}
+@media(max-width:600px){
+ .payroll-overview .hr-issue button,.payroll-overview .hr-issue label {flex:1 1 100%}
+ .payroll-overview .hr-issue .po-copy {flex-basis:100%}
+ .payroll-overview .hr-filters {grid-template-columns:1fr 1fr}
+ .payroll-overview .hr-filters button {padding:8px;font-size:.84rem;overflow-wrap:anywhere}
+}

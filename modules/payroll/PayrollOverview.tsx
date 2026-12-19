@@ -6,8 +6,10 @@ import {Permission, type User} from '../../types';
 import {PAYROLL_ACCESS_CHANGED} from './access';
 import {defaultPayrollCycle,formatCutoff,formatPayrollDate,payrollCycleForCutoff} from './payrollCycle';
 import {modeLabel,readSelection,validCutoff,type Selection} from './workspace';
-import {actionable,attendanceSummary,commitSelection,financeSummary,inAudience,preferenceKey,readPreference,reviewer,type View,type Unit,type Period} from './overviewModel';
+import {actionable,commitSelection,financeSummary,inAudience,preferenceKey,readPreference,reviewer,type View,type Unit,type Period} from './overviewModel';
 import {loadUnits,loadPeriods,loadReadiness,loadApprovals,loadHandoff} from './overviewRead';
+import HrReadinessPanel from './HrReadinessPanel';
+import {loadChecklist,type Target} from './hrReadiness';
 import './payrollOverview.css';
 
 const classic = '/payroll/access';
@@ -82,12 +84,12 @@ function Overview({user,saved,request}:{key?:string;user:User;saved:ReturnType<t
   useEffect(()=>{
     if(unit && pilot && period)savePreference(user.id,{...selection,view,classic:false});
   },[user.id,unit?.id,pilot?.id,view,period?.from,period?.to]);
-  function open(path:string){
+  function open(path:string,state?:Target['state']){
     if(!unit || !period)return;
     try {
       if(commitSelection(localStorage,user.id,selection)){
         window.dispatchEvent(new Event('payroll-workspace-selection'));
-        navigate(path);return;
+        navigate(path,{state});return;
       }
     }catch{/* Don't open a different unit if the browser blocks storage. */}
     setMessage('This browser could not save your selection. Open Run Payroll below and select the unit and cutoff there.');
@@ -139,23 +141,22 @@ function Overview({user,saved,request}:{key?:string;user:User;saved:ReturnType<t
   </main>;
 }
 
-function Tasks({unit,period,view,open}:{key?:string;unit:Unit;period:Period;view:View;open:(url:string)=>void}){
+function Tasks({unit,period,view,open}:{key?:string;unit:Unit;period:Period;view:View;open:(url:string,state?:Target['state'])=>void}){
   const s={scope:unit.id,from:period.from,to:period.to};
-  const readiness=useCheck(view==='BOD'?'':'attendance',signal=>loadReadiness(s,signal));
+  const hr=useCheck(view==='HR'?'hr':'',signal=>loadChecklist(unit,period,signal));
+  const readiness=useCheck(view==='Finance'?'attendance':'',signal=>loadReadiness(s,signal));
   const handoff=useCheck(view==='Finance'?'finance':'',signal=>loadHandoff(s,signal));
   const approvals=useCheck(unit.finance?'reviews':'',signal=>loadApprovals(s,signal));
   const r=readiness?.value, h=handoff?.value;
-  const mode=unit.finance?.mode || r?.mode;
+  const mode=unit.finance?.mode || hr?.value?.r.mode || r?.mode;
   const runs=approvals?.value;
   const mine=(runs||[]).filter(a=>actionable(a) && a.mode===mode && reviewer(a.step)===view);
   const rows=mine.concat((runs||[]).filter(a=>!mine.includes(a)));
   const inReview=runs?.some(a=>a.mode===mode && a.current && !a.returned && a.kind==='regular');
-  const summary=r && (view==='HR' ? attendanceSummary(r) : h && financeSummary(h,r.submittedVersions,!!unit.finance?.canCalculate));
-  const partial=readiness?.failed || handoff?.failed || approvals?.failed;
-  const working=(view!=='BOD' && !readiness) || (view==='Finance' && !handoff) || (unit.finance && !approvals);
-  const metrics=view==='HR' && r ? [
-    ['Employees',r.employees],['Published days',r.publishedDays+' / '+r.totalDays],['Blocked days',r.blockedDays],
-  ] : view==='Finance' && h && r ? [
+  const summary=r && h && financeSummary(h,r.submittedVersions,!!unit.finance?.canCalculate);
+  const partial=hr?.failed || readiness?.failed || handoff?.failed || approvals?.failed;
+  const working=(view==='HR' && !hr) || (view==='Finance' && !readiness) || (view==='Finance' && !handoff) || (unit.finance && !approvals);
+  const metrics=view==='Finance' && h && r ? [
     ['Attendance',!h.packageId?'Awaiting HR':r.submittedVersions?'Received':'Recheck'],
     ['Gross pay',h.grossId?'Saved':'No draft'],['Net pay',h.netId?'Saved':'No draft'],
   ] : view==='BOD' && runs ? [
@@ -169,21 +170,15 @@ function Tasks({unit,period,view,open}:{key?:string;unit:Unit;period:Period;view
     </div>
     {working && <p role="status">Checking this cutoff…</p>}
     {partial && <p role="alert">Some checks are unavailable. Refresh or use the existing payroll screens. Missing checks do not mean this cutoff is clear.</p>}
+    {hr?.value && <HrReadinessPanel unit={unit} period={period} open={open} result={hr.value}/> }
     {metrics.length>0 && <dl>{metrics.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
     {summary && <section className={'po-panel '+summary.tone}>
       <div className="po-row">
         <div className="po-copy"><h2>{inReview && view==='Finance'?'Submitted payroll on file':summary.title}</h2>
           <p>{inReview && view==='Finance'?'See the submitted version and approval stage below.':summary.detail}</p></div>
         <button type="button" className="po-go" onClick={()=>open(view==='Finance' && h?.packageId ? run+'?stage=calculate' : run)}>
-          {view==='HR'?'Review attendance':h?.packageId?'Open payroll':'View preparation'} →</button>
+          {h?.packageId?'Open payroll':'View preparation'} →</button>
       </div>
-      {view==='HR' && r && <>
-        {!!r.blockedDays && r.issues.slice(0,3).map(i=><div className="po-item po-row" key={i.issue}><span>{i.issue}</span><strong>{i.days} employee-days</strong></div>)}
-        {r.payVisible && r.reviewedPayEmployees!=null && <div className="po-item po-row">
-          <span>Approved base pay · {r.reviewedPayEmployees} of {r.employees} employees</span>
-          {r.reviewedPayEmployees<r.employees && <button type="button" onClick={()=>open('/payroll/pay-packages')}>Review pay packages →</button>}
-        </div>}
-      </>}
       {view==='Finance' && h?.version && <p className="po-muted">Attendance v{h.version} · Saved amounts are rechecked when you open payroll.</p>}
     </section>}
     {runs && <section className="po-panel">
