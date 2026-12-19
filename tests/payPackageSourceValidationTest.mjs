@@ -1,11 +1,13 @@
+import {build as bundleTestModule} from "esbuild";
+import {fileURLToPath} from "node:url";
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import ts from 'typescript';
 import ExcelJS from 'exceljs';
 import {PGlite} from '@electric-sql/pglite';
 const root=new URL('../',import.meta.url);
-const text=await fs.readFile(new URL('modules/payroll/payPackageImport.ts',root),'utf8');
-const js=ts.transpileModule(text,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {outputFiles}=await bundleTestModule({entryPoints:[fileURLToPath(new URL('../modules/payroll/payPackageImport.ts',import.meta.url))],bundle:true,platform:"node",format:"esm",write:false});
+const js=outputFiles[0].text;
 const {prepareImport,simpleImportRows,readImportSheet,simpleHeaders,verifySavedImport}=await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`);
 const employee='10000000-0000-0000-0000-000000000001',scope='20000000-0000-0000-0000-000000000001';
 const pan='abcdef01-0000-0000-0000-000000000001';

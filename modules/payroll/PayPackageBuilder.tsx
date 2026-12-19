@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { basicTaxReadiness, benefitFields, componentReadiness, componentTaxCode } from "./payPackageReadiness";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import {
@@ -177,7 +178,8 @@ const SummaryCards: React.FC<{
 const CompensationBreakdown: React.FC<{
   base: string | number;
   components: PayComponent[];
-}> = ({ base, components }) => {
+  treatment?: Treatment;
+}> = ({ base, components, treatment }) => {
   const rows: PayComponent[] = [
     {
       ...newComponent("fixed_allowance"),
@@ -187,7 +189,7 @@ const CompensationBreakdown: React.FC<{
       classification: "guaranteed",
       includedInGuaranteedPay: true,
       affectsEmployerCost: true,
-      taxTreatment: "taxable",
+      taxTreatment: treatment?.tax==="excluded"?"non_taxable":treatment?.tax==="unreviewed"?"pending":"taxable",
     },
     ...components,
   ];
@@ -289,6 +291,7 @@ const ComponentEditor: React.FC<{
             "employer_paid_benefit",
             "employer_contribution",
           ].includes(component.category || "");
+          const missing = componentReadiness(component, index);
           const over =
             deminimis &&
             Number(component.policyLimit || 0) > 0 &&
@@ -352,6 +355,7 @@ const ComponentEditor: React.FC<{
                   </Button>
                 </div>
               </div>
+              {missing.length > 0 && <div role="alert" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950"><strong>Required before submission</strong><ul className="mt-1 list-disc pl-5">{missing.map(e=><li key={e}>{e}</li>)}</ul></div>}
               {reimbursement &&
                 component.receiptStatus !== "approved_and_payable" && (
                   <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
@@ -377,6 +381,7 @@ const ComponentEditor: React.FC<{
                       onChange={(e) =>
                         update(index, {
                           category: e.target.value as ComponentCategory,
+                          receiptRequired: e.target.value==="reimbursable_allowance",
                         })
                       }
                     >
@@ -449,7 +454,7 @@ const ComponentEditor: React.FC<{
                       {Object.entries(classificationLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                     </select>
                   </Label>
-                  <Label title="Tax treatment">
+                  <Label title="Income tax classification (required)">
                     <select
                       className={field}
                       value={component.taxTreatment || "pending"}
@@ -457,12 +462,7 @@ const ComponentEditor: React.FC<{
                         update(index, {
                           taxTreatment: e.target
                             .value as PayComponent["taxTreatment"],
-                          tax:
-                            e.target.value === "taxable"
-                              ? "included"
-                              : e.target.value === "non_taxable"
-                                ? "excluded"
-                                : "unreviewed",
+                          tax: componentTaxCode(e.target.value),
                         })
                       }
                     >
@@ -472,6 +472,14 @@ const ComponentEditor: React.FC<{
                       <option value="pending">Needs review</option>
                     </select>
                   </Label>
+                  {benefitFields.map(([key,label]) => <Label key={key} title={label + " (required)"}>
+                    <select className={field} value={component[key] || "unreviewed"} onChange={e=>update(index,{[key]:e.target.value})}>
+                      <option value="unreviewed">Choose treatment</option>
+                      <option value="included">{key==="proration"?"Prorate":"Included"}</option>
+                      {(key!=="proration"||component.recurrence==="one_time")&&<option value="excluded">{key==="proration"?"Fixed one-time amount":"Excluded"}</option>}
+                      {key==="proration"&&<option value="rule_defined">Use approved payroll proration rule</option>}
+                    </select>
+                  </Label>)}
                   <Label title="Paid by">
                     <select
                       className={field}
@@ -549,6 +557,11 @@ const ComponentEditor: React.FC<{
                   )}
                   {reimbursement && (
                     <>
+                      <Label title="Receipt rule (required)">
+                        <select className={field} value={component.receiptRequired?"yes":"no"} onChange={e=>update(index,{receiptRequired:e.target.value==="yes"})}>
+                          <option value="no">Not configured</option><option value="yes">Receipt and Finance approval required</option>
+                        </select>
+                      </Label>
                       <Label title="Receipt status">
                         <select
                           className={field}
@@ -664,7 +677,7 @@ const Review: React.FC<{
     <div className="space-y-5">
       <div><h3 className="text-xl font-bold">Review exact compensation</h3><p className="text-sm text-slate-500">Fixed pay, conditional exposure, payroll estimates, and company cost are intentionally separated.</p></div>
       <SummaryCards base={base} components={components} treatment={treatment} />
-      <section><h3 className="mb-3 font-bold">Compensation breakdown</h3><CompensationBreakdown base={base} components={components} /></section>
+      <section><h3 className="mb-3 font-bold">Compensation breakdown</h3><CompensationBreakdown base={base} components={components} treatment={treatment} /></section>
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950">
           <h3 className="font-bold">Items calculated per payroll run</h3>
@@ -913,7 +926,7 @@ const VersionDetails: React.FC<{
         </dl>
         <section className="mt-5">
           <h3 className="mb-2 font-bold">Exact compensation breakdown</h3>
-          <CompensationBreakdown base={item.base_amount} components={item.components} />
+          <CompensationBreakdown base={item.base_amount} components={item.components} treatment={item.treatment} />
         </section>
         <section className="mt-5 rounded-xl border border-slate-200 p-4 text-sm dark:border-slate-700">
           <h3 className="font-bold">Approval history</h3>
@@ -1028,7 +1041,8 @@ const CurrentPackageSummary: React.FC<{
 
       <Card>
         <div className="flex items-center justify-between gap-3"><h3 className="text-lg font-bold">Exact compensation breakdown</h3><StatusChip tone="green">Approved</StatusChip></div>
-        <div className="mt-4"><CompensationBreakdown base={item.base_amount} components={item.components} /></div>
+        <div className="mt-4"><CompensationBreakdown base={item.base_amount} components={item.components} treatment={item.treatment} /></div>
+        {item.components.flatMap(componentReadiness).length>0&&<div className="mt-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-950"><strong>Benefit details need review</strong><ul className="mt-2 list-disc pl-5">{item.components.flatMap(componentReadiness).map((e,i)=><li key={i}>{e}</li>)}</ul><p className="mt-2">Use Create salary change to correct the benefit in an approved dated version.</p></div>}
       </Card>
       <div className="grid gap-5 lg:grid-cols-2">
         <Card>
@@ -1403,7 +1417,7 @@ const PayPackageBuilder: React.FC<{
         )
       : step === 2
         ? Boolean(
-            basisChoice &&
+            basisChoice && basicTaxReadiness(treatment).length===0 &&
             (!["net_tax", "net_all"].includes(basisChoice) ||
               (treatment.netTarget && treatment.arrangementRef)),
           )
@@ -1415,19 +1429,22 @@ const PayPackageBuilder: React.FC<{
             )
           : true;
   const save = async (intent: "draft" | "approval") => {
-    if (!data.sourceHash || !canContinue) return;
+    if (!data.sourceHash) return;
+    if (intent === "approval" && (packageValidationErrors.length || !scope || !effective || !rate || !sourceRef.trim() || !reason.trim())) {
+      setError("Complete the required payroll and tax fields before submitting for approval.");
+      return;
+    }
+    if (!scope || !effective || !rate || !base || !sourceRef.trim() || !reason.trim() || !documentLinkReady || (consultantEnabled && !consultantEvidenceReady)) {
+      setError("Complete person, pay basis, source and reason before saving.");
+      return;
+    }
     setBusy(true);
     setError("");
     setNotice("");
     try {
       const normalized = components.map((item) => ({
         ...item,
-        tax:
-          item.taxTreatment === "taxable"
-            ? "included"
-            : item.taxTreatment === "non_taxable"
-              ? "excluded"
-              : "unreviewed",
+        tax: componentTaxCode(item.taxTreatment),
         receiptRequired:
           item.category === "reimbursable_allowance" || item.receiptRequired,
       }));
@@ -1836,6 +1853,19 @@ const PayPackageBuilder: React.FC<{
             ))}
           </div>
           <div className="mt-6 grid gap-5 lg:grid-cols-2">
+            <Label title="Basic salary income tax classification (required)">
+              <select className={field} value={treatment.tax||"unreviewed"} onChange={e=>setTreatment(old=>({...old,tax:e.target.value,taxRequest:e.target.value==="excluded"?"Documented exemption":"Standard - Finance reviews",taxBasisRef:e.target.value==="excluded"?old.taxBasisRef||"":""}))}>
+                <option value="unreviewed">Choose classification</option>
+                <option value="rule_defined">Standard income tax calculation</option>
+                <option value="included">Taxable compensation</option>
+                <option value="excluded">Documented exemption</option>
+              </select>
+              <span className="text-xs text-slate-500">Tax classification is separate from who pays the tax.</span>
+            </Label>
+            {treatment.tax==="excluded"&&<Label title="Income tax exemption basis (required)">
+              <input className={field} value={treatment.taxBasisRef||""} onChange={e=>setTreatment(old=>({...old,taxBasisRef:e.target.value}))} placeholder="Approved supporting reference and exemption basis"/>
+            </Label>}
+            {basicTaxReadiness(treatment).length>0&&<p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">{basicTaxReadiness(treatment).join(" ")}</p>}
             <Label title="Who pays income tax?">
               <Segmented
                 value={treatment.taxResponsibility || "employee"}
@@ -1944,6 +1974,7 @@ const PayPackageBuilder: React.FC<{
       {step === 3 && (
         <Card>
           <ComponentEditor components={components} onChange={setComponents} />
+          {packageValidationErrors.length>0&&<div role="alert" className="mt-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-950"><strong>Complete these fields before submitting</strong><ul className="mt-2 list-disc pl-5">{packageValidationErrors.map(e=><li key={e}>{e}</li>)}</ul></div>}
           <div className="mt-6 grid gap-4 border-t border-slate-200 pt-5 sm:grid-cols-2 dark:border-slate-700">
             <Label title="Approved source or policy reference">
               <input
@@ -2022,6 +2053,7 @@ const PayPackageBuilder: React.FC<{
       )}
       {step < 4 && (
         <div className="flex justify-end">
+          {step===3&&<Button variant="secondary" disabled={busy||!sourceRef.trim()||!reason.trim()} onClick={()=>void save("draft")}>Save draft for later</Button>}
           <Button disabled={!canContinue} onClick={() => setStep(step + 1)}>
             Continue →
           </Button>

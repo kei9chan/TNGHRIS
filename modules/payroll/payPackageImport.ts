@@ -1,12 +1,15 @@
-import type {PayContext} from './payPackages';
+import type {PayContext,PayComponent} from './payPackages';
+import {benefitFields,componentReadiness,componentTaxCode} from './payPackageReadiness';
 
 export const packageHeaders=['Package key','Employee code','Business unit / payroll group','Pay stream','Effective from','Amount unit','Basic pay / fee amount','PAN ID (optional)','Source reference','Reason','Engagement reference','Tax profile reference'];
-export const componentHeaders=['Package key','Component name','Amount','Frequency','Payable date','Legacy field'];
+const detailFields=['Tax treatment detail','SSS base','PhilHealth base','Pag-IBIG base','13th-month base','Proration','Policy reference','Benefit explanation'];
+const extraDetailHeaders=['Existing de minimis','Existing reimbursable','Extra 1','Extra 2','Extra 3'].flatMap(prefix=>detailFields.map(field=>prefix+' '+field));
+export const componentHeaders=['Package key','Component name','Amount','Frequency','Payable date','Legacy field',...detailFields,'Receipt required','Receipt or document reference','Pay frequency'];
 export const baseSimpleHeaders=['Employee code','Business unit','Pay type','Effective date','Amount unit','Approved basic pay / fee','Existing de minimis','Existing reimbursable',
  'Salary arrangement','Agreed net amount','Arrangement document','Tax treatment','Exemption / tax basis',
  ...[1,2,3].flatMap(i=>[`Extra ${i} name`,`Extra ${i} amount`,`Extra ${i} frequency`,`Extra ${i} payable date`]),
  'Salary source','PAN ID (if applicable)','Source document / note','Reason for this record','Consultant agreement','Consultant tax document'];
-export const optionalSimpleHeaders=['Employee name','Engagement type','Pay frequency','Gross/net arrangement','Tax responsibility','Tax coverage scope','Benefit responsibility','Component type','Component name','Amount','Frequency','Tax treatment detail','Receipt required','Receipt or document reference','Policy reference','Notes'];
+export const optionalSimpleHeaders=['Employee name','Engagement type','Pay frequency','Gross/net arrangement','Tax responsibility','Tax coverage scope','Benefit responsibility','Component type','Component name','Amount','Frequency','Tax treatment detail','Receipt required','Receipt or document reference','Policy reference','Notes',...detailFields.filter(x=>!['Tax treatment detail','Policy reference'].includes(x)),...extraDetailHeaders];
 export const simpleHeaders=[...baseSimpleHeaders,...optionalSimpleHeaders];
 export const arrangements={'Gross salary':'gross','Gross pay':'gross','Company pays income tax':'net_tax','Net of tax':'net_tax','Gross with selected components covered':'custom_review','Company pays income tax and employee contributions':'net_all','Net of tax and benefits':'net_all','Net - company covers tax':'net_tax','Net - company covers tax and employee shares':'net_all','Custom - needs review':'custom_review'} as const;
 // Enable only after the reviewed production net-arrangement migration is applied.
@@ -27,7 +30,7 @@ export function resolveImportEmployee<T extends {id:string;employeeCode:string}>
 }
 
 const choice=(s:string,options:string[])=>options.find(x=>importKey(x)===importKey(s))||cleanImportText(s);
-export function readImportSheet(workbook:import('exceljs').Workbook,name:string,headers:string[],optionalHeaders:string[]=optionalSimpleHeaders){
+export function readImportSheet(workbook:import('exceljs').Workbook,name:string,headers:string[],optionalHeaders:string[]=[...optionalSimpleHeaders,'Receipt required','Receipt or document reference','Pay frequency']){
  const sheets=workbook.worksheets.filter(s=>importKey(s.name)===importKey(name));
  if(sheets.length!==1)throw new Error(`Missing or ambiguous ${name} sheet.`);
  const sheet=sheets[0];if(sheet.rowCount>1001)throw new Error(`${name}: maximum 1,000 rows.`);
@@ -62,16 +65,17 @@ export function simpleImportRows(input:{row:number;values:Record<string,string>}
    'Arrangement document':get('Arrangement document'),'Tax treatment':get('Tax treatment')||'Standard - Finance reviews',
    'Exemption / tax basis':get('Exemption / tax basis')});
   const components:Record<string,string>[]=[];
+  const details=(prefix='')=>Object.fromEntries(detailFields.map(field=>[field,get(prefix?prefix+' '+field:field)]));
   for(const [header,name,key] of [['Existing de minimis','Existing HRIS de minimis','deminimis'],['Existing reimbursable','Existing HRIS reimbursable','reimbursable']]){
-   if(get(header))components.push({'Component name':name,Amount:get(header),Frequency:'recurring','Payable date':'','Legacy field':key});
+   if(get(header))components.push({'Component name':name,Amount:get(header),Frequency:'recurring','Payable date':'','Legacy field':key,...details(header)});
   }
   for(const i of [1,2,3]){
    if(['name','amount','frequency','payable date'].some(k=>get(`Extra ${i} ${k}`))){
     const frequency=get(`Extra ${i} frequency`)||'Recurring';
-    components.push({'Component name':get(`Extra ${i} name`),Amount:get(`Extra ${i} amount`),Frequency:({'Recurring':'recurring','One time':'one_time'} as Record<string,string>)[choice(frequency,['Recurring','One time'])]||frequency,'Payable date':get(`Extra ${i} payable date`),'Legacy field':''});
+    components.push({'Component name':get(`Extra ${i} name`),Amount:get(`Extra ${i} amount`),Frequency:({'Recurring':'recurring','One time':'one_time'} as Record<string,string>)[choice(frequency,['Recurring','One time'])]||frequency,'Payable date':get(`Extra ${i} payable date`),'Legacy field':'',...details(`Extra ${i}`)});
    }
   }
-  if(get('Component name')||get('Amount'))components.push({'Component name':get('Component name'),'Amount':get('Amount'),'Frequency':({'Monthly':'recurring','Per cutoff':'recurring','Daily':'recurring','Hourly':'recurring','One time':'one_time','Per invoice':'recurring'} as Record<string,string>)[choice(get('Frequency')||'Monthly',['Monthly','Per cutoff','Daily','Hourly','One time','Per invoice'])]||'recurring','Payable date':'','Legacy field':get('Component type')==='De minimis benefits'?'deminimis':get('Component type')==='Reimbursable allowance'?'reimbursable':'','Component type':get('Component type'),'Tax treatment detail':get('Tax treatment detail'),'Receipt required':get('Receipt required'),'Receipt or document reference':get('Receipt or document reference'),'Policy reference':get('Policy reference'),'Notes':get('Notes')});
+  if(get('Component name')||get('Amount'))components.push({'Component name':get('Component name'),'Amount':get('Amount'),'Frequency':({'Monthly':'recurring','Per cutoff':'recurring','Daily':'recurring','Hourly':'recurring','One time':'one_time','Per invoice':'recurring'} as Record<string,string>)[choice(get('Frequency')||'Monthly',['Monthly','Per cutoff','Daily','Hourly','One time','Per invoice'])]||'recurring','Payable date':'','Legacy field':get('Component type')==='De minimis benefits'?'deminimis':get('Component type')==='Reimbursable allowance'?'reimbursable':'','Component type':get('Component type'),'Tax treatment detail':get('Tax treatment detail'),'Receipt required':get('Receipt required'),'Receipt or document reference':get('Receipt or document reference'),'Policy reference':get('Policy reference'),'Notes':get('Notes'),...details()});
   values['Tax responsibility']=get('Tax responsibility');values['Tax coverage scope']=get('Tax coverage scope');values['Benefit responsibility']=get('Benefit responsibility');values['Pay frequency']=get('Pay frequency');values['Engagement type']=get('Engagement type');values['Receipt or document reference']=get('Receipt or document reference');values.Notes=get('Notes');
   return {row,values,components};
  });
@@ -98,7 +102,9 @@ export function prepareImport(row:ImportRow,context:PayContext){
  if(basis==='custom_review'&&agreement.trim().length<3)fail('Custom arrangements need documented terms for review.');
  const taxMode=(!v['Tax treatment']||v['Tax treatment']==='Normal tax calculation')?'Standard - Finance reviews':v['Tax treatment'];
  if(!['Standard - Finance reviews','Exemption requested - evidence required','Custom - needs review'].includes(taxMode))fail('Choose a listed tax treatment; explain custom treatment in Exemption / tax basis.');
- if(taxMode!=='Standard - Finance reviews'&&(v['Exemption / tax basis']||'').trim().length<3)fail('Exemption/custom tax treatment requires the legal basis and supporting evidence. Net salary is not a tax exemption.');
+ if(taxMode!=='Standard - Finance reviews'&&(v['Exemption / tax basis']||'').trim().length<3)fail('Enter documented Exemption / tax basis for requested special or exempt tax treatment.');
+ if(streamChoiceNeedsTaxReview())fail('Needs review: resolve the requested income tax exemption or custom classification in Pay Package Builder using the approved evidence.');
+ function streamChoiceNeedsTaxReview(){return v['Pay stream']==='employee_payroll'&&taxMode!=='Standard - Finance reviews';}
  const scopes=context.scopes.filter(s=>importKey(s.name)===importKey(v[packageHeaders[2]]));
  const scope=scopes.length===1?scopes[0]:undefined;
  if(!scope)fail(`Conflicting salary source — Business unit does not uniquely match. Choose a payroll-group name available for this employee: ${context.scopes.map(s=>s.name).join(', ')||'none available'}.`);
@@ -127,13 +133,18 @@ export function prepareImport(row:ImportRow,context:PayContext){
   const category=({'De minimis benefits':'de_minimis','Fixed allowance':'fixed_allowance','Reimbursable allowance':'reimbursable_allowance','Service charge or variable pay':'service_charge','Employee deduction':'employee_deduction','Employee-paid benefit':'employee_paid_benefit','Employer-paid benefit':'employer_paid_benefit','Employer contribution':'employer_contribution','Other approved component':'other'} as Record<string,string>)[c['Component type']]||(c['Legacy field']==='deminimis'?'de_minimis':c['Legacy field']==='reimbursable'?'reimbursable_allowance':'fixed_allowance');
   const receiptRequired=importKey(c['Receipt required']||'')==='yes'||category==='reimbursable_allowance';
   const taxDetail=c['Tax treatment detail']||'';
-  const taxTreatment=taxDetail?importKey(taxDetail).replaceAll(' ','_'):category==='de_minimis'?'non_taxable':category==='reimbursable_allowance'?'reimbursable':'taxable';
-  return {...treatment(),name:c['Component name'],amount:c.Amount,recurrence:c.Frequency,payableDate:c['Payable date'],legacyField:c['Legacy field'],category,frequency:c.Frequency==='one_time'?'One time':c['Pay frequency']||v['Pay frequency']||v['Amount unit'],taxTreatment,tax:taxTreatment==='non_taxable'?'excluded':taxTreatment==='taxable'?'included':'unreviewed',receiptRequired,receiptStatus:receiptRequired?(c['Receipt or document reference']?'receipt_submitted':'receipt_required'):undefined,documentRef:c['Receipt or document reference']||'',policyRef:c['Policy reference']||'',notes:c.Notes||''};
+  const taxTreatment=taxDetail?importKey(taxDetail).replaceAll(/[ -]/g,'_'):'pending';
+  const treatmentChoices=Object.fromEntries(benefitFields.map(([key,label])=>[key,importKey(c[label]||'').replaceAll(' ','_')||'unreviewed']));
+  const basisFields={...treatment(),...treatmentChoices};
+  const component={...basisFields,name:c['Component name'],amount:c.Amount,recurrence:c.Frequency,payableDate:c['Payable date'],legacyField:c['Legacy field'],category,frequency:c.Frequency==='one_time'?'One time':c['Pay frequency']||v['Pay frequency']||v['Amount unit'],taxTreatment,tax:componentTaxCode(taxTreatment),receiptRequired,receiptStatus:receiptRequired?(c['Receipt or document reference']?'receipt_submitted':'receipt_required'):undefined,documentRef:c['Receipt or document reference']||'',policyRef:c['Policy reference']||'',description:c['Benefit explanation']||'',notes:c.Notes||''};
+  const missing=componentReadiness(component as PayComponent);
+  if(missing.length)fail('Needs review: '+missing.join(' ')+' Complete the benefit columns or use Pay Package Builder.');
+  return component;
  });
  if(components.length>30)fail('Maximum 30 components per package.');
  const responsibility=(value:string|undefined,fallback:string)=>({'employee':'employee','employer':'employer','split':'split'} as Record<string,string>)[importKey(value||'')]||fallback;
  const coverage=({'basic pay only':'basic_only','selected components':'selected_components','entire package':'entire_package'} as Record<string,string>)[importKey(v['Tax coverage scope']||'')]||'entire_package';
- return {employeeId:context.employeeId,scopeId:scope!.id,hash:context.sourceHash!,existingDraftId:existing?.status==='draft'?existing.id:null,payload:{effectiveFrom:v['Effective from'],rateType:v['Amount unit'],baseAmount:v['Basic pay / fee amount'],stream,engagementKey:engagement,taxProfileRef:v['Tax profile reference'],sourcePanId:null,sourceKind:'direct_entry',sourceRef:v['Source reference'],reason:v.Reason,components,treatment:{...treatment(),submissionIntent:'draft',salarySource:stream==='employee_payroll'?'Direct compensation entry':'Consultant agreement',sourcePanReference:'',payBasis:basis!,netTarget:target,arrangementRef:agreement,taxRequest:taxMode,taxBasisRef:v['Exemption / tax basis']||'',taxResponsibility:responsibility(v['Tax responsibility'],basis==='gross'?'employee':'employer'),taxCoverage:coverage,benefitResponsibility:responsibility(v['Benefit responsibility'],basis==='net_all'?'employer':'employee'),payFrequency:v['Pay frequency']||v['Amount unit'],calculationVersion:'pay-package-builder-v2',supportingDocumentRef:v['Receipt or document reference']||'',notes:v.Notes||'',entrySource:'excel_upload'},replacesId:null,entrySource:'excel_upload'}};
+ return {employeeId:context.employeeId,scopeId:scope!.id,hash:context.sourceHash!,existingDraftId:existing?.status==='draft'?existing.id:null,payload:{effectiveFrom:v['Effective from'],rateType:v['Amount unit'],baseAmount:v['Basic pay / fee amount'],stream,engagementKey:engagement,taxProfileRef:v['Tax profile reference'],sourcePanId:null,sourceKind:'direct_entry',sourceRef:v['Source reference'],reason:v.Reason,components,treatment:{...treatment(),tax:'rule_defined',submissionIntent:'draft',salarySource:stream==='employee_payroll'?'Direct compensation entry':'Consultant agreement',sourcePanReference:'',payBasis:basis!,netTarget:target,arrangementRef:agreement,taxRequest:taxMode,taxBasisRef:v['Exemption / tax basis']||'',taxResponsibility:responsibility(v['Tax responsibility'],basis==='gross'?'employee':'employer'),taxCoverage:coverage,benefitResponsibility:responsibility(v['Benefit responsibility'],basis==='net_all'?'employer':'employee'),payFrequency:v['Pay frequency']||v['Amount unit'],calculationVersion:'pay-package-builder-v2',supportingDocumentRef:v['Receipt or document reference']||'',notes:v.Notes||'',entrySource:'excel_upload'},replacesId:null,entrySource:'excel_upload'}};
 }
 
 export type ImportValidationStatus='ready'|'draft'|'review'|'blocked'|'skipped';

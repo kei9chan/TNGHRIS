@@ -300,6 +300,7 @@ export async function openPayPackageDocument(path: string) {
 
 export const emptyTreatment = (): Treatment => ({
   ...Object.fromEntries(treatmentFields.map(([key]) => [key, "unreviewed"])),
+  tax: "rule_defined",
   payBasis: "gross",
   taxResponsibility: "employee",
   taxCoverage: "entire_package",
@@ -322,12 +323,8 @@ export const newComponent = (
   category,
   frequency: "Monthly",
   paidBy: "employer",
-  taxTreatment:
-    category === "de_minimis"
-      ? "non_taxable"
-      : category === "reimbursable_allowance"
-        ? "reimbursable"
-        : "taxable",
+  tax: "unreviewed",
+  taxTreatment: "pending",
   employeeShare: "0",
   employerShare: "0",
   companyPaidEmployeeShare: "0",
