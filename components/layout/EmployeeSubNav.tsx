@@ -21,6 +21,7 @@ const DocumentDuplicateIcon: React.FC<{className?: string}> = ({className}) => (
 
 const iconMap: { [key: string]: React.FC<{className?: string}> } = {
     'Employee List': UsersIcon,
+    'ID Generator': DocumentDuplicateIcon,
     'Personnel Action Notice': DocumentTextIcon,
     'Employee Lifecycle': ClipboardCheckIcon,
     'Employee Correspondence': PencilSquareIcon,
@@ -74,6 +75,11 @@ const EmployeeSubNav: React.FC = () => {
         }
     ) || [];
 
+    const roles = user?.roles?.length ? user.roles : user ? [user.role] : [];
+    const employeeIndex = subLinks.findIndex(item => item.name === 'Employee List');
+    if (employeeIndex >= 0 && roles.some(role => [Role.HRManager, Role.HRStaff, Role.Admin].includes(role))) {
+        subLinks.splice(employeeIndex + 1, 0, { ...subLinks[employeeIndex], name: 'ID Generator', path: '/employees/id-generator' });
+    }
     if (!subLinks.length) {
         return null;
     }
