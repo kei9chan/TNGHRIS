@@ -1,3 +1,4 @@
+import { basicTaxReadiness, componentReadiness } from "./payPackageReadiness";
 import type { ComponentClassification, PayComponent, Treatment } from "./payPackages";
 
 const number = (value: unknown) => {
@@ -80,14 +81,14 @@ export function calculatePackagePreview(input: PackagePreviewInput): PackagePrev
 }
 
 export function validatePayPackage(input: PackagePreviewInput): string[] {
-  const errors: string[] = [];
+  const errors: string[] = basicTaxReadiness(input.treatment);
   if (number(input.baseAmount) <= 0) errors.push("Basic salary must have an amount.");
   const names = new Set<string>();
   input.components.forEach((component, index) => {
     const label = component.name.trim() || `Component ${index + 1}`;
     if (!component.name.trim()) errors.push(`Component ${index + 1} needs a name.`);
     if (component.amount === "" || number(component.amount) < 0) errors.push(`${label} needs an exact amount, including ₱0.00 when intentional.`);
-    if (!component.taxTreatment || component.taxTreatment === "pending") errors.push(`${label} needs a tax treatment.`);
+    errors.push(...componentReadiness(component, index));
     if (componentClassification(component) === "receipt_based" && !component.receiptRequired) errors.push(`${label} needs a receipt rule.`);
     const key = `${component.name.trim().toLowerCase()}:${component.category}`;
     if (names.has(key)) errors.push(`${label} is duplicated.`);

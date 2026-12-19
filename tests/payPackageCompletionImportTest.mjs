@@ -10,7 +10,7 @@ function load(path,deps={}){
  const code=ts.transpileModule(fs.readFileSync(path,'utf8'),{fileName:path,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText;
  const exports={};vm.runInNewContext(code,{exports,Date,require:name=>{assert.ok(name in deps,name);return deps[name];}});return exports;
 }
-const base=load('modules/payroll/payPackageImport.ts');
+const base=load('modules/payroll/payPackageImport.ts',{'./payPackageReadiness':load('modules/payroll/payPackageReadiness.ts')});
 const {readPayPackageCompletion,completionIdentityIssue}=load('modules/payroll/payPackageCompletionImport.ts',{'./payPackageImport':base});
 function columnSheet(workbook,name,records,idField='Employee ID'){
  const s=workbook.addWorksheet(name),fields=[idField,...new Set(records.flatMap(record=>Object.keys(record)).filter(key=>key!==idField))];
@@ -38,10 +38,12 @@ assert.equal(rows[1].values['Amount unit'],'Daily');assert.equal(rows[2].values[
 assert.equal(completionIdentityIssue(rows[0],{name:'A, Employee'}),'');
 assert.match(completionIdentityIssue(rows[0],{name:'Different Person'}),/workbook name does not match/);
 const context={employeeId:'employee-a',sourceHash:'source-hash',scopes:[{id:'unit-a',name:'Unit A',canEdit:true}],packages:[],sources:[{id:null,baseAmount:25000,conflict:false}]};
+assert.throws(()=>base.prepareImport(rows[0],context),/income tax treatment/);
+rows[0].components[0]={...rows[0].components[0],'Tax treatment detail':'taxable','SSS base':'included','PhilHealth base':'excluded','Pag-IBIG base':'included','13th-month base':'excluded','Proration':'rule_defined'};
 const prepared=base.prepareImport(rows[0],context);
 assert.equal(prepared.payload.treatment.submissionIntent,'draft');
 assert.equal(prepared.payload.components[0].frequency,'Per cutoff');
-assert.equal(prepared.payload.components[0].tax,'unreviewed','Missing tax treatment must never silently become a tax exemption');
+assert.equal(prepared.payload.components[0].tax,'included','Explicit taxable classification is preserved');
 const dailySource={...context,sources:[{id:null,baseAmount:750,rateType:'Daily',conflict:false}]};
 assert.throws(()=>base.prepareImport({...rows[0],values:{...rows[0].values,'Amount unit':'Daily','Basic pay / fee amount':'22500'}},dailySource),/salary amount or basis differs/,'A monthly-size amount cannot be accepted under a daily HRIS source');
 assert.throws(()=>base.prepareImport({...rows[0],values:{...rows[0].values,'Amount unit':'Monthly','Basic pay / fee amount':'750'}},dailySource),/salary amount or basis differs/,'Matching numbers with different periods still conflict');

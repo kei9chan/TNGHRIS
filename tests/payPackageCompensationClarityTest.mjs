@@ -1,18 +1,19 @@
+import {build as bundleTestModule} from "esbuild";
+import {fileURLToPath} from "node:url";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import ts from "typescript";
 
 async function load(path) {
-  const source = await fs.readFile(new URL(path, import.meta.url), "utf8");
-  const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-  return import(`data:text/javascript;base64,${Buffer.from(output).toString("base64")}`);
+  const {outputFiles}=await bundleTestModule({entryPoints:[fileURLToPath(new URL(path,import.meta.url))],bundle:true,platform:"node",format:"esm",write:false});
+  return import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString("base64")}`);
 }
 
 const { calculatePackagePreview, componentClassification, validatePayPackage } = await load("../modules/payroll/payPackageBuilderModel.ts");
-const fixed = { name: "Fixed allowance", amount: "3000", category: "fixed_allowance", frequency: "Monthly", recurrence: "recurring", legacyField: "", payableDate: "", classification: "guaranteed", includedInGuaranteedPay: true, affectsEmployerCost: true, taxTreatment: "taxable" };
-const deminimis = { ...fixed, name: "De minimis", amount: "1500", category: "de_minimis", classification: "guaranteed_benefit", taxTreatment: "non_taxable" };
-const reimbursable = { ...fixed, name: "Transport reimbursement", amount: "2000", category: "reimbursable_allowance", classification: "receipt_based", includedInGuaranteedPay: false, receiptRequired: true, receiptStatus: "receipt_required", taxTreatment: "reimbursable" };
-const treatment = { payBasis: "gross", coverageMode: "gross", estimatedEmployeeDeductions: "2500", estimatedEmployerContributions: "5700", estimatedEmployerTax: "0", expectedReimbursableCost: "2000" };
+const fixed = { name: "Fixed allowance", amount: "3000", category: "fixed_allowance", frequency: "Monthly", recurrence: "recurring", legacyField: "", payableDate: "", classification: "guaranteed", includedInGuaranteedPay: true, affectsEmployerCost: true, taxTreatment: "taxable", sss:"included",philhealth:"excluded",pagibig:"included",thirteenthMonth:"excluded",proration:"rule_defined" };
+const deminimis = { ...fixed, name: "Rice benefit", policyRef:"Approved policy", amount: "1500", category: "de_minimis", classification: "guaranteed_benefit", taxTreatment: "non_taxable" };
+const reimbursable = { ...fixed, name: "Transport reimbursement", policyRef:"Approved reimbursement policy", amount: "2000", category: "reimbursable_allowance", classification: "receipt_based", includedInGuaranteedPay: false, receiptRequired: true, receiptStatus: "receipt_required", taxTreatment: "reimbursable" };
+const treatment = { tax:"rule_defined", payBasis: "gross", coverageMode: "gross", estimatedEmployeeDeductions: "2500", estimatedEmployerContributions: "5700", estimatedEmployerTax: "0", expectedReimbursableCost: "2000" };
 const preview = calculatePackagePreview({ baseAmount: "40000", components: [fixed, deminimis, reimbursable], treatment });
 
 assert.equal(preview.guaranteedMonthlyPay, 44500);
