@@ -31,6 +31,8 @@ export function availableUnits(user: Person, time: TimeScope[], gross: GrossScop
     if (s.canFinalize || s.canConfigure || ((has(user, Role.HRStaff) || has(user, Role.HRManager)) && duty('review_endorse'))) views.push('HR');
     if (finance && has(user,Role.BOD) && duty('approve_bod')) views.push('BOD');
     if (finance && (finance.canPrepare || (has(user,Role.FinanceStaff) && (duty('authorize_finance') || duty('release_payroll'))))) views.push('Finance');
+    // Keep the existing default duty and require an existing scoped duty for oversight.
+    if (views.length && !views.includes('HR') && (has(user,Role.BOD) || has(user,Role.Admin))) views.push('HR');
     return {...s, finance, views, pilot: isPilot(s,time) && views.length > 0};
   });
 }

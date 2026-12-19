@@ -12,7 +12,7 @@ The tests use local fixtures. No production credentials are needed.
 
 ```sh
 set -e
-for test in payrollOverview payrollOverviewGuards payrollHome payrollHandoverQueue payrollNavigationRender payrollRateCutoff payPackageReadiness payrollCalculationComparison payrollCalculationUi payrollCompleteJourney payrollApprovalHandover payrollApprovalHandoverUi payrollScenarioAccess payrollCompletionUi payrollActionFeedback payrollPreparationSnapshot payrollFinanceDefaults payrollOptionalFinance
+for test in payrollHrReadiness payrollHrOverviewSql payrollOverview payrollOverviewGuards payrollHome payrollHandoverQueue payrollNavigationRender payrollRateCutoff payPackageReadiness payrollCalculationComparison payrollCalculationUi payrollCompleteJourney payrollApprovalHandover payrollApprovalHandoverUi payrollScenarioAccess payrollCompletionUi payrollActionFeedback payrollPreparationSnapshot payrollFinanceDefaults payrollOptionalFinance
 do
   node "tests/${test}Test.mjs"
 done
@@ -45,3 +45,26 @@ to an empty array and redeploy, or restore the preceding deployment. Reload
 open tabs after rollback. This only changes navigation and visibility. It
 does not reverse any business operation. Keep the old routes available during
 the pilot. Review discrepancies before widening the pilot to another unit.
+
+## HR readiness pilot
+
+Apply the read-only payroll_hr_overview migration before enabling the HR panel.
+The reader checks the configured release date, the pilot scope and timekeeping
+permission. It projects the same preview as Run Payroll. It does not persist
+a second decision about readiness. The original attendance review page alone
+handles the handoff and rechecks permission and the source at submission.
+
+The eight checks describe employees returned by the attendance preview. They
+do not certify that everyone has been added to the roster. Base-pay counts
+use the first employee-day, as in Run Payroll. The separate full-cutoff review
+uses the selected unit's approved packages and flags uncovered dates, rate
+conflicts and unclassified benefits. Review the effective dates of new hires
+against the actual start of employment. For deductions, only scheduled records
+for the selected payday and employees are checked. The Finance preflight and
+final calculation remain authoritative. No new pay or loan access is granted.
+
+Test changing units and cutoffs mid-request, returning after a correction,
+and a restricted account. Test the dated employee links and ensure they never
+submit a change automatically. Confirm that Finance and board duties still open
+their original queues and that restricted checks never appear as completed.
+
