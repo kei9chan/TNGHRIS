@@ -68,3 +68,32 @@ and a restricted account. Test the dated employee links and ensure they never
 submit a change automatically. Confirm that Finance and board duties still open
 their original queues and that restricted checks never appear as completed.
 
+
+## Finance inbox pilot
+
+Use **Payroll → Overview → Finance** for a configured unit. The inbox reads
+the same submitted attendance and saved payroll versions as Run Payroll.
+It shows the delivery time in Manila, distinguishes gross from net and links
+the issue to the reviewer. If a check fails or a version is stale, refresh
+before relying on any amount. Selecting a business unit outside the pilot
+continues to open classic Payroll.
+
+Open the draft from the inbox to check the selected unit, cutoff, release date
+and HR handoff. Recheck after a correction. Gross and net still use the original
+calculation operations. A historical exception on a superseded gross snapshot
+cannot establish whether its replacement is valid. Rebuild the draft from current
+approved sources before considering it for submission.
+
+Review submission displays the saved net version and the next recipient.
+Cancel returns to the draft. Only the separate send action calls the existing
+handoff. Finance staff submit for HR validation. Other authorized preparers
+request Finance submission. Processing mode, access, six approval steps,
+payment confirmation and employee payslip release continue to use the
+existing controls. No schema change is needed for this view.
+
+Run `node tests/payrollFinancePilotTest.mjs` alongside the baseline tests.
+With isolated data, also test the receipt hold, a late response after access
+changes, open and cancel, a second click, a replaced draft, an existing
+submission, processing off, and both recipient paths. Recheck the classic
+workspace and approval queues. Never exercise a real send to test the pilot.
+
