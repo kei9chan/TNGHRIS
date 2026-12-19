@@ -44,6 +44,15 @@ const source={from:'2026-06-01',to:'2026-06-15',version:1,kind:'regular',editors
 await db.query('insert into payroll_approval_runs(id,scope_id,source_snapshot,source_hash,mode) values($1,$2,$3,\'hash\',\'shadow\')',[run,scope,source]);
 await cfg('actor',manager);await db.exec('set role authenticated');
 const page=(offset=0)=>call('public.get_payroll_workspace_approvals',[scope,source.from,source.to,offset]);
+// Match the restricted schema ACL used by the production overview.
+await db.exec('reset role; revoke usage on schema private from authenticated; set role authenticated');
+await assert.rejects(page, e=>e.code==='42501' && /schema private/.test(e.message));
+await db.exec('reset role; begin;'+fs.readFileSync('supabase/migrations/20261219101228_payroll_overview_read.sql','utf8')+'commit;set role authenticated');
+const restricted=await db.query(`select has_schema_privilege(current_user,'private','usage') as usage,
+  has_function_privilege('anon','public.get_payroll_workspace_approvals(uuid,date,date,integer)','execute') as anon,
+  prosecdef from pg_proc where oid='public.get_payroll_workspace_approvals(uuid,date,date,integer)'::regprocedure`);
+assert.deepEqual(restricted.rows[0],{usage:false,anon:false,prosecdef:false});
+await assert.rejects(()=>call('private.payroll_workspace_approvals',[scope,source.from,source.to,0]),/permission denied/);
 let first=await page();assert.equal(first.items.length,1);assert.equal(first.items[0].step,0);assert.equal(first.items[0].source,undefined);
 for(let step=0;step<6;step++){
  await cfg('step',String(step));await cfg('actor',id(step+1));
@@ -60,6 +69,9 @@ await cfg('actor',id(99));await assert.rejects(page,/Scoped/);await cfg('actor',
 // Pagination filters the BU/cutoff BEFORE limiting, unlike the former global last-100 list.
 await db.exec('reset role');for(let n=100;n<152;n++)await db.query('insert into payroll_approval_runs(id,scope_id,source_snapshot,source_hash,mode) values($1,$2,$3,\'hash\',\'shadow\')',[id(n),scope,source]);
 await db.exec('set role authenticated');first=await page();assert.equal(first.items.length,50);assert.equal(first.hasMore,true);assert.equal((await page(50)).items.length,3);
+// Restore the original, separate activation fixture only after the read tests.
+await db.exec('reset role;grant usage on schema private to authenticated;set role authenticated');
+console.log('PASS: the scoped invoker reads approvals with private schema usage denied, including pagination and employee filtering.');
 // New explicit confirmation delegates to the unchanged activation implementation.
 await db.exec('reset role');
 const dates=(await db.query('select date_from::text f,date_to::text t from payroll_pilot_proposals')).rows[0];
