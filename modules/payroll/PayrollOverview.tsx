@@ -6,8 +6,10 @@ import {Permission, type User} from '../../types';
 import {PAYROLL_ACCESS_CHANGED} from './access';
 import {defaultPayrollCycle,formatCutoff,formatPayrollDate,payrollCycleForCutoff} from './payrollCycle';
 import {modeLabel,readSelection,validCutoff,type Selection} from './workspace';
-import {actionable,commitSelection,financeSummary,inAudience,preferenceKey,readPreference,reviewer,type View,type Unit,type Period} from './overviewModel';
+import {actionable,commitSelection,inAudience,preferenceKey,readPreference,reviewer,type View,type Unit,type Period} from './overviewModel';
 import {loadUnits,loadPeriods,loadReadiness,loadApprovals,loadHandoff} from './overviewRead';
+import FinanceInbox from './FinanceInbox';
+import {financeSnapshot,handoffState} from './financePilot';
 import HrReadinessPanel from './HrReadinessPanel';
 import {loadChecklist,type Target} from './hrReadiness';
 import './payrollOverview.css';
@@ -152,14 +154,12 @@ function Tasks({unit,period,view,open}:{key?:string;unit:Unit;period:Period;view
   const runs=approvals?.value;
   const mine=(runs||[]).filter(a=>actionable(a) && a.mode===mode && reviewer(a.step)===view);
   const rows=mine.concat((runs||[]).filter(a=>!mine.includes(a)));
-  const inReview=runs?.some(a=>a.mode===mode && a.current && !a.returned && a.kind==='regular');
-  const summary=r && h && financeSummary(h,r.submittedVersions,!!unit.finance?.canCalculate);
+  const verified=view==='Finance' && h && r && r.payVisible && handoffState(unit,period,h,r)==='received';
+  const draft=useCheck(verified?[h.packageId,h.grossId,h.netId].join(':'):'',
+    signal=>financeSnapshot(unit,period,h!,r!,signal));
   const partial=hr?.failed || readiness?.failed || handoff?.failed || approvals?.failed;
   const working=(view==='HR' && !hr) || (view==='Finance' && !readiness) || (view==='Finance' && !handoff) || (unit.finance && !approvals);
-  const metrics=view==='Finance' && h && r ? [
-    ['Attendance',!h.packageId?'Awaiting HR':r.submittedVersions?'Received':'Recheck'],
-    ['Gross pay',h.grossId?'Saved':'No draft'],['Net pay',h.netId?'Saved':'No draft'],
-  ] : view==='BOD' && runs ? [
+  const metrics=view==='BOD' && runs ? [
     ['Your decisions',mine.length],['Approved versions',runs.filter(a=>a.current&&!a.returned&&a.step===6).length],
     ['Returned versions',runs.filter(a=>a.returned).length],
   ] : [];
@@ -172,15 +172,7 @@ function Tasks({unit,period,view,open}:{key?:string;unit:Unit;period:Period;view
     {partial && <p role="alert">Some checks are unavailable. Refresh or use the existing payroll screens. Missing checks do not mean this cutoff is clear.</p>}
     {hr?.value && <HrReadinessPanel unit={unit} period={period} open={open} result={hr.value}/> }
     {metrics.length>0 && <dl>{metrics.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
-    {summary && <section className={'po-panel '+summary.tone}>
-      <div className="po-row">
-        <div className="po-copy"><h2>{inReview && view==='Finance'?'Submitted payroll on file':summary.title}</h2>
-          <p>{inReview && view==='Finance'?'See the submitted version and approval stage below.':summary.detail}</p></div>
-        <button type="button" className="po-go" onClick={()=>open(view==='Finance' && h?.packageId ? run+'?stage=calculate' : run)}>
-          {h?.packageId?'Open payroll':'View preparation'} →</button>
-      </div>
-      {view==='Finance' && h?.version && <p className="po-muted">Attendance v{h.version} · Saved amounts are rechecked when you open payroll.</p>}
-    </section>}
+    {view==='Finance' && h && r && <FinanceInbox unit={unit} period={period} r={r} h={h} check={draft} open={open}/>}
     {runs && <section className="po-panel">
       <div className="po-row"><h2>{mine.length ? 'Waiting for you · '+mine.length : 'Submitted versions'}</h2>
         <button type="button" onClick={()=>open('/payroll/approvals')}>All approvals →</button>

@@ -15,6 +15,8 @@ for(const testCase of [0,1,2,'failed','tax','blocked']){
    overrides[7]=null
  }
  const dependencies={
+  './FinanceDraft':{__esModule:true,default:()=>{throw Error('Classic review should not mount the Finance pilot');}},
+  './financePilot':{},'./overviewModel':{},'./access':{},
   react:{...React,useEffect:()=>{},useState:initial=>{const n=index++;return [n in overrides?overrides[n]:typeof initial==='function'?initial():initial,()=>{}];}},
   'react-router-dom':{useNavigate:()=>()=>{},useSearchParams:()=>[new URLSearchParams()],Link:({to,children,...props})=>React.createElement('a',{href:to,...props},children)},
   '../../hooks/useAuth':{useAuth:()=>({user:{id:'fixture-user',role:'Manager',roles:['Manager','Finance Staff']}})},
