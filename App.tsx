@@ -192,6 +192,7 @@ const flattenRoutePermissions = (links: NavLink[]): Array<[string, Resource, Per
 // broader parent route.
 const routePermissions: Array<[string, Resource, Permission]> = [
   ...flattenRoutePermissions(NAV_LINKS),
+  ['/deliverables', 'Dashboard', Permission.View] as [string, Resource, Permission],
   ['/official-business', 'Dashboard', Permission.View] as [string, Resource, Permission],
   ['/approvals', 'Dashboard', Permission.View] as [string, Resource, Permission],
   ['/my-requests', 'Dashboard', Permission.View] as [string, Resource, Permission],

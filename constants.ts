@@ -38,9 +38,7 @@ export const CURRENCIES = [
 
 // Navigation Links
 export const NAV_LINKS: NavLink[] = [
-    { name: 'Deliverables', path: '/deliverables', requiredPermission: { resource: 'Dashboard', permission: Permission.View } },
     { name: 'Operations Station', path: '/operations', requiredPermission: { resource: 'Dashboard', permission: Permission.View } },
-    { name: 'Punch Station', path: '/punch-station/', requiredPermission: { resource: 'Dashboard', permission: Permission.View } },
     {
         name: 'Dashboard',
         path: '/dashboard',
@@ -108,6 +106,7 @@ export const NAV_LINKS: NavLink[] = [
             { name: 'Ready for Payroll', path: '/payroll/ready', requiredPermission: { resource: 'Dashboard', permission: Permission.View } },
             { name: 'Run Payroll', path: '/payroll/run', requiredPermission: { resource: 'Dashboard', permission: Permission.View } },
             { name: 'Attendance Readiness', path: '/payroll/attendance-readiness', requiredPermission: { resource: 'Dashboard', permission: Permission.View } },
+            { name: 'Punch Station', path: '/punch-station/', requiredPermission: { resource: 'Dashboard', permission: Permission.View } },
             { name: 'Punch Station Settings', path: '/payroll/punch-station', requiredPermission: { resource: 'Dashboard', permission: Permission.View }, visibilityRoles: [Role.Admin, Role.HRManager] },
             { name: 'Punch Photo Review', path: '/payroll/punch-review', requiredPermission: { resource: 'Dashboard', permission: Permission.View }, visibilityRoles: [Role.HRStaff] },
             { name: 'Attendance Devices', path: '/payroll/attendance-devices', requiredPermission: { resource: 'Timekeeping', permission: Permission.View }, visibilityRoles: [Role.Admin, Role.HRManager, Role.HRStaff] },
