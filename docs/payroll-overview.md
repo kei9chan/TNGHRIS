@@ -153,7 +153,8 @@ or 6. Confirm a single version or return it with a reason. Before calling the
 existing decision handler, re-read the saved submission, status, decisions,
 scope, access and active tracker. An interrupted or changed read stops that
 confirmation. The server still checks the expected step and actor under lock.
-A recorded approval does not pay employees or release payslips.
+Approval never transfers money. Final live approval can prepare private
+payslips. Employee access follows the existing portal rules below.
 
 Run the payrollBoardReview and payrollBoardRead suites with all existing
 tests. Exercise rapid repeated clicks, prior data denial, role loss, the
@@ -161,3 +162,43 @@ second signer, reason validation and classic fallback with isolated fixtures.
 To roll back, revert the Phase 5 UI changes. Classic approvals remain available
 without the board parameter. No data migration is required.
 
+## Phase 6 — Finance reconciliation
+
+In Payroll → Overview → Finance, select an approved regular Gootopia MOA
+version and choose Review reconciliation. Payments & Reports also links
+to the same version. All other units retain the existing payment screen.
+The classic forms have explicit submit buttons, separate references for
+batch, attempt and completion, and a guard against concurrent submissions.
+
+The additive get_payroll_closeout reader checks the unique pilot unit,
+payroll view and current employee salary access via the existing workspace,
+and all six approvals. It returns no bank coordinates or full source snapshots.
+The client checks every attempt against its employee and checks the totals
+in centavos before offering actions. Unmatched employees appear first.
+Approved net equals confirmed plus reserved pending plus unreserved.
+Outstanding includes pending. Never pay a pending amount a second time.
+
+1. Open a batch and prepare a pending attempt using a unique reference.
+2. Use the existing bank process. Check its actual evidence before recording
+   an outcome. For a failed, cancelled or fully returned payment, link any
+   replacement to the original attempt. Resolve partial returns with Finance.
+3. Complete reconciliation only after every employee matches. First completion
+   records a receipt and eligible loan postings. A subsequent return can reopen
+   a balance and reverse a posting. Reconciliation after a successful reissue
+   retains the receipt and restores eligible reversals once.
+4. Check My Payslips visibility independently. The existing portal rule checks
+   the linked disbursement, payday in Manila or confirmed employee payment.
+   This screen neither issues nor publishes payslips. Use Payments & Reports
+   for existing exports, setup and unused batch closure.
+
+The pilot confirms one action at a time and re-reads the same version before
+using existing Finance operations. Refresh after an uncertain result and check
+the evidence before retrying. Test and stopped modes are read-only here.
+No new payment authority, calculation, transfer or approval step is introduced.
+
+Run payrollCloseoutTest and payrollCloseoutDatabaseTest with the full local
+suite. They use simulated calls or isolated PostgreSQL with fixture identities,
+portal visibility and receipts. Exercise browser navigation, stale permissions,
+timeouts, double clicks and classic forms on fixtures only. Roll back the UI
+by reverting the Phase 6 changes while retaining the applied additive migration.
+Classic Payments & Reports works without the closeout query parameter.
