@@ -21,13 +21,13 @@ scenario('4. An inaccessible document link blocks approval with a correction pat
  assert.match(migration,/Link unavailable/);assert.match(migration,/approval is blocked until at least one authority document is accepted/i);assert.match(page,/Request another document/);
 });
 scenario('5. Submission routes to Lenny and the creator cannot self-approve',()=>{
- assert.match(migration,/employee_id='TNG-067'/);assert.match(migration,/d\.created_by=actor/);assert.match(page,/Lenny Rose Casas · Finance/);
+ assert.match(migration,/employee_id='TNG-067'/);assert.match(migration,/d\.created_by=actor/);assert.match(migration,/Lenny Rose Casas · Finance/);assert.match(page,/Finance route.*context.financeReviewer/);
 });
 scenario('6. Finance return and HR resubmission preserve the same record',()=>{
  assert.match(migration,/status='Returned for correction'/);assert.match(migration,/d\.status not in\('Draft','Returned for correction'\)/);assert.match(page,/Resubmit same record/);
 });
 scenario('7. Finance approval activates the selected payroll cycle',()=>{
- assert.match(migration,/set status='Active'/);assert.match(migration,/insert into public\.payroll_loan_ledger/);assert.match(page,/Deduction start payroll cycle/);
+ assert.match(migration,/set status='Active'/);assert.match(migration,/insert into public\.payroll_loan_ledger/);assert.match(page,/Deduction start.*formatPayrollDate\(debt.first_deduction_date\)/);
 });
 scenario('8. Deductions never exceed balance and a fully paid record closes',()=>{
  assert.match(migration,/least\(installment,current_balance\)/);assert.match(migration,/current_balance=0,status='Paid or closed'/);assert.match(page,/final deduction never exceeds the remaining balance/i);

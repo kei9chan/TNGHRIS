@@ -11,11 +11,14 @@ const [batch,builder,page,service,migration,guardMigration]=await Promise.all([
   read('supabase/migrations/20260922121534_reconcile_pay_package_draft_guard.sql'),
 ]);
 
-assert.match(batch,/Valid rows go directly to approval/);
+assert.match(batch,/Review valid rows, then submit for approval/);
 assert.match(batch,/saveAndSubmitValidRows/);
 assert.match(batch,/await submitPayPackageDraft\(id\)/);
 assert.match(batch,/await updatePayPackageDraft\(id,prepared\.scopeId/);
-assert.match(batch,/await submitValidatedRows\(result\)/);
+const validation=batch.slice(batch.indexOf('const validateAll='),batch.indexOf('const revalidateAll='));
+assert.match(validation,/setRows\(result\);setStage\(3\)/);
+assert.doesNotMatch(validation,/await submitValidatedRows\(result\)/);
+assert.match(batch,/saveAndSubmitValidRows\(\).*await submitValidatedRows\(rows\)/);
 assert.match(batch,/Revalidate and submit/);
 assert.match(batch,/Opening the approval tracker/);
 assert.match(builder,/Edit draft/);

@@ -83,8 +83,9 @@ assert.doesNotMatch(builder, /Existing active assignments/);
 
 // 4. Every dated version is clickable and exposes details, source, approvals, and documents.
 assert.match(builder, /View version \{item\.version_no \|\| 1\}/);
-assert.match(builder, /Components and benefits/);
-assert.match(builder, /Approval and change history/);
+assert.match(builder, /Components & benefits/);
+assert.match(builder, /Approval history/);
+assert.match(builder, /Package history/);
 assert.match(builder, /View source document/);
 assert.match(builder, /openPayPackageDocument/);
 
