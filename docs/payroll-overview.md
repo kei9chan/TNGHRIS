@@ -202,3 +202,43 @@ portal visibility and receipts. Exercise browser navigation, stale permissions,
 timeouts, double clicks and classic forms on fixtures only. Roll back the UI
 by reverting the Phase 6 changes while retaining the applied additive migration.
 Classic Payments & Reports works without the closeout query parameter.
+
+## Phase 7 — Two-cutoff pilot checks
+
+Use Payroll → Overview → Pilot checks for the Gootopia MOA pilot. The selected
+pay date determines the contribution month. Both configured cutoffs appear
+together. The panel only loads on request. HR, Finance and board views retain
+their existing tasks. Time-only access does not grant access to pilot checks.
+
+The read-only get_payroll_pilot_progress function uses the existing calendar,
+time and compensation permissions, per-version employee checks, comparison
+rules and proposal validation. It returns statuses and counts. It never returns
+employee rows, names, payment details, amounts, references or approval notes.
+If the unit, permissions, calendar, mode or comparison evidence cannot be
+verified, refresh before making decisions. No failed read counts as success.
+
+- Compare the latest submitted regular test version for each cutoff. A
+  returned or changed version cannot inherit an earlier acceptance.
+- Review all six approvals, the formal whole-cutoff comparison and each
+  unexplained difference. HR and Finance accept independently. Internal
+  workbook previews alone do not count.
+- Check the contribution month, cutoff order and the link from the second
+  net calculation to the first. Two separately accepted runs can still
+  belong to different calculation chains.
+- Review active Finance ownership for the eight existing procedures. Check
+  the exact handover proposal and two separate board decisions. The existing
+  handover page remains the source of formal authorization.
+- View cutoff switches the overview to that period. Compare & Pilot opens
+  the selected test period in the existing workspace. No button on this
+  summary submits, approves, transfers, issues payslips or enables processing.
+
+Keep Classic Payroll available through at least two successful cycles. A
+simulation or an accepted comparison is insufficient evidence of a successful
+live payroll. Review discrepancies and the first live reconciliation before
+any expansion. No second unit is enabled by this change.
+
+Run both payrollPilotProgress test files, prior payroll tests and browser
+fixtures. Verify role changes, unit changes mid-request, failed and slow
+reads, calendar boundaries, superseded records and the classic fallback.
+Revert the overview changes to remove this panel. The additive read function
+has no dependencies in the classic workflows.

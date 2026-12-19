@@ -1,3 +1,5 @@
+import PilotProgress from './PilotProgress';
+import {pilotEligible} from './pilotProgressModel';
 import {BoardAmount} from './BoardReview';
 import {boardStep} from './boardModel';
 import React, {useEffect, useState} from 'react';
@@ -63,6 +65,7 @@ function Overview({user,saved,request}:{key?:string;user:User;saved:ReturnType<t
   const navigate=useNavigate();
   const [rev,refresh]=useState(0);
   const [scope,setScope]=useState(request.get('unit')||saved.scope);
+  const [checks,setChecks]=useState(false);
   const [role,setRole]=useState<View|undefined>((request.get('role') as View)||saved.view);
   const [message,setMessage]=useState('');
   const reqFrom=request.get('from')||'',reqTo=request.get('to')||'';
@@ -90,10 +93,11 @@ function Overview({user,saved,request}:{key?:string;user:User;saved:ReturnType<t
   useEffect(()=>{
     if(unit && pilot && period)savePreference(user.id,{...selection,view,classic:false});
   },[user.id,unit?.id,pilot?.id,view,period?.from,period?.to]);
-  function open(path:string,state?:Target['state']){
-    if(!unit || !period)return;
+  const checking=!!(checks&&period&&unit&&pilotEligible(unit));
+  function open(path:string,state?:Target['state'],target=period){
+    if(!unit || !period || !target || !periods.includes(target))return;
     try {
-      if(commitSelection(localStorage,user.id,selection)){
+      if(commitSelection(localStorage,user.id,{scope:unit.id,from:target.from,to:target.to})){
         window.dispatchEvent(new Event('payroll-workspace-selection'));
         navigate(path,{state});return;
       }
@@ -104,7 +108,7 @@ function Overview({user,saved,request}:{key?:string;user:User;saved:ReturnType<t
   function changeYear(y:number){setYear(y);choose({from:'',to:''});setMessage('');}
   return <main className="payroll-overview">
     <header className="po-row">
-      <div><div className="po-label">Payroll overview</div><h1>{unit?.pilot && view ? titles[view] : 'Payroll workspace'}</h1></div>
+      <div><div className="po-label">Payroll overview</div><h1>{checking?'Pilot checks':unit?.pilot && view ? titles[view] : 'Payroll workspace'}</h1></div>
       <div className="po-actions">
         <button type="button" onClick={()=>{savePreference(user.id,{...saved,...(period?selection:{}),view,classic:true});navigate(classic);}}>Use classic Payroll</button>
         <button type="button" onClick={()=>refresh(v=>v+1)}>Refresh</button>
@@ -114,7 +118,7 @@ function Overview({user,saved,request}:{key?:string;user:User;saved:ReturnType<t
     {units?.failed && <p role="alert">Payroll access could not be checked. Refresh or use the existing screens below.</p>}
     {unit && pilot && <>
       <div className="po-row po-bar">
-        <label>Business unit<select value={unit.id} onChange={e=>{setScope(e.target.value);setMessage('');}}>
+        <label>Business unit<select value={unit.id} onChange={e=>{setChecks(false);setScope(e.target.value);setMessage('');}}>
           {rows.map(s=><option key={s.id} value={s.id}>{s.name}{s.pilot?'':' · Classic'}</option>)}
         </select></label>
         <label>Release year<span className="po-year">
@@ -133,10 +137,16 @@ function Overview({user,saved,request}:{key?:string;user:User;saved:ReturnType<t
       {unit.pilot && view ? <>
         <div className="po-row">
           <div className="po-actions" role="group" aria-label="Payroll duties">{unit.views.map(v=>
-            <button type="button" key={v} aria-pressed={view===v} onClick={()=>setRole(v)}>{v}</button>)}</div>
+            <button type="button" key={v} aria-pressed={!checking&&view===v} onClick={()=>{setChecks(false);setRole(v);}}>{v}</button>)}
+            {period&&pilotEligible(unit)&&<button type="button" aria-pressed={checking} onClick={()=>setChecks(!checking)}>Pilot checks</button>}
+          </div>
           <span className="po-muted">Overview pilot · {unit.name}</span>
         </div>
-        {period && <Tasks key={[unit.id,period.from,period.to,view,rev].join(':')} unit={unit} period={period} view={view} open={open}
+        {period && checking && <PilotProgress key={[unit.id,period.from,period.to,view,rev].join(':')}
+          unit={unit} period={period} calendar={periods}
+          showCutoff={p=>{choose({from:p.from,to:p.to});setChecks(false);setMessage('');}}
+          compare={p=>open('/payroll/pilot',undefined,p)} procedures={()=>open('/payroll/payments')}/>}
+        {period && !checking && <Tasks key={[unit.id,period.from,period.to,view,rev].join(':')} unit={unit} period={period} view={view} open={open}
           requested={request.get('unit')===unit.id && reqFrom===period.from && reqTo===period.to ? request.get('run')||'' : ''}/>}
       </> : <section className="po-panel po-row"><div><h2>{unit.name} uses classic Payroll</h2><p>Only {pilot.name} is in the overview pilot.</p></div>
         <button type="button" className="po-go" disabled={!period} onClick={()=>open(run)}>Open Run Payroll →</button>
