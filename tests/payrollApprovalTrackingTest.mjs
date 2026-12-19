@@ -1,11 +1,27 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {build} from 'esbuild';
 import {createRequire} from 'node:module';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 
+// Render the actual decision form with the shared Button. Its default is
+// type=button, so a missing explicit submit type silently breaks approval.
+const page=readFileSync('modules/payroll/ApprovalsPage.tsx','utf8');
+const form=page.match(/<form[^>]*[\s\S]*?<\/form>/g)?.find(v=>v.includes("action('approve')"));
+assert.ok(form);
 const bundle=await build({
-  stdin:{contents:"export * from './modules/payroll/approvalTracking'; export {TrackingCard} from './modules/payroll/ApprovalTracker';",resolveDir:process.cwd()},
+  stdin:{loader:'tsx',contents:`
+    import React from 'react';
+    import Button from './components/ui/Button';
+    import {approvalStages} from './modules/payroll/approvals';
+    export * from './modules/payroll/approvalTracking';
+    export {TrackingCard} from './modules/payroll/ApprovalTracker';
+    export function Decision({run,busy,reason}){
+      const input='',action=()=>{},setReason=()=>{};
+      return (${form});
+    }
+  `,resolveDir:process.cwd()},
   bundle:true,format:'cjs',platform:'node',write:false,packages:'external',loader:{'.css':'empty'},
   plugins:[{name:'fixture',setup(b){
     b.onResolve({filter:/services\/supabaseClient$|hooks\/useAuth$/},()=>({path:'fixture',namespace:'fixture'}));
@@ -46,6 +62,14 @@ for(const patch of [{id:'x'},{step:4},{canAct:false},{mode:'live'},{current:fals
 for(let step=0;step<6;step++){
   const run={...data.run,step,actions:Array.from({length:step},(_,i)=>action(i))};
   const html=render(m.checkTracking(s,{...t,step},{...test,run}));
+  const buttons=(busy,reason)=>renderToStaticMarkup(React.createElement(m.Decision,{run,busy,reason})).match(/<button[^>]*>/g);
+  const [approve,back]=buttons(false,'');
+  assert.match(approve,/type="submit"/);
+  assert.doesNotMatch(approve,/ disabled=/);
+  assert.match(back,/type="button"/);
+  assert.match(back,/ disabled=/);
+  assert.doesNotMatch(buttons(false,'Review leave')[1],/ disabled=/);
+  assert.ok(buttons(true,'Review leave').every(b=>b.includes(' disabled=')));
   assert.ok(html.includes('Step '+(step+1)+' of 6'));
   assert.equal(html.match(/aria-current="step"/g).length,1);
   assert.ok(html.includes('In 15 min') && html.includes('Your decision') && html.includes('210,000.00'));

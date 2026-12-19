@@ -103,7 +103,8 @@ The Gootopia MOA overview shows a read-only tracker for regular payroll.
 A reviewer can open a specific version from Dashboard Action Items, inspect its
 submission and six decisions in Manila time, switch revisions and open the
 existing review page. The existing actions still enforce approval order and
-authority. The tracker has no submit, approve, return, payment or release RPC.
+authority. The Approve button explicitly submits its existing form. Return
+remains a separate action with a required reason. The tracker has no submit, approve, return, payment or release RPC.
 Special runs and classic navigation keep the original screens.
 
 The new get_payroll_review_tracker reader requires scoped salary access and,
