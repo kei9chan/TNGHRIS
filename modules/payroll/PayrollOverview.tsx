@@ -8,6 +8,8 @@ import {defaultPayrollCycle,formatCutoff,formatPayrollDate,payrollCycleForCutoff
 import {modeLabel,readSelection,validCutoff,type Selection} from './workspace';
 import {actionable,commitSelection,inAudience,preferenceKey,readPreference,reviewer,type View,type Unit,type Period} from './overviewModel';
 import {loadUnits,loadPeriods,loadReadiness,loadApprovals,loadHandoff} from './overviewRead';
+import ApprovalTracker from './ApprovalTracker';
+import {chooseVersion} from './approvalTracking';
 import FinanceInbox from './FinanceInbox';
 import {financeSnapshot,handoffState} from './financePilot';
 import HrReadinessPanel from './HrReadinessPanel';
@@ -132,7 +134,8 @@ function Overview({user,saved,request}:{key?:string;user:User;saved:ReturnType<t
             <button type="button" key={v} aria-pressed={view===v} onClick={()=>setRole(v)}>{v}</button>)}</div>
           <span className="po-muted">Overview pilot · {unit.name}</span>
         </div>
-        {period && <Tasks key={[unit.id,period.from,period.to,view,rev].join(':')} unit={unit} period={period} view={view} open={open}/>}
+        {period && <Tasks key={[unit.id,period.from,period.to,view,rev].join(':')} unit={unit} period={period} view={view} open={open}
+          requested={request.get('unit')===unit.id && reqFrom===period.from && reqTo===period.to ? request.get('run')||'' : ''}/>}
       </> : <section className="po-panel po-row"><div><h2>{unit.name} uses classic Payroll</h2><p>Only {pilot.name} is in the overview pilot.</p></div>
         <button type="button" className="po-go" disabled={!period} onClick={()=>open(run)}>Open Run Payroll →</button>
         <button type="button" onClick={()=>setScope(pilot.id)}>View {pilot.name}</button>
@@ -143,7 +146,7 @@ function Overview({user,saved,request}:{key?:string;user:User;saved:ReturnType<t
   </main>;
 }
 
-function Tasks({unit,period,view,open}:{key?:string;unit:Unit;period:Period;view:View;open:(url:string,state?:Target['state'])=>void}){
+function Tasks({unit,period,view,open,requested}:{requested:string;key?:string;unit:Unit;period:Period;view:View;open:(url:string,state?:Target['state'])=>void}){
   const s={scope:unit.id,from:period.from,to:period.to};
   const hr=useCheck(view==='HR'?'hr':'',signal=>loadChecklist(unit,period,signal));
   const readiness=useCheck(view==='Finance'?'attendance':'',signal=>loadReadiness(s,signal));
@@ -154,6 +157,9 @@ function Tasks({unit,period,view,open}:{key?:string;unit:Unit;period:Period;view
   const runs=approvals?.value;
   const mine=(runs||[]).filter(a=>actionable(a) && a.mode===mode && reviewer(a.step)===view);
   const rows=mine.concat((runs||[]).filter(a=>!mine.includes(a)));
+  const [chosen,select]=useState(requested);
+  const versions=(runs||[]).filter(r=>r.kind==='regular');
+  const ticket=chooseVersion(versions,mode,chosen||mine.find(r=>r.kind==='regular')?.id);
   const verified=view==='Finance' && h && r && r.payVisible && handoffState(unit,period,h,r)==='received';
   const draft=useCheck(verified?[h.packageId,h.grossId,h.netId].join(':'):'',
     signal=>financeSnapshot(unit,period,h!,r!,signal));
@@ -170,9 +176,20 @@ function Tasks({unit,period,view,open}:{key?:string;unit:Unit;period:Period;view
     </div>
     {working && <p role="status">Checking this cutoff…</p>}
     {partial && <p role="alert">Some checks are unavailable. Refresh or use the existing payroll screens. Missing checks do not mean this cutoff is clear.</p>}
+    {runs && (ticket || chosen) && <>
+      {(versions.length>1 || !ticket) && <label className="po-label">Revision history · Regular payroll
+        <select value={ticket?.id||''} onChange={e=>select(e.target.value)}>
+          {!ticket && <option disabled value="">Requested version unavailable</option>}
+          {versions.map((v,i)=><option key={v.id} value={v.id}>v{v.version} · {modeLabel(v.mode)} · {v.stage} · submission {versions.length-i}</option>)}
+        </select>
+      </label>}
+      {ticket ? <ApprovalTracker selection={s} ticket={ticket} open={open}/> :
+        <p role="status">The requested payroll version is unavailable for this cutoff or your current access.</p>}
+    </>}
     {hr?.value && <HrReadinessPanel unit={unit} period={period} open={open} result={hr.value}/> }
     {metrics.length>0 && <dl>{metrics.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
     {view==='Finance' && h && r && <FinanceInbox unit={unit} period={period} r={r} h={h} check={draft} open={open}/>}
+    {runs && !chosen && !versions.length && <ApprovalTracker selection={s}/>}
     {runs && <section className="po-panel">
       <div className="po-row"><h2>{mine.length ? 'Waiting for you · '+mine.length : 'Submitted versions'}</h2>
         <button type="button" onClick={()=>open('/payroll/approvals')}>All approvals →</button>
@@ -181,7 +198,7 @@ function Tasks({unit,period,view,open}:{key?:string;unit:Unit;period:Period;view
       {rows.map(a=><div className="po-row po-item" key={a.id}>
         <div className="po-copy"><strong>{a.stage}</strong><p className="po-muted">{a.kind} · v{a.version} · {modeLabel(a.mode)}</p></div>
         {mine.includes(a) && <span className="po-badge">Your review</span>}
-        <button type="button" className={mine.includes(a)?'po-go':''} onClick={()=>open('/payroll/approvals?run='+encodeURIComponent(a.id))}>{mine.includes(a)?'Review version':'View version'} →</button>
+        <button type="button" className={mine.includes(a)?'po-go':''} onClick={()=>open('/payroll/approvals?run='+encodeURIComponent(a.id)+(a.kind==='regular'?'&track=1':''))}>{mine.includes(a)?'Review version':'View version'} →</button>
       </div>)}
     </section>}
     <p className="po-muted">This overview is read-only. Approval, payment confirmation and payslip release are separate steps.</p>

@@ -97,3 +97,31 @@ changes, open and cancel, a second click, a replaced draft, an existing
 submission, processing off, and both recipient paths. Recheck the classic
 workspace and approval queues. Never exercise a real send to test the pilot.
 
+## Phase 4 — Approval tracking
+
+The Gootopia MOA overview shows a read-only tracker for regular payroll.
+A reviewer can open a specific version from Dashboard Action Items, inspect its
+submission and six decisions in Manila time, switch revisions and open the
+existing review page. The existing actions still enforce approval order and
+authority. The tracker has no submit, approve, return, payment or release RPC.
+Special runs and classic navigation keep the original screens.
+
+The new get_payroll_review_tracker reader requires scoped salary access and,
+for a version, the existing approval reader's per-employee check. Staffing
+counts are configuration hints. Hidden directory names stay hidden in the
+candidate list. Only the original approval state can say the viewer can act.
+Processing mode, live window and current step are checked separately. Without
+a submitted version the tracker only shows coverage. An inaccessible requested
+version must never silently open a different submission.
+
+Reminders are optional and local to one browser and account. Only a timestamp
+is stored against a version and step. When due, the dashboard rechecks its
+queue before showing a reminder. There are no new background sends or team
+messages. An expired step will no longer match the active queue.
+
+Run both payrollApprovalTracking test files and the full suite. Check multiple
+versions, role loss, disabled processing, two distinct BOD signatures, malformed
+and late reads, and a returned reason. Exercise writes only on isolated fixtures.
+For rollback, choose Classic or remove the unit from PAYROLL_OVERVIEW_UNITS.
+Reverting the UI leaves a read-only RPC with no workflow dependencies.
+
