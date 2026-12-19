@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
 import {readFileSync} from 'node:fs';
 const db=new PGlite();
-const migration=readFileSync('supabase/migrations/20261219110000_payroll_hr_overview.sql','utf8');
+const migration=readFileSync('supabase/migrations/20261219103215_payroll_hr_overview.sql','utf8');
 const unit='10000000-0000-0000-0000-000000000001', other=unit.replace(/1$/,'2');
 const who='20000000-0000-0000-0000-000000000001', pkg=who.replace(/^2/,'3');
 const run=(scope=unit,day='2026-11-05')=>db.query(`select public.get_payroll_hr_overview('${scope}','2026-10-11','2026-10-25','${day}') as r`).then(x=>x.rows[0].r);
