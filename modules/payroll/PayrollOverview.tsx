@@ -195,6 +195,15 @@ function Tasks({unit,period,view,open,requested}:{requested:string;key?:string;u
       </div>)}
       <p className="po-muted">Each approval is separate. You cannot approve your own pay.</p>
     </section>}
+    {view==='Finance' && ticket?.step===6 && !ticket.returned &&
+      <section className="po-panel po-row" aria-label="Finance reconciliation">
+        <div><h2>Payments and payslips · v{ticket.version}</h2>
+          <p className="po-muted">{modeLabel(ticket.mode)} · {ticket.stage}</p>
+          <p>Check unmatched amounts, employee payslip visibility and the settlement receipt.</p>
+        </div>
+        <button className="po-go" type="button" onClick={()=>open('/payroll/payments?run='+encodeURIComponent(ticket.id)+'&closeout=1')}>
+          Review reconciliation →</button>
+      </section>}
     {runs && (ticket || chosen) && <>
       {(versions.length>1 || !ticket) && <label className="po-label">Revision history · Regular payroll
         <select value={ticket?.id||''} onChange={e=>select(e.target.value)}>
