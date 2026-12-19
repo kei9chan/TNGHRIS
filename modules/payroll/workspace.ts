@@ -16,6 +16,7 @@ export function nextPayrollStep(r:Readiness|null){
  return {label:'Continue payroll calculation and review',owner:'Finance preparer',path:'/payroll/gross-pay'};
 }
 export const payrollGroups=[
+ {name:'Overview',path:'/payroll/overview',names:['Overview']},
  {name:'Schedule Builder',path:'/payroll/timekeeping',names:['Schedule Builder','Timekeeping','Import Attendance']},
  {name:'Pay Package Builder',path:'/payroll/pay-packages',names:['Pay Packages','Service Charge Setup']},
  {name:'Ready for Payroll',path:'/payroll/ready',names:['Ready for Payroll']},
