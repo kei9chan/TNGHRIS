@@ -21,7 +21,7 @@ export function openHandoffs(scopes:GrossScope[],runs:ApprovalSummary[]){
   }
   return [...result.values()].sort((a,b)=>b.to.localeCompare(a.to)||a.name.localeCompare(b.name));
 }
-export default function PayrollApprovalNotice({onQueue}:{key?:string;onQueue?:(queue:{pending:ApprovalSummary[];handoffs:Cutoff[]}|null,signal:AbortSignal)=>void}={}){
+export default function PayrollApprovalNotice({onQueue,boardLinks}:{key?:string;boardLinks?:Map<string,{name:string;to:string}>;onQueue?:(queue:{pending:ApprovalSummary[];handoffs:Cutoff[]}|null,signal:AbortSignal)=>void}={}){
   const {user}=useAuth(), navigate=useNavigate();
   const finance=user?.role===Role.FinanceStaff||!!user?.roles?.includes(Role.FinanceStaff);
   const [,setScope]=usePayrollField('scope'),[,setFrom]=usePayrollField('from'),[,setTo]=usePayrollField('to');
@@ -52,7 +52,9 @@ export default function PayrollApprovalNotice({onQueue}:{key?:string;onQueue?:(q
     <h2 className="text-lg font-semibold">Payroll awaiting your review</h2>
     {error&&<p role="alert">The payroll list may be incomplete. <Link to="/payroll/ready" className="underline">Open Ready for Payroll</Link></p>}
     {pending.map(run=><Link key={run.id} className="block rounded-lg bg-indigo-50 p-3 font-semibold text-indigo-900"
-      to={'/payroll/approvals?run='+run.id}>{run.stage} · {formatCutoff(run.from,run.to)} →</Link>)}
+      to={boardLinks?.get(run.id)?.to||'/payroll/approvals?run='+run.id}>
+      {boardLinks?.has(run.id) && <strong>{boardLinks.get(run.id)?.name} · v{run.version} · {run.mode==='shadow'?'TEST':'LIVE'} · </strong>}
+      {run.stage} · {formatCutoff(run.from,run.to)} →</Link>)}
     {handoffs.map(row=><div key={row.scope+row.from} className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
       <div><strong>{row.name} · {formatCutoff(row.from,row.to)}</strong>
         <p className="text-sm">HR submitted attendance · {row.mode==='shadow'?'Test only · No payment':row.canCalculate?'Ready for Finance':'Processing off'}</p></div>

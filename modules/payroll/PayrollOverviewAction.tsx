@@ -1,3 +1,6 @@
+import {BoardAmount} from './BoardReview';
+import {boardMember} from './boardModel';
+import {modeLabel} from './workspace';
 import React,{useCallback,useEffect,useState} from 'react';
 import {Link} from 'react-router-dom';
 import {useAuth} from '../../hooks/useAuth';
@@ -62,14 +65,22 @@ export function usePayrollOverviewAction(){
     const timer=setTimeout(()=>recheck(n=>n+1),Math.min(2147483647,Math.max(1,Math.min(...times)-Date.now())));
     return ()=>clearTimeout(timer);
   },[item,identity,userId]);
+  const boardLinks=new Map<string,{name:string;to:string}>();
   const action=identity && item?.identity===identity ? <>{item.tasks.map(task=>{
     const params=new URLSearchParams({view:'overview',unit:task.scope,role:task.role,from:task.from,to:task.to});
     if(task.run)params.set('run',task.run.id);
+    const to='/payroll/overview?'+params;
+    if(task.role==='BOD' && task.run && user && boardMember(user)){
+      boardLinks.set(task.run.id,{name:task.name,to});
+    }
     const due=task.run?readDue(reminderKey(userId,task.run)):0;
-    return <Link key={task.run?.id||task.scope} to={'/payroll/overview?'+params} className="block rounded-xl border border-violet-200 bg-violet-50 p-4 text-violet-950 dark:border-violet-800 dark:bg-violet-950 dark:text-violet-100">
+    return <Link key={task.run?.id||task.scope} to={to} className="block rounded-xl border border-violet-200 bg-violet-50 p-4 text-violet-950 dark:border-violet-800 dark:bg-violet-950 dark:text-violet-100">
       <strong>{due>0 && due<=item.checked?'Reminder · ':''}Payroll · {task.name}</strong>
-      <p>{task.label} →</p><small>{formatCutoff(task.from,task.to)}</small>
+      <p>{task.label} →</p>
+      {task.role==='BOD' && task.run && user && boardMember(user) && <>
+        <BoardAmount ticket={task.run}/><small>{modeLabel(task.run.mode)} · </small></>}
+      <small>{formatCutoff(task.from,task.to)}</small>
     </Link>;
   })}</> : null;
-  return {action,update:identity?update:undefined};
+  return {action,boardLinks,update:identity?update:undefined};
 }

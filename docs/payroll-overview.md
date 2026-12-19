@@ -126,3 +126,38 @@ and late reads, and a returned reason. Exercise writes only on isolated fixtures
 For rollback, choose Classic or remove the unit from PAYROLL_OVERVIEW_UNITS.
 Reverting the UI leaves a read-only RPC with no workflow dependencies.
 
+## Phase 5 — Board review
+
+In the Gootopia MOA pilot, Dashboard Action Items and Payroll → Overview →
+BOD identify pending regular versions by unit, cutoff, stage, mode, version,
+headcount and net pay. The board request opens an exact saved submission.
+The read-only summary uses the existing tracker. Employee rows are only read
+for detailed review. No new grant, RPC, calculation or payment path is added.
+
+The comparison uses the same half-month one month earlier, including across
+year boundaries. Require one visible, current, six-step approved regular
+version for that exact unit, period and mode. Recheck its details and totals.
+If the baseline is missing, ambiguous or unavailable, omit the comparison.
+Drivers are the change in saved gross line groups, remaining gross adjustments
+and the negative of the change in employee deductions, all in centavos.
+Only show a bridge that reconciles to the net change.
+
+Review prompts cover roster changes, nonpositive pay, deferred deductions and
+employee net changes of at least 20% from a positive prior net. These are
+informational. They never change totals or eligibility. The breakdown remains
+in page memory. No amounts, employee names or decision notes go into URLs,
+storage or reminders.
+
+The board view requires BOD membership, scoped access and a pending step 5
+or 6. Confirm a single version or return it with a reason. Before calling the
+existing decision handler, re-read the saved submission, status, decisions,
+scope, access and active tracker. An interrupted or changed read stops that
+confirmation. The server still checks the expected step and actor under lock.
+A recorded approval does not pay employees or release payslips.
+
+Run the payrollBoardReview and payrollBoardRead suites with all existing
+tests. Exercise rapid repeated clicks, prior data denial, role loss, the
+second signer, reason validation and classic fallback with isolated fixtures.
+To roll back, revert the Phase 5 UI changes. Classic approvals remain available
+without the board parameter. No data migration is required.
+
