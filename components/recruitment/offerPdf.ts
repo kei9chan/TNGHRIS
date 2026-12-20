@@ -1,3 +1,4 @@
+import { offerText } from '../../modules/compensation/model';
 import { candidateOfferUrl } from '../../services/jobOfferLinks';
 import { offerServiceChargeTerms } from './serviceChargeTerms';
 import { Offer, OfferBuilderDetails } from '../../types';
@@ -226,8 +227,14 @@ export const buildOfferPdf = async (
   const monthly = details.grossMonthlySalary ?? offer.basePay;
   const annual = details.grossAnnualizedSalary ?? (monthly !== undefined ? monthly * 12 : undefined);
   const packagePay = offerMonthlyPackage(offer, details);
+  const illustration = offerText(offer, details);
+  if (illustration) {
+    heading('Estimated annual pay');
+    paragraph(illustration, { size: 10, gap: 5 });
+    ensure(42);
+  }
   card(margin, 55, 'Total fixed package', money(packagePay.total, packagePay.total !== undefined), 'per month including fixed cash benefits', palePrimary);
-  card(77.5, 55, 'Annual fixed', money(packagePay.total === undefined ? undefined : packagePay.total * 12, packagePay.total !== undefined), 'including fixed cash benefits', tint(accent, 0.93));
+  card(77.5, 55, illustration ? '12-month package' : 'Annual fixed', money(packagePay.total === undefined ? undefined : packagePay.total * 12, packagePay.total !== undefined), illustration ? 'before 13th-month pay' : 'including fixed cash benefits', tint(accent, 0.93));
   card(139, 55, 'Work location', details.workLocation || 'Not specified', employmentLabel, [246, 248, 252]);
   y += 41;
   const serviceChargeTerms = offerServiceChargeTerms(details);
