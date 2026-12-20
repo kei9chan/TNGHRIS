@@ -1,3 +1,4 @@
+import { EmployerCosts, ProfilePay } from '../compensation/Readouts';
 import React, {
   useCallback,
   useEffect,
@@ -173,6 +174,7 @@ const PayPackagesPage: React.FC = () => {
         </div>
         <ProcessingModeBadge scopeId={data?.scopeId} />
       </header>
+      <EmployerCosts/>
       <nav aria-label="Pay package views" className="flex flex-wrap gap-2">
         {(
           [
@@ -394,6 +396,8 @@ const PayPackagesPage: React.FC = () => {
                   onSaved={refresh}
                 />
               ) : (
+                <>
+                {data.employeeId===user?.id ? <ProfilePay/> : <EmployerCosts employee={data.employeeId}/>}
                 <ReviewWorkspace
                   data={data}
                   onRefresh={refresh}
@@ -402,6 +406,7 @@ const PayPackagesPage: React.FC = () => {
                     show("builder");
                   }}
                 />
+                </>
               )
             ) : (
               <Card>

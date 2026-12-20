@@ -2693,6 +2693,7 @@ export interface OfferGrowthItem {
 }
 
 export interface OfferBuilderDetails {
+  annualView?: 'illustration' | 'confirmed' | 'off';
   jobTitle?: string;
   department?: string;
   businessUnit?: string;

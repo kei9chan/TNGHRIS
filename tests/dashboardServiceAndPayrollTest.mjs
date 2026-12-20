@@ -93,7 +93,7 @@ try {
                return <><Inbox/><section aria-label="Action Items"><h2>Action Items</h2>{personalServiceAction}<p>Other tasks</p></section></>
              }`
           : a.path==='AttendanceClock' ? `import React from 'react';export default ()=> <section aria-label="Attendance">Attendance</section>`
-          : 'export const CaseFollowups=()=>null,ScheduleHelpCard=()=>null;export default ()=>null;';
+          : 'export const PayTracker=()=>null,usePayrollOverviewAction=()=>({}),CaseFollowups=()=>null,ScheduleHelpCard=()=>null;export default ()=>null;';
         return {contents,loader:'tsx',resolveDir:process.cwd()};
       });
     }}]

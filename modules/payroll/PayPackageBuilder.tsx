@@ -154,7 +154,7 @@ const SummaryCards: React.FC<{
     ["Reimbursable maximum", preview.reimbursableMaximum, "amber", "Receipt and approval required"],
     ["Estimated employee deductions", preview.estimatedEmployeeDeductions, "blue", "Final amount is payroll-period specific"],
     ["Estimated employer contributions", preview.estimatedEmployerContributions, "blue", "Company-paid statutory estimate"],
-    ["Estimated total monthly company cost", preview.estimatedCompanyCost, "violet", "Earnings and employer costs combined"],
+    ["Estimated total monthly company cost", preview.estimatedCompanyCost, "violet", "Draft inputs only. See Employer cost for the annual budget including 13th-month pay."],
   ] as const;
   const tones = {
     green: "bg-emerald-50 text-emerald-950",
@@ -1103,7 +1103,7 @@ const LiveSummary: React.FC<{
             <p className="mt-1 text-xl font-bold text-violet-900">{money(preview.conditionalMaximum + preview.reimbursableMaximum)}</p>
           </div>
           <div className="rounded-xl bg-slate-900 p-4 text-white">
-            <p className="text-xs font-semibold text-slate-300">Total company cost</p>
+            <p className="text-xs font-semibold text-slate-300">Draft company cost before 13th-month provision</p>
             <p className="mt-1 text-xl font-bold">
               {money(preview.estimatedCompanyCost)}
             </p>
@@ -1180,7 +1180,7 @@ const PackageComparison: React.FC<{
       current.treatment.taxResponsibility || "Needs review",
       treatment.taxResponsibility || "Needs review",
     ],
-    ["Total company cost", money(before.company.totalActualCost), money(after.company.totalActualCost)],
+    ["Total company cost before 13th-month provision", money(before.company.totalActualCost), money(after.company.totalActualCost)],
   ];
   return (
     <section className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
