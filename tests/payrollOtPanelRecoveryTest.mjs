@@ -14,12 +14,13 @@ for(const bad of [[{...week,employee:null}],[{...week,summary:null}],[{...week,s
 // instead of feeding malformed weeks into the renderer/global error boundary.
 payload=[{...week,employee:null}];let states=[],index=0,effects=[];
 const hookReact={...React,useState:initial=>{const i=index++;if(!(i in states))states[i]=typeof initial==='function'?initial():initial;return[states[i],next=>{states[i]=typeof next==='function'?next(states[i]):next;}];},useEffect:fn=>effects.push(fn)};
-const panel=load('components/overtime/OtRequestReviewList.tsx',{react:hookReact,'../../services/manualOtService':service,'../../services/supabaseClient':{supabase:{}}});
+const display=load('utils/otReviewDisplay.ts',{});
+const panel=load('components/overtime/OtRequestReviewList.tsx',{react:hookReact,'../../utils/otReviewDisplay':display,'../../services/manualOtService':service,'../../services/supabaseClient':{supabase:{}}});
 const render=()=>{index=0;return renderToStaticMarkup(React.createElement(panel.default,{employeeId:'fixture-employee',from:'2026-09-26',to:'2026-10-10'}));};
 render();effects.shift()();await new Promise(setImmediate);let html=render();assert.match(html,/role="alert"/);assert.match(html,/incomplete/);assert.match(html,/Retry/);assert.ok(!html.includes('Payroll could not be loaded'));
 // The same component still shows manager-approved hours and the night cost for
 // a valid legacy review after retry.
-payload=[week];effects.pop()();await new Promise(setImmediate);html=render();assert.match(html,/3h manager-approved/);assert.match(html,/OT cost est\. ₱412\.50/);assert.match(html,/night premium ₱37\.50/);
+payload=[week];effects.pop()();await new Promise(setImmediate);html=render();assert.match(html,/3h manager-approved/);assert.match(html,/Manager-reviewed in this view: 3h/);assert.match(html,/Oct 2, 2026.*2:00 AM/);assert.match(html,/OT cost est\. ₱412\.50/);assert.match(html,/night premium ₱37\.50/);
 const Modal=({children,footer,title})=>React.createElement('section',{role:'dialog'},title,children,footer);
 const Button=props=>React.createElement('button',props,props.children);
 const Boundary=load('modules/payroll/EmployeeReviewBoundary.tsx',{react:React,'../../components/ui/Modal':component(Modal),'../../components/ui/Button':component(Button)}).default;
