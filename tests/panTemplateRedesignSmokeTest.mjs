@@ -9,7 +9,11 @@ const templateEditor = read('components/employees/PANTemplateModal.tsx');
 const printable = read('components/employees/PrintablePAN.tsx');
 const migration = read('supabase/migrations/20260824133000_pan_template_redesign.sql');
 
-assert.match(editor, /size="full"/);
+// The editor uses the responsive 5xl modal. Keep the footer usable on small screens.
+assert.match(editor, /<Modal\b[^\n]*size="5xl"\s+viewportFit\s+footer=/);
+const modal = read('components/ui/Modal.tsx');
+assert.match(modal, /viewportFit\s*\?\s*'h-full sm:h-auto max-sm:rounded-none'/);
+assert.match(modal, /maxHeight:\s*viewportFit\s*\?\s*'100%'/);
 assert.match(editor, /From \/ Current/);
 assert.match(editor, /To \/ New/);
 assert.match(editor, /shouldShowSalary/);

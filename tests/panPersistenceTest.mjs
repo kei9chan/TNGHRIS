@@ -11,7 +11,14 @@ assert.throws(()=>panPayload({...record,effectiveDate:''},'fixture'),/Effective 
 assert.equal(panPayload({...record,createdByUserId:'original'},'editor').created_by_user_id,'original');
 const modal=await readFile('components/employees/PANModal.tsx','utf8');assert.match(modal,/saveLock.current \|\| sent/);assert.match(modal,/error.savedPan.id/);assert.match(modal,/role="alert"/);assert.match(modal,/disabled=\{saving \|\| sent\}/);assert.match(modal,/Employee shoulders withholding tax/);assert.match(modal,/Employer shoulders withholding tax/);
 const printable=await readFile('components/employees/PrintablePAN.tsx','utf8');assert.match(printable,/Employer shoulders withholding tax/);assert.match(printable,/Employee shoulders withholding tax/);
-const payroll=await readFile('modules/payroll/PayPackagesPage.tsx','utf8');assert.match(payroll,/payBasis:s\.payBasis\|\|'gross'/);
+// Final PAN approval creates the package in SQL. The builder reads its treatment.
+const approved = await readFile('supabase/migrations/20260921010208_pan_compensation_source_of_truth.sql','utf8');
+assert.match(approved, /basis:=coalesce\(salary->>'payBasis','gross'\)/);
+assert.match(approved, /'payBasis',basis,'coverageMode',case when basis='net_tax' then 'net_tax' else 'gross' end/);
+assert.match(approved, /'taxResponsibility',case when basis='net_tax' then 'employer' else 'employee' end/);
+const builder = await readFile('modules/payroll/PayPackageBuilder.tsx','utf8');
+assert.match(builder, /seedPackage\?\.treatment\?\.payBasis\s*\|\|\s*"gross"/);
+assert.match(builder, /item\.treatment\.payBasis\s*\|\|\s*"gross"/);
 const migration=await readFile('supabase/migrations/20260908220347_pan_gross_net_salary_basis.sql','utf8');assert.match(migration,/'payBasis',coalesce\(v->>'payBasis','gross'\)/);assert.match(migration,/Gross\/net salary arrangement must match the approved PAN/);
 console.log('PAN payload, currency, validation, metadata preservation, stable retry ID and form-state checks passed.');
 }finally{await rm(dir,{recursive:true,force:true});}

@@ -8,8 +8,11 @@ import {build} from 'esbuild';
 import {createRequire} from 'node:module';
 import {PGlite} from '@electric-sql/pglite';
 const require=createRequire(import.meta.url);
-await build({entryPoints:['components/overtime/OtRequestReviewList.tsx'],outfile:'/tmp/ot-review-clarity.cjs',bundle:true,platform:'node',format:'cjs',packages:'external',plugins:[{name:'no-live-api',setup(b){b.onResolve({filter:/supabaseClient/},a=>({path:a.path,namespace:'mock'}));b.onLoad({filter:/.*/,namespace:'mock'},()=>({contents:'export const supabase={};',loader:'js'}));}}]});
-const {BulkRows}=require('/tmp/ot-review-clarity.cjs');
+const bundle=await build({write:false,entryPoints:['components/overtime/OtRequestReviewList.tsx'],bundle:true,platform:'node',format:'cjs',packages:'external',plugins:[{name:'no-live-api',setup(b){b.onResolve({filter:/supabaseClient/},a=>({path:a.path,namespace:'mock'}));b.onLoad({filter:/.*/,namespace:'mock'},()=>({contents:'export const supabase={};',loader:'js'}));}}]});
+// Resolve React from the project, even when the system temp directory is elsewhere.
+const review={exports:{}};
+vm.runInNewContext(bundle.outputFiles[0].text,{module:review,exports:review.exports,require});
+const {BulkRows}=review.exports;
 const helper=ts.transpileModule(fs.readFileSync('utils/otReviewDisplay.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 const out={};vm.runInNewContext(helper,{exports:out,Intl,Date});
 const interval=out.otInterval({date:'2026-11-17',start_time:'23:00:00',end_time:'20:00:00',end_date:'2026-11-18'});
@@ -24,9 +27,22 @@ const header=html.slice(html.indexOf('<header'),html.indexOf('</header>'));
 assert.match(header,/8h requested/);assert.match(header,/Manager-reviewed in this view: 0h/);assert.doesNotMatch(header,/6h/);assert.match(header,/Showing 1 of 2/);assert.match(html,/Forwarding note.*not an approval/);assert.match(html,/Awaiting manager/);
 const modal=fs.readFileSync('components/payroll/OTRequestModal.tsx','utf8');
 const save=modal.slice(modal.indexOf('    const handleSaveDraftOrSubmit'),modal.indexOf('    const recordDecision'));
-let error='',saved=0;const state={request:{date:new Date('2026-11-17'),startTime:'23:00',endTime:'20:00',reason:'Event',unpaidBreakMinutes:60},interval,confirmedOvernight:false,OTStatus:{Draft:'Draft'},setError:x=>error=x,onSave:()=>saved++};
+let error='';
+const saves=[];
+const state={request:{date:new Date('2026-11-17'),startTime:'23:00',endTime:'20:00',reason:'Event',unpaidBreakMinutes:60},interval,confirmedOvernight:false,OTStatus:{Draft:'Draft'},setError:x=>error=x,saveInFlight:{current:false},filingId:{current:undefined},
+  crypto:{randomUUID:()=>'fixture-id'},setSaving:()=>{},
+  onSave:async(_request,status,id)=>saves.push({status,id})};
 const context=vm.createContext(state);vm.runInContext(ts.transpileModule(save+';this.save=handleSaveDraftOrSubmit;',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context);
-context.save('Submitted');assert.equal(saved,0);assert.match(error,/Confirm the overnight/);context.save('Draft');assert.equal(saved,1);state.confirmedOvernight=true;context.save('Submitted');assert.equal(saved,2);
+await context.save('Submitted');
+assert.equal(saves.length,0);
+assert.match(error,/Confirm the overnight/);
+await context.save('Draft');
+assert.deepEqual(saves,[{status:'Draft',id:'fixture-id'}]);
+state.confirmedOvernight=true;
+await Promise.all([context.save('Submitted'),context.save('Submitted')]);
+assert.equal(error,'');
+assert.equal(state.saveInFlight.current,false);
+assert.deepEqual(saves,[{status:'Draft',id:'fixture-id'},{status:'Submitted',id:'fixture-id'}]);
 
 const db=new PGlite();
 try{
