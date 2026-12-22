@@ -57,7 +57,7 @@ export const schema=[
   sql('20261208221616_loan_csv_review_drafts'),
   slice(sql('20261210225716_loan_form_attachments'),'create or replace function public.loan_acknowledgment_form','create function private.loan_form_attachment_readable'),
 ].join('\n');
-export const migration=sql('20261222020000_loan_parties');
+export const migration=sql('20261222015306_loan_parties');
 export const sample=(emp=2)=>({employeeId:id(emp),kind:'existing_loan',source:'Company Loan',originalAmount:'12000',amountPaid:'0',openingBalance:'12000',
   issuedOn:'2026-12-01',balanceAsOf:'2026-12-10',signedOn:'2026-12-10',authorityReference:'SAMPLE-'+emp,firstDate:'2027-01-05',installment:'500',
   deductionBasis:'fixed_per_cutoff',term:1,installmentsPaid:0,notes:'12 months'});
