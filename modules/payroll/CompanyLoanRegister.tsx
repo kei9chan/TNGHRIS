@@ -1,4 +1,4 @@
-import {LoanDraftReview,type ReviewForm} from './LoanDraftReview';
+import {hasSupplement,LoanDraftReview,type ReviewForm} from './LoanDraftReview';
 import {agencyName,exportLoanParties,loanBlocked,loanUnitName} from './loanIdentity';
 import {PartyReview} from './LoanParties';
 import { LoanFormLink } from './LoanFormLink';
@@ -36,6 +36,16 @@ export default function CompanyLoanRegister({revision,onUpdated,onUnit}:{revisio
   const [status,setStatus] = useState('Outstanding');
   const [selected,setSelected] = useState('');
   const reviewRef=React.useRef<HTMLElement>(null);
+  useEffect(()=>{
+    if(!data?.can_admin)return;
+    const openLinkedReview=()=>{
+      const match=data.loans.find(l=>hasSupplement(l)&&window.location.hash==='#supplement-'+l.acknowledgment?.id);
+      if(match){setTab('Company overview');setSelected(match.id);}
+    };
+    openLinkedReview();
+    window.addEventListener('hashchange',openLinkedReview);
+    return ()=>window.removeEventListener('hashchange',openLinkedReview);
+  },[data]);
   useEffect(()=>{if(selected)reviewRef.current?.scrollIntoView({block:'start'});},[selected]);
   const [comment,setComment] = useState('');
   const [payment,setPayment] = useState<PaymentRow>(emptyPayment);
@@ -75,7 +85,9 @@ export default function CompanyLoanRegister({revision,onUpdated,onUnit}:{revisio
   const outstanding=scopeLoans.filter(l=>Number(l.current_balance)>0&&!['Rejected','Cancelled','Paid or closed','Completed'].includes(l.status));
   const rows=scopeLoans.filter(l=>(l.employeeName+' '+l.employeeCode+' '+loanUnitName(l.businessUnit)+' '+(l.identity?.creditor?.name||'')+' '+l.debt_source+' '+(l.notes||'')).toLowerCase().includes(search.toLowerCase()))
     .filter(l=>ack==='All'||l.acknowledgment?.state===ack)
-    .filter(l=>status==='All'||status==='Outstanding'&&outstanding.includes(l)||status==='Awaiting approval'&&l.status.startsWith('Pending'));
+    .filter(l=>status==='All'||status==='Outstanding'&&outstanding.includes(l)||status==='Awaiting approval'&&l.status.startsWith('Pending'))
+    .sort((a,b)=>Number(hasSupplement(b))-Number(hasSupplement(a))||
+      (hasSupplement(a)?Number(b.opening_balance)-Number(a.opening_balance):0));
   const loan=data.loans.find(l=>l.id===selected);
   const paymentLoan=data.loans.find(l=>l.record_number===payment.loan_reference);
   const earliestPayment=paymentLoan?[paymentLoan.first_deduction_date,paymentLoan.balance_as_of].filter(Boolean).sort().at(-1):undefined;
@@ -106,13 +118,13 @@ export default function CompanyLoanRegister({revision,onUpdated,onUnit}:{revisio
           <td className="p-3">{l.notes||l.debt_source}<p className="text-xs">Creditor · {l.identity?.creditor?.name||agencyName(l.debt_source)||'To confirm'}</p></td><td className="p-3">{peso(l.current_balance)}</td>
           <td className="p-3">{l.first_deduction_date}{l.first_deduction_date>manilaDate()&&<p className="text-xs text-violet-700 dark:text-violet-300">Starts later</p>}</td>
           <td className="p-3">{l.last_deduction?<>{l.last_deduction.date}<br/>{peso(l.last_deduction.amount)}</>:'No posted deduction in HRIS'}</td>
-          <td className="p-3">{l.acknowledgment?<LoanFormLink row={l.acknowledgment}/>: 'No acknowledgment on file'}</td><td className="p-3">{l.status==='Draft'?'Draft · Awaiting submission to Jed':l.status}{loanBlocked(l)&&!['Active','Paused','Completed','Paid or closed','Cancelled','Rejected'].includes(l.status)&&<p className="font-medium text-amber-800 dark:text-amber-300">Review required</p>}</td>
+          <td className="p-3">{l.acknowledgment?<LoanFormLink row={l.acknowledgment}/>: 'No acknowledgment on file'}{hasSupplement(l)&&<p className="mt-1 text-xs font-semibold text-amber-800 dark:text-amber-300">Supplement · Internal review</p>}</td><td className="p-3">{l.status==='Draft'?'Draft · Awaiting submission to Jed':l.status}{loanBlocked(l)&&!['Active','Paused','Completed','Paid or closed','Cancelled','Rejected'].includes(l.status)&&<p className="font-medium text-amber-800 dark:text-amber-300">Review required</p>}</td>
           <td className="p-3"><button className={buttonClass} onClick={()=>{setSelected(l.id);setComment('');}}>Review</button></td>
         </tr>)}</tbody></table>{!rows.length&&<p className="p-4">No matching loans.</p>}</div>
       {loan&&<article ref={reviewRef} className="scroll-mt-20 space-y-3 rounded-xl border p-4 dark:border-slate-700">
         <div className="flex justify-between"><h3 className="text-xl font-bold">{loan.employeeName} · {loan.record_number}</h3><button className={buttonClass} onClick={()=>setSelected('')}>Close</button></div>
-        <PartyReview key={loan.id+'-'+loan.identity?.revision} loan={loan} onSaved={onUpdated}/>
         <LoanDraftReview key={[loan.id,loan.acknowledgment?.id,loan.identity?.revision].join('-')} loan={loan}/>
+        <PartyReview key={loan.id+'-'+loan.identity?.revision} loan={loan} onSaved={onUpdated}/>
         <p>Existing loan transfer · Balance as of {loan.balance_as_of}</p><p>Deduction start date · {loan.first_deduction_date}</p>
         <p>{loan.notes||loan.debt_source}</p><p>{loan.cutoff_count} paydays · {peso(loan.installment)} per cutoff · Ends {loan.expected_final_date}</p><p>Original {peso(loan.original_amount)} · Opening {peso(loan.opening_balance)} · Outstanding {peso(loan.current_balance)}</p>
         <p>Jed · {dateTime(loan.hr_reviewed_at)}<br/>Lenny Rose · {dateTime(loan.finance_reviewed_at)}<br/>Regine · {dateTime(loan.approved_at)}</p>
@@ -156,4 +168,3 @@ export default function CompanyLoanRegister({revision,onUpdated,onUnit}:{revisio
     </>}
   </section>;
 }
-
