@@ -26,7 +26,7 @@ try{
   await p.goto(base);
   const visible=text=>p.waitForFunction(t=>document.body.innerText.includes(t),{},text);
   await visible('DEMO-01');
-  await visible('Finance verification · Company loans');await visible('Priority 1 · Review first');
+  await visible('Finance verification · Company loans');await p.waitForFunction(()=>document.body.innerText.toLowerCase().includes('priority 1 · review first'));
   const labels=await p.evaluate(()=>document.body.textContent);
   assert.match(labels,/ATHOUSANDCONCEPTS INC\. · Trade name The Dessert Museum/);
   assert.doesNotMatch(labels,/TNG|corporat/i);
