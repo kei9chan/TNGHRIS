@@ -4,7 +4,10 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import React from 'react';
 const load=(path,deps={})=>{const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText,{exports,Date,Error,require:name=>deps[name]});return exports;};
-const base=load('modules/payroll/payPackageImport.ts',{'./payPackageReadiness':load('modules/payroll/payPackageReadiness.ts')});
+const base=load('modules/payroll/payPackageImport.ts',{
+ './payPackageReadiness':load('modules/payroll/payPackageReadiness.ts'),
+ '../../utils/businessUnitName.ts':load('utils/businessUnitName.ts'),
+});
 const source=base.simpleImportRows([{row:2,values:{'Employee code':'E-1','Employee name':'Fixture Employee','Business unit':'Fixture Unit','Pay type':'Employee salary','Effective date':'2026-10-01','Amount unit':'Monthly','Approved basic pay / fee':'25000','Existing reimbursable':'1000','Existing reimbursable Tax treatment detail':'reimbursable','Existing reimbursable SSS base':'excluded','Existing reimbursable PhilHealth base':'excluded','Existing reimbursable Pag-IBIG base':'excluded','Existing reimbursable 13th-month base':'excluded','Existing reimbursable Proration':'rule_defined','Existing reimbursable Policy reference':'Fixture reimbursement policy','Salary source':'Current HRIS record','Source document / note':'Approved salary source','Reason for this record':'Fixture setup'}}])[0];
 assert.equal(base.classifyImportIssue('',source),'ready','Standing allowance setup must not require cutoff receipts.');
 assert.equal(base.classifyImportIssue('',source,true),'ready');

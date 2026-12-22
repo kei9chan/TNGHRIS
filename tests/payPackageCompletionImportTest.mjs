@@ -10,7 +10,10 @@ function load(path,deps={}){
  const code=ts.transpileModule(fs.readFileSync(path,'utf8'),{fileName:path,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText;
  const exports={};vm.runInNewContext(code,{exports,Date,require:name=>{assert.ok(name in deps,name);return deps[name];}});return exports;
 }
-const base=load('modules/payroll/payPackageImport.ts',{'./payPackageReadiness':load('modules/payroll/payPackageReadiness.ts')});
+const base=load('modules/payroll/payPackageImport.ts',{
+ './payPackageReadiness':load('modules/payroll/payPackageReadiness.ts'),
+ '../../utils/businessUnitName.ts':load('utils/businessUnitName.ts'),
+});
 const {readPayPackageCompletion,completionIdentityIssue}=load('modules/payroll/payPackageCompletionImport.ts',{'./payPackageImport':base});
 function columnSheet(workbook,name,records,idField='Employee ID'){
  const s=workbook.addWorksheet(name),fields=[idField,...new Set(records.flatMap(record=>Object.keys(record)).filter(key=>key!==idField))];
