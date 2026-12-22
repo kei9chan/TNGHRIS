@@ -384,7 +384,7 @@ const AssignAwardModal: React.FC<AssignAwardModalProps> = ({ isOpen, onClose, on
             />
             <label className="block text-sm">Award date<input type="date" required value={awardDate} onChange={e=>setAwardDate(e.target.value)} className="mt-1 block rounded border p-2 dark:bg-gray-700"/></label>
             {letterError&&<p role="alert" className="text-red-600">{letterError}</p>}
-            {letterTemplate&&!letterTemplate.business_unit_id&&<p role="status" className="text-amber-700">Corporate fallback will be used. Admin/HR: configure an active letter template for this business unit.</p>}
+            {letterTemplate&&!letterTemplate.business_unit_id&&<p role="status" className="text-amber-700">The shared template will be used. HR can configure an active letter template for this business unit.</p>}
             <EmployeeMultiSelect
                 label="Request Approval From (at least one BOD required)"
                 allUsers={eligibleApprovers}

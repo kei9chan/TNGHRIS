@@ -95,7 +95,7 @@ const COETemplateModal: React.FC<COETemplateModalProps> = ({
         signatoryName: brandSource?.signatoryName || '',
         signatoryPosition: brandSource?.signatoryPosition || '',
         signatureUrl: brandSource?.signatureUrl,
-        footerText: `${firstBusinessUnit?.name || 'TNG'} · Official Certificate of Employment`,
+        footerText: `${firstBusinessUnit?.name || 'Business unit'} · Official Certificate of Employment`,
         status: 'Draft',
         isActive: false,
       }, 'classic-corporate', firstBusinessUnit?.color || brandSource?.primaryColor),
@@ -122,7 +122,7 @@ const COETemplateModal: React.FC<COETemplateModalProps> = ({
       signatoryName: brandSource?.signatoryName || previous.signatoryName || '',
       signatoryPosition: brandSource?.signatoryPosition || previous.signatoryPosition || '',
       signatureUrl: brandSource?.signatureUrl || previous.signatureUrl,
-      footerText: previous.footerText || `${unit?.name || 'TNG'} · Official Certificate of Employment`,
+      footerText: previous.footerText || `${unit?.name || 'Business unit'} · Official Certificate of Employment`,
     }));
   };
 

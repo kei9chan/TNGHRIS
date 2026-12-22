@@ -1,3 +1,4 @@
+import {businessUnitName} from '../../utils/businessUnitName.ts';
 import type {PayContext,PayComponent} from './payPackages';
 import {benefitFields,componentReadiness,componentTaxCode} from './payPackageReadiness';
 
@@ -105,7 +106,7 @@ export function prepareImport(row:ImportRow,context:PayContext){
  if(taxMode!=='Standard - Finance reviews'&&(v['Exemption / tax basis']||'').trim().length<3)fail('Enter documented Exemption / tax basis for requested special or exempt tax treatment.');
  if(streamChoiceNeedsTaxReview())fail('Needs review: resolve the requested income tax exemption or custom classification in Pay Package Builder using the approved evidence.');
  function streamChoiceNeedsTaxReview(){return v['Pay stream']==='employee_payroll'&&taxMode!=='Standard - Finance reviews';}
- const scopes=context.scopes.filter(s=>importKey(s.name)===importKey(v[packageHeaders[2]]));
+ const scopes=context.scopes.filter(s=>importKey(businessUnitName(s.name))===importKey(businessUnitName(v[packageHeaders[2]])));
  const scope=scopes.length===1?scopes[0]:undefined;
  if(!scope)fail(`Conflicting salary source — Business unit does not uniquely match. Choose a payroll-group name available for this employee: ${context.scopes.map(s=>s.name).join(', ')||'none available'}.`);
  if(!scope?.canEdit)fail('Pay-package editing is not allowed for this employee and business unit. HR Manager needs scoped HR authorization and compensation-edit access; own-package edits are blocked.');

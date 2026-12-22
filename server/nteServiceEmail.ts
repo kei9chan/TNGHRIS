@@ -4,7 +4,7 @@ export function serviceMessage(snapshot: any) {
   const date = new Intl.DateTimeFormat('en-PH', {timeZone:'Asia/Manila',year:'numeric',month:'long',day:'numeric'}).format(new Date(snapshot.servedAt));
   if (snapshot.subject) {
     const ref = snapshot.number || snapshot.nteId;
-    const unit = snapshot.businessUnit || 'TNG';
+    const unit = snapshot.businessUnit || 'Business unit unspecified';
     const intro = `Attached is your copy of the Notice to Explain served on ${date}, reference ${ref}. Please refer to the notice for the instructions and deadline for submitting your explanation.`;
     const escape = (value: unknown) => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
     return {

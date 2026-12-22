@@ -17,7 +17,7 @@ export default function CommendationTemplates({units,awards,users}:{units:Busine
    {error&&<p role="alert" className="text-red-600">{error}</p>}
    <div className="grid gap-4 sm:grid-cols-2">
     <label>Name<input className="block w-full rounded border p-2" value={editing.name} onChange={e=>setEditing({...editing,name:e.target.value})}/></label>
-    <label>Business unit<select className="block w-full rounded border p-2" value={editing.business_unit_id||''} onChange={e=>setEditing({...editing,business_unit_id:e.target.value||null})}><option value="">Corporate fallback</option>{units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
+    <label>Business unit<select className="block w-full rounded border p-2" value={editing.business_unit_id||''} onChange={e=>setEditing({...editing,business_unit_id:e.target.value||null})}><option value="">Shared template</option>{units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
     <label>Award type<select className="block w-full rounded border p-2" value={editing.award_type_id||''} onChange={e=>setEditing({...editing,award_type_id:e.target.value||null})}><option value="">All award types</option>{awards.map(a=><option key={a.id} value={a.id}>{a.title}</option>)}</select></label>
     <label className="flex items-center gap-2"><input type="checkbox" checked={editing.active} onChange={e=>setEditing({...editing,active:e.target.checked})}/>Active / approved for use</label>
     <label>Brand wordmark<input className="block w-full rounded border p-2" value={editing.config.wordmark} onChange={e=>change('wordmark',e.target.value)}/></label>

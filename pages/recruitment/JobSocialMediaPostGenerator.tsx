@@ -99,7 +99,7 @@ const TEMPLATE_STYLES: TemplateStyle[] = [
     },
     {
         id: 'bold-corporate',
-        name: 'Bold Corporate',
+        name: 'Bold Professional',
         description: 'Strong typography and a confident dark brand foundation.',
         backgroundColor: '#0B1630',
         textColor: '#FFFFFF',

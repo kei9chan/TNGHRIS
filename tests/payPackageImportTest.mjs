@@ -11,6 +11,12 @@ const context={employeeId:'test',sourceHash:'hash',scopes:[{id:'scope',name:'Tes
 const values=Object.fromEntries(packageHeaders.map(h=>[h,'']));Object.assign(values,{'Package key':'PKG-1','Employee code':'E-1','Business unit / payroll group':'Test BU','Pay stream':'employee_payroll','Effective from':'2026-09-01','Amount unit':'Monthly','Basic pay / fee amount':'20000','Source reference':'Approved HRIS record',Reason:'Initial setup'});
 const row={row:2,values,components:[]};
 assert.equal(prepareImport(row,context).payload.treatment.tax,'rule_defined');
+const renamed={...context,scopes:[{...context.scopes[0],name:'ATHOUSANDCONCEPTS INC.'}]};
+const oldRow={...row,values:{...values,'Business unit / payroll group':'TNG (Corporation)'}};
+const currentRow={...row,values:{...values,'Business unit / payroll group':'ATHOUSANDCONCEPTS INC.'}};
+assert.deepEqual(prepareImport(oldRow,renamed).payload,prepareImport(currentRow,renamed).payload);
+assert.throws(()=>prepareImport(oldRow,{...renamed,scopes:[...renamed.scopes,{id:'second',name:'HQ',canEdit:true}]}),/uniquely/);
+assert.throws(()=>prepareImport(oldRow,{...renamed,scopes:[{id:'museum',name:'The Dessert Museum',canEdit:true}]}),/uniquely/);
 assert.throws(()=>prepareImport({...row,values:{...values,'Basic pay / fee amount':'20001'}},context),/match/);
 assert.throws(()=>prepareImport({...row,values:{...values,'Effective from':'2026-02-30'}},context),/real/);
 assert.throws(()=>prepareImport(row,{...context,scopes:[]}),/Business unit/);
