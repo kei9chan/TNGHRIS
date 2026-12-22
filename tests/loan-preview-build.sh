@@ -24,8 +24,10 @@ node tests/loanDeductionStartDateTest.mjs
 node tests/loanCsvImportTest.mjs
 node tests/loanParties.mjs
 node tests/companySupplements.mjs
-cp tests/fixtures/supplementReview.sql supabase/migrations/test_supplement_review.sql
 node tests/supplementReview.mjs
+cp tests/fixtures/signatureNotices.sql supabase/migrations/test_signature_notices.sql
+node tests/signatureNotices.mjs
+node tests/telegramServerTest.mjs
 npm run build -- --outDir .loan-build-check
 node tests/buildLoanPreview.mjs
 node tests/loanPartiesBrowser.mjs
