@@ -1,3 +1,4 @@
+import {atcLegalName,businessUnitName} from '../../../utils/businessUnitName.ts';
 import type { JSONContent } from '@tiptap/core';
 import { formatIRDisplayId, formatNTEDisplayId } from '../../../utils/formatCaseId';
 
@@ -127,7 +128,8 @@ export function receiptStatus(c: CaseContext) {
 }
 const legalEmployers: Record<string, string> = {
   'Inflatable Island Beach Club': 'Beachbosses, Inc.',
-  'The Dessert Museum': 'Athousandconcepts Inc.',
+  'The Dessert Museum': atcLegalName,
+  [atcLegalName]: atcLegalName,
   'The Fun Roof': 'The Fun Guys Corp.',
   'Gootopia - SM MOA': 'Slimeology Inc.',
   'Gootopia SM North Edsa': 'Slimeology Inc.',
@@ -158,7 +160,7 @@ export function createMemo(c: CaseContext, id: string, fields: Record<string, an
     caseId: id,
     name: c.name || '',
     position: c.position || '',
-    company: legalEmployers[c.unit] || '',
+    company: legalEmployers[businessUnitName(c.unit)] || '',
     date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date()),
     logo: image?.getAttribute('src') || c.logo || '',
     signer: null,

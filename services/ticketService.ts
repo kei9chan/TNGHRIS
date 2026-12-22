@@ -1,3 +1,4 @@
+import {businessUnitName} from '../utils/businessUnitName.ts';
 import { supabase } from './supabaseClient';
 import { Ticket, TicketStatus, TicketPriority, TicketCategory, ChatMessage } from '../types';
 
@@ -41,7 +42,7 @@ const mapRow = (row: TicketRow): Ticket => ({
   chatThread: (row.chat_thread as ChatMessage[]) || [],
   attachments: row.attachments || undefined,
   businessUnitId: row.business_unit_id || undefined,
-  businessUnitName: row.business_unit_name || undefined,
+  businessUnitName: businessUnitName(row.business_unit_name || undefined) || undefined,
   followUpCount: row.follow_up_count || 0,
   lastFollowUpAt: row.last_follow_up_at ? new Date(row.last_follow_up_at) : undefined,
   followUpHistory: (row.follow_up_history || []).map((entry: any) => ({

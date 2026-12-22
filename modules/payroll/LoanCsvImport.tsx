@@ -1,3 +1,4 @@
+import {agencyName,registeredName,loanUnitName,suggestedEmployer} from './loanIdentity';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import Button from '../../components/ui/Button';
 import {supabase} from '../../services/supabaseClient';
@@ -65,12 +66,13 @@ export default function LoanCsvImport({scope,onClose,onSaved}:{scope:string;onCl
             <details open={(!saved[p.row]&&!p.employee)||undefined}>
               <summary className="cursor-pointer break-words text-sm"><strong>Row {p.row} · {p.raw.employee_id||'Missing code'}</strong> · {p.raw.name||p.raw.type} · {saved[p.row]||(p.employee?p.review?'Needs loan details':'Ready for payroll draft':'Match employee')}</summary>
               <div className="space-y-2 pb-2 pt-1 text-sm">
-                <p>{p.raw.type} {p.employee?'· '+p.employee.name+' · '+p.employee.unit:''}</p>
+                <p>{p.raw.type} {p.employee?'· '+p.employee.name+' · '+loanUnitName(p.employee.unit):''}</p>
+                {p.employee&&p.values.kind!=='external_nte_deduction'&&<p>Payroll employer · {registeredName(p.values.employer)||suggestedEmployer(p.employee.unit)||'To confirm'}<br/>Creditor · {agencyName(p.values.source)||registeredName(p.values.creditor)||'To confirm'} · Subject to review</p>}
                 {!saved[p.row]&&<><p>{p.identity.issue||'Employee code matched.'}</p>
                 {picking!==p.row?<Button variant="secondary" size="sm" disabled={busy} onClick={()=>setPicking(p.row)}>{p.employee?'Change employee':'Match employee'}</Button>:<label className="block">Employee for row {p.row}<select className={field} disabled={busy} value={choices[p.row]||p.identity.employee?.id||''} onChange={e=>{const chosen=e.target.value;setChoices(c=>({...c,[p.row]:chosen}));setPicking(null);}}>
                   <option value="">Select an eligible employee</option>
-                  {p.identity.suggestions.length>0&&<optgroup label="Possible matches">{p.identity.suggestions.map(e=><option key={e.id} value={e.id}>{e.name} · {e.code||'No code'} · {e.unit}</option>)}</optgroup>}
-                  <optgroup label="Eligible employees">{roster.filter(e=>!p.identity.suggestions.some(s=>s.id===e.id)).map(e=><option key={e.id} value={e.id}>{e.name} · {e.code||'No code'} · {e.unit}</option>)}</optgroup>
+                  {p.identity.suggestions.length>0&&<optgroup label="Possible matches">{p.identity.suggestions.map(e=><option key={e.id} value={e.id}>{e.name} · {e.code||'No code'} · {loanUnitName(e.unit)}</option>)}</optgroup>}
+                  <optgroup label="Eligible employees">{roster.filter(e=>!p.identity.suggestions.some(s=>s.id===e.id)).map(e=><option key={e.id} value={e.id}>{e.name} · {e.code||'No code'} · {loanUnitName(e.unit)}</option>)}</optgroup>
                 </select></label>}</>}
                 {p.issues.length>0&&<ul className="list-disc pl-5">{p.issues.map(issue=><li key={issue}>{issue}</li>)}</ul>}
               </div>

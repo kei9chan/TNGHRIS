@@ -1,3 +1,4 @@
+import {businessUnitName} from '../../utils/businessUnitName.ts';
 import JsBarcode from 'jsbarcode'
 import {supabase} from '../../services/supabaseClient'
 import {resolveEmployeePosition} from '../../services/employeeProfile'
@@ -23,7 +24,7 @@ const palette:Record<string,[string,string,string]>={
  'fun-roof':['#ff6b35','#19161C','#bcfc4c'],tng:['#21d4e2','#0f2545','#46dce2']
 }
 export const dimensions=(dir:Direction)=>dir==='vertical'?[1080,1712]:[1712,1080]
-export const locationFor=(unit:string)=>unit.replace(/^Gootopia\s*-?\s*/i,'').replace(/^Bakebe\s*-?\s*/i,'').replace(/^SM MOA$/i,'SM Mall of Asia').replace(/^TNG \(Corporation\)$/i,'Corporate Office')
+export const locationFor=(unit:string)=>businessUnitName(unit).replace(/^Gootopia\s*-?\s*/i,'').replace(/^Bakebe\s*-?\s*/i,'').replace(/^SM MOA$/i,'SM Mall of Asia')
 const box=(x:number,y:number,w:number,h:number):Box=>({x,y,w,h})
 export function standard(brand:string,dir:Direction):Layout{
  return {accent:(palette[brand]||palette.tng)[0],items:dir==='horizontal'?{

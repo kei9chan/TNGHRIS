@@ -8,12 +8,12 @@ assert(isBod({role:'Board of Director'}));assert(isBod({role:'Admin',roles:['Adm
 for(const role of ['Admin','HR Manager','Finance Staff','Manager','Auditor','Employee','IT'])assert(!isBod({role}));
 assert(!isBod({role:'Board of Director',roles:['Employee']}));assert(!isBod(null));
 assert.equal(money(null),'Unavailable');assert.equal(money(undefined),'Unavailable');assert.notEqual(money(0),'Unavailable');
-assert.equal(tenure('2024-05-08',null,'Active','2026-09-08'),'2 years 4 months with TNG');
-assert.equal(tenure('2024-05-08','2025-05-08','Inactive','2026-09-08'),'1 year with TNG');
+assert.equal(tenure('2024-05-08',null,'Active','2026-09-08'),'2 years 4 months of service');
+assert.equal(tenure('2024-05-08','2025-05-08','Inactive','2026-09-08'),'1 year of service');
 assert.equal(tenure(null,null,'Active','2026-09-08'),'Tenure unavailable');
 assert.equal(tenure('2024-05-08',null,'Inactive','2026-09-08'),'Tenure unavailable');
 assert.equal(tenure('2026-10-08',null,'Active','2026-09-08'),'Tenure unavailable');
-assert.equal(tenure('2026-09-08',null,'Active','2026-09-08'),'Less than 1 month with TNG');
+assert.equal(tenure('2026-09-08',null,'Active','2026-09-08'),'Less than 1 month of service');
 assert.match(taxCopy['Net of tax'],/Company shoulders/);
 const page=await fs.readFile(new URL('../modules/employeeSnapshot/EmployeeSnapshotPage.tsx',import.meta.url),'utf8');
 assert.match(page,/setTimeout\(\(\)=>setDebounced\(q\),250\)/);assert.match(page,/controller\.abort/);

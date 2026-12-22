@@ -1,3 +1,4 @@
+import {agencyName,registeredName} from './loanIdentity';
 import {csvRows} from '../inventory/model';
 import {loanStartDate,validateLoanStartDate} from './loanDates';
 
@@ -49,6 +50,7 @@ export function loanDraftFromCsv(r:CsvRow):LoanDraft{
   let start=blank(r.deduction_start_date)||blank(r.release_date);
   try{start=loanStartDate(r);}catch{/* Both original date cells remain available for review. */}
   return {kind:humanType?'existing_loan':blank(r.type)||'existing_loan',source:humanType||blank(r.name),
+    employer:blank(r.payroll_employer),creditor:blank(r.creditor),
     originalAmount:loanNumber(r.original_amount),openingBalance:loanNumber(r.current_balance),amountPaid:loanNumber(r.amount_paid),
     installmentsPaid:whole(r.installments_paid),deductionBasis:blank(r.repayment_option)||(humanType?'':'remaining_cutoffs'),
     installment:loanNumber(r.deduction_amount),term:whole(r.remaining_term),firstDate:start,issuedOn:blank(r.original_date),
@@ -59,6 +61,11 @@ const validDate=(s:string)=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.
 const cents=(v:string)=>/^\d{1,12}(?:\.\d{1,2})?$/.test(v)?Math.round(Number(v)*100):null;
 export function loanDraftIssues(v:LoanDraft){
   const out:string[]=[];
+  if(v.kind!=='external_nte_deduction'){
+    if(v.employer&&!registeredName(v.employer))out.push('Choose a registered payroll employer.');
+    if(v.creditor&&!registeredName(v.creditor)&&v.creditor!==agencyName(v.source))out.push('Choose a registered creditor.');
+    if(agencyName(v.source)&&v.creditor&&v.creditor!==agencyName(v.source))out.push('The creditor differs from the agency loan type.');
+  }
   if(!Object.hasOwn(kindNames,v.kind))out.push('Choose a loan or debt type.');
   if(!v.source?.trim())out.push('Enter a loan description.');
   const original=cents(v.originalAmount),balance=cents(v.openingBalance),paid=cents(v.amountPaid),payment=cents(v.installment);

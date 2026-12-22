@@ -1,3 +1,4 @@
+import {businessUnitName} from '../utils/businessUnitName.ts';
 // src/context/AuthContext.tsx
 import React, { createContext, useCallback, useEffect, useRef, useState, ReactNode } from 'react';
 import { detachPhoneOnLogout } from '../services/phonePushService';
@@ -188,7 +189,7 @@ const loadAppUserFromSupabase = async (
     status: data.status as 'Active' | 'Inactive',
     department: data.department ?? '',
     departmentId: (data as any)?.department_id ?? undefined,
-    businessUnit: data.business_unit ?? '',
+    businessUnit: businessUnitName(data.business_unit ?? ''),
     businessUnitId: (data as any)?.business_unit_id ?? undefined,
     position: data.position ?? '',
     employeeId: (data as any)?.employee_id,

@@ -1,3 +1,4 @@
+import {atcLegalName,businessUnitName} from '../utils/businessUnitName.ts';
 import {supabase} from './supabaseClient';
 import fontUrl from '../assets/fonts/TNGSans.ttf?url';
 import boldFontUrl from '../assets/fonts/TNGSans-Bold.ttf?url';
@@ -11,7 +12,13 @@ export async function letterAction(id:string,action:string,payload:Record<string
 }
 export async function fetchLetterTemplates() {
  const {data,error}=await supabase.from('commendation_templates').select('*').order('name');
- if(error)throw new Error(error.message);return (data||[]) as LetterTemplate[];
+ if(error)throw new Error(error.message);
+ // Keep issued letter snapshots separate from display names for current templates.
+ return ((data||[]) as LetterTemplate[]).map(t=>({
+  ...t,
+  name:t.name.replace(/^TNG \(Corporation\)/i,atcLegalName).replace(/^Corporate Letter of Commendation$/i,'Shared Letter of Commendation'),
+  config:{...t.config,wordmark:businessUnitName(t.config.wordmark)},
+ }));
 }
 export function selectLetterTemplate(templates:LetterTemplate[],bu:string,award:string) {
  return templates.filter(t=>t.active&&(!t.business_unit_id||t.business_unit_id===bu)&&(!t.award_type_id||t.award_type_id===award))

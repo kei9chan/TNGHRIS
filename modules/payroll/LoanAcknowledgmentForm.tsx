@@ -1,3 +1,4 @@
+import {PartySummary} from './LoanParties';
 import React,{useEffect,useState} from 'react';
 import {useParams} from 'react-router-dom';
 import {supabase} from '../../services/supabaseClient';
@@ -40,7 +41,7 @@ function FormRecord({id}:{id?:string}) {
     setBusy(true);setError('');
     try{
       const {error}=signature
-        ? await supabase.rpc('sign_loan_acknowledgment',{p_id:id,p_signature:signature,p_name:name})
+        ? await supabase.rpc('sign_loan_acknowledgment',{p_id:id,p_signature:signature,p_name:name,...(row.identity?{p_revision:row.identity.revision}:{})})
         : await supabase.rpc('respond_loan_acknowledgment',{p_id:id,p_state:'Disputed',p_note:note.trim()});
       if(error)throw error;
       setLoading(true);setRow(null);setRevision(n=>n+1);
@@ -57,8 +58,11 @@ function FormRecord({id}:{id?:string}) {
     ['Original loan',amount(s.original)],['Previously paid',amount(s.paid)],['Opening balance',amount(s.opening)],
     ['Scheduled per cutoff',amount(s.installment)],['First scheduled cutoff',s.first_date],['Authority reference',s.authority],
   ];
-  return <article className="mx-auto max-w-3xl space-y-5 rounded-2xl border bg-white p-6 dark:border-slate-700 dark:bg-slate-900">
+  return <div className="mx-auto max-w-3xl space-y-3">
+    {row.state!=='Pending'&&!row.identity?.signedWithParties&&<PartySummary info={row.identity} original/>}
+    <article className="mx-auto max-w-3xl space-y-5 rounded-2xl border bg-white p-6 dark:border-slate-700 dark:bg-slate-900">
     <header><h1 className="text-2xl font-bold">Loan acknowledgment form</h1><p>{row.state==='Pending'?'Pending employee signature':row.state}</p></header>
+    {(row.state==='Pending'||row.identity?.signedWithParties)&&<PartySummary info={row.identity}/>}
     <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">{fields.map(([label,value])=><div key={label}><dt className="text-sm">{label}</dt><dd className="font-semibold">{value||'—'}</dd></div>)}</dl>
     <LoanFormAttachments loanId={row.loan_id} documents={row.documents} canAttach={row.can_attach} respondedAt={row.responded_at} onAdded={()=>setRevision(n=>n+1)}/>
     {row.consent_text&&!row.can_respond&&<p>{row.consent_text}</p>}
@@ -66,8 +70,8 @@ function FormRecord({id}:{id?:string}) {
     {row.responded_at&&<p>Recorded {new Date(row.responded_at).toLocaleString('en-PH',{timeZone:'Asia/Manila'})} · Manila time</p>}
     {row.note&&<p className="whitespace-pre-wrap">Employee statement · {row.note}</p>}
     {error&&<p role="alert">{error}</p>}
-    {row.can_respond&&<div className="space-y-3"><LoanSignature consent={row.consent_text||''} disabled={busy} onSign={(signature,name)=>void respond(signature,name)}/>
+    {row.can_respond&&<div className="space-y-3">{row.identity?.canSign===false?<p role="status">Signing is paused for review. You can still report a discrepancy.</p>:<LoanSignature consent={row.consent_text||''} disabled={busy} onSign={(signature,name)=>void respond(signature,name)}/>}
       <label className="block">Discrepancy details<textarea className={inputClass} maxLength={2000} value={note} onChange={e=>setNote(e.target.value)}/></label>
       <button className={buttonClass} disabled={busy||note.trim().length<5} onClick={()=>void respond()}>Report a discrepancy</button></div>}
-  </article>;
+  </article></div>;
 }
