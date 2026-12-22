@@ -40,6 +40,13 @@ try{
   await p.waitForFunction(()=>!document.querySelector('textarea[aria-label="Reason for the correction"]'));
   await openReview('Prepare a correction supplement');await visible('Proposed terms');
   assert.equal(await p.$eval('textarea[aria-label="Reason for the correction"]',el=>el.value),'');
+  await p.type('textarea[aria-label="Reason for the correction"]','Review sample credits');
+  await p.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Save draft revision').click());
+  await visible('Saved a new internal revision');
+  await openReview('Prepare a correction supplement');
+  await p.waitForFunction(()=>!document.querySelector('textarea[aria-label="Reason for the correction"]'));
+  await openReview('Prepare a correction supplement');await visible('Revision 1');
+  assert.equal(await p.$eval('textarea[aria-label="Reason for the correction"]',el=>el.value),'Review sample credits');
   await click('DEMO-04','button');await visible('Preview agency acknowledgment');
   await openReview('Preview agency acknowledgment');await visible('SSS loan statement');
   await visible('Keep the existing remittance deadlines');

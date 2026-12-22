@@ -1,6 +1,6 @@
 // Build just the isolated loan workspace. Never import authentication, the application client or environment values.
 import {build} from 'esbuild';
-import {copyFileSync,mkdirSync,readdirSync,writeFileSync} from 'node:fs';
+import {readFileSync,copyFileSync,mkdirSync,readdirSync,writeFileSync} from 'node:fs';
 import {schema,migration,sample,id} from './fixtures/loanPartyDatabase.mjs';
 if(process.env.VERCEL_ENV==='production')throw Error('The loan preview is restricted to staging.');
 mkdirSync('dist/sql',{recursive:true});
@@ -21,12 +21,13 @@ const seed=rows.map((row,i)=>`
 `);
 writeFileSync('dist/fixtures.json',JSON.stringify([
   schema,seed[0],
-  `update private.loan_acknowledgments set state='Acknowledged',signer_name='Sample 2',
+  `update private.loan_acknowledgments set state='Acknowledged',signer_name='Sample 2',signature='data:image/png;base64,iVBORw0KGgo=',
     consent_text='Example of a previously acknowledged balance. The original record is preserved.',
     responded_at=now() where debt_id='${id(21)}' and version=(select max(version) from private.loan_acknowledgments where debt_id='${id(21)}');
    insert into private.loan_csv_drafts(employee_id,scope_id,fingerprint,source_row,draft_values,manual_match,created_by,updated_by)
     values('${id(2)}','${id(10)}',repeat('a',64),'{"type":"Company Loan","employee_id":"EX-002"}','${JSON.stringify(rows[0])}',false,'${id(1)}','${id(1)}');`,
   migration,...seed.slice(1),
+  readFileSync('supabase/migrations/'+readdirSync('supabase/migrations').find(f=>f.endsWith('_company_supplements.sql')),'utf8'),
   `insert into payroll_debt_documents(debt_id,added_by,status,source_type,document_title,secure_url)
     values('${id(22)}','${id(1)}','Accepted','Link','Sample receipt and payroll authority','https://example.invalid/sample');`
 ]));
@@ -41,7 +42,7 @@ const output=await build({
 if(Object.keys(output.metafile.inputs).some(path=>path.includes('@supabase/')||path.includes('/AuthContext.')))throw Error('Preview must stay offline');
 const {default:postcss}=await import('postcss');
 const {default:tailwind}=await import('tailwindcss');
-const result=await postcss([tailwind({darkMode:'class',content:['tests/fixtures/loanPreview.tsx','pages/payroll/Loans.tsx','modules/payroll/*Loan*.tsx','modules/operations/ui.tsx','components/ui/{Button,Card,SignaturePad}.tsx']})])
+const result=await postcss([tailwind({darkMode:'class',content:['tests/fixtures/loanPreview.tsx','pages/payroll/Loans.tsx','modules/payroll/*Loan*.tsx','modules/payroll/CompanySupplement.tsx','modules/operations/ui.tsx','components/ui/{Button,Card,SignaturePad}.tsx']})])
   .process('@tailwind base; @tailwind components; @tailwind utilities;',{from:undefined});
 writeFileSync('dist/style.css',result.css);
 writeFileSync('dist/index.html',`<!doctype html><html lang="en"><head><meta charset="utf-8">

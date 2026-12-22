@@ -23,6 +23,7 @@ node tests/payrollLoansRoleAccessTest.mjs
 node tests/loanDeductionStartDateTest.mjs
 node tests/loanCsvImportTest.mjs
 node tests/loanParties.mjs
+node tests/companySupplements.mjs
 npm run build -- --outDir .loan-build-check
 node tests/buildLoanPreview.mjs
 node tests/loanPartiesBrowser.mjs
