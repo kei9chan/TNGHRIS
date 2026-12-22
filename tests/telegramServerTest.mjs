@@ -105,3 +105,21 @@ try {
  assert.equal(packet.reply_markup.force_reply,true);
 }finally{globalThis.fetch=originalFetch;}
 console.log('Deliverables passed private replies, group commands, protected details, mentions and both submission links.');
+
+const earlierText = telegramMessage({category:'theft_earlier',payload:{observation:'sensitive'}});
+assert.match(earlierText,/Theft report\nEarlier incident/);
+assert.doesNotMatch(earlierText,/Urgent|sensitive|Live/);
+assert.match(telegramMessage({category:'theft_earlier',payload:{reminder:true}}),/Theft report\nReminder/);
+assert.match(telegramMessage({category:'theft_live'}),/Urgent/);
+assert.doesNotMatch(telegramMessage({category:'theft_live',payload:{incident_type:'food_drink'}}),/theft/i);
+const reportPath='/operations?view=BOD%20Report%20Inbox&unit=unit&report=report';
+const reportJobs=[{id:'example',lease:'lease',kind:'notification',chat_id:'123',category:'theft_earlier',path:reportPath,payload:{incident_type:'theft'}}];
+let reviewed=false;
+await drainTelegram(undefined,async action=>action==='claim'?reportJobs.splice(0,1):{ok:true},async(chat,text,path,label)=>{
+  assert.match(text,/Theft report/);
+  assert.equal(telegramUrl(path),'https://hris.thenextperience.com'+reportPath);
+  assert.equal(label,'Review report in HRIS');
+  reviewed=true;
+  return {status:'sent'};
+},async()=>{});
+assert.ok(reviewed);

@@ -10,6 +10,7 @@ export async function checkFoodDrink({db,role,actor,sql,make,submit,claim,review
   await db.query('insert into public.business_units(id,name) values($1,$2)',[outside,'Other venue']);
   const migration=fs.readdirSync('supabase/migrations').find(n=>n.endsWith('_theft_food_drink_rewards.sql'));
   await db.exec(fs.readFileSync('supabase/migrations/'+migration,'utf8'));
+  await db.exec(fs.readFileSync('supabase/migrations/20261222091500_board_report_labels.sql','utf8'));
   const settings=(id,v=null,standard=null,live=null,on=null,food=null)=>sql('select public.theft_bod_reward_settings($1,$2,$3,$4,$5,$6) v',[id,v,standard,live,on,food]);
   await role('anon');
   const offers=(await db.query('select * from public.theft_reporting_offers()')).rows;
@@ -45,6 +46,7 @@ export async function checkFoodDrink({db,role,actor,sql,make,submit,claim,review
   assert.equal((await claim(first.claim_digest)).incident_type,'food_drink');
 
   await role('postgres');const id=await sql('select id v from theft.reports where claim_digest=$1',[first.claim_digest]);
+  assert.ok(await sql("select exists(select from telegram_private.jobs where payload->>'incident_type'='food_drink') v"));
   const laterId=await sql('select id v from theft.reports where claim_digest=$1',[next.claim_digest]);
   await actor(primary);
   assert.equal((await sql('select public.theft_review_inbox($1,null,null) v',[unit])).find(r=>r.id===id).incident_type,'food_drink');
