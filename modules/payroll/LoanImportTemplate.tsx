@@ -75,6 +75,10 @@ const loanColumns: [string,string][] = [
     "Optional. Amount of that deduction. Fill both last-deduction fields together, or leave both blank."
   ]
 ];
+loanColumns.push(
+  ['payroll_employer','Optional registered employer. Enter ATHOUSANDCONCEPTS INC. for The Dessert Museum. Leave blank if unconfirmed.'],
+  ['creditor','Legal name of the actual lender. Leave blank if unconfirmed. SSS and Pag-IBIG loans retain their agency creditor. Imports never certify a company loan.'],
+);
 const deductionColumns: [string,string][] = [
   [
     "loan_reference",

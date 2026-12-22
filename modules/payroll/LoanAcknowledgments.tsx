@@ -1,3 +1,5 @@
+import type {LoanIdentity} from './loanIdentity';
+import {PartySummary} from './LoanParties';
 import React,{useEffect,useState,useRef} from 'react';
 import {LoanFormLink} from './LoanFormLink';
 import SignaturePad,{type SignaturePadRef} from '../../components/ui/SignaturePad';
@@ -6,6 +8,7 @@ import {peso} from './debts';
 import {buttonClass,inputClass,primaryClass} from '../operations/ui';
 
 export type Acknowledgment = {
+  identity?:LoanIdentity;
   id:string; reference:string; employee:string; version:number;
   signature?:string|null; signer_name?:string|null; consent_text:string;
   snapshot:{balance_as_of:string;record_origin:string;reason:string;source:string;original:number;opening:number;paid:number;installment:number;first_date:string;authority:string};
@@ -43,7 +46,7 @@ export default function LoanAcknowledgments({scope=null,revision=0}:{scope?:stri
     setBusy(true);setError('');setMessage('');
     try {
       const {error} = state==='Acknowledged'
-        ? await supabase.rpc('sign_loan_acknowledgment',{p_id:row.id,p_signature:signature,p_name:name})
+        ? await supabase.rpc('sign_loan_acknowledgment',{p_id:row.id,p_signature:signature,p_name:name,...(row.identity?{p_revision:row.identity.revision}:{})})
         : await supabase.rpc('respond_loan_acknowledgment',{p_id:row.id,p_state:state,p_note:notes[row.id]||''});
       if (error) throw error;
       if(state==='Acknowledged')setFilter('Acknowledged');
@@ -76,6 +79,7 @@ export default function LoanAcknowledgments({scope=null,revision=0}:{scope?:stri
     {loading?<p role="status">Loading acknowledgments…</p>:rows.filter(r=>filter==='All'||r.state===filter).map(row=>
       <article key={row.id} className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
         <h3 className="font-semibold">{row.employee} · {row.reference}</h3>
+        <PartySummary info={row.identity} original={row.state!=='Pending'}/>
         <p>Existing loan transfer · Balance as of {row.snapshot.balance_as_of}</p>
         <p>{row.snapshot.reason||row.snapshot.source}</p>
         <p>{row.snapshot.source} · Version {row.version} · {row.state}</p>
@@ -91,13 +95,13 @@ export default function LoanAcknowledgments({scope=null,revision=0}:{scope?:stri
         <LoanFormLink row={row}/>
         {row.note&&<p className="whitespace-pre-wrap">{row.note}</p>}
         {row.own&&row.state==='Pending'&&<div className="space-y-2">
-          <LoanSignature consent={row.consent_text} disabled={busy} onSign={(signature,name)=>void respond(row,'Acknowledged',signature,name)}/>
+          {row.identity?.canSign===false?<p role="status">Signing is paused for review. You can still report a discrepancy.</p>:<LoanSignature consent={row.consent_text} disabled={busy} onSign={(signature,name)=>void respond(row,'Acknowledged',signature,name)}/>}
           <label className="block">Discrepancy details<textarea className={inputClass} maxLength={2000} value={notes[row.id]||''} onChange={e=>setNotes({...notes,[row.id]:e.target.value})}/></label>
           <div className="flex flex-wrap gap-2">
             <button className={buttonClass} disabled={busy||(notes[row.id]||'').trim().length<5} onClick={()=>void respond(row,'Disputed')}>Report a discrepancy</button>
           </div>
         </div>}
-        {row.can_remind&&row.state==='Pending'&&<div className="flex flex-wrap items-center gap-3">
+        {row.can_remind&&row.identity?.canSign!==false&&row.state==='Pending'&&<div className="flex flex-wrap items-center gap-3">
           <button className={buttonClass} disabled={busy||!row.connected} onClick={()=>void remind(row)}>Bump on Telegram</button>
           <span className="text-sm">{row.connected?row.reminder_state?'Last reminder · '+row.reminder_state:'Telegram connected':'Telegram not connected'}</span>
         </div>}

@@ -1,3 +1,5 @@
+import {agencyName,exportLoanParties,loanBlocked,loanUnitName} from './loanIdentity';
+import {PartyReview} from './LoanParties';
 import { LoanFormLink } from './LoanFormLink';
 import LoanImportTemplate from './LoanImportTemplate';
 import React,{useEffect,useState} from 'react';
@@ -32,6 +34,8 @@ export default function CompanyLoanRegister({revision,onUpdated,onUnit}:{revisio
   const [ack,setAck] = useState('All');
   const [status,setStatus] = useState('Outstanding');
   const [selected,setSelected] = useState('');
+  const reviewRef=React.useRef<HTMLElement>(null);
+  useEffect(()=>{if(selected)reviewRef.current?.scrollIntoView({block:'start'});},[selected]);
   const [comment,setComment] = useState('');
   const [payment,setPayment] = useState<PaymentRow>(emptyPayment);
   const [imports,setImports] = useState<PaymentRow[]>([]);
@@ -68,7 +72,7 @@ export default function CompanyLoanRegister({revision,onUpdated,onUnit}:{revisio
   if(!data.can_admin)return null;
   const scopeLoans=data.loans.filter(l=>!unit||l.scope_id===unit);
   const outstanding=scopeLoans.filter(l=>Number(l.current_balance)>0&&!['Rejected','Cancelled','Paid or closed','Completed'].includes(l.status));
-  const rows=scopeLoans.filter(l=>(l.employeeName+' '+l.employeeCode+' '+l.debt_source+' '+(l.notes||'')).toLowerCase().includes(search.toLowerCase()))
+  const rows=scopeLoans.filter(l=>(l.employeeName+' '+l.employeeCode+' '+loanUnitName(l.businessUnit)+' '+(l.identity?.creditor?.name||'')+' '+l.debt_source+' '+(l.notes||'')).toLowerCase().includes(search.toLowerCase()))
     .filter(l=>ack==='All'||l.acknowledgment?.state===ack)
     .filter(l=>status==='All'||status==='Outstanding'&&outstanding.includes(l)||status==='Awaiting approval'&&l.status.startsWith('Pending'));
   const loan=data.loans.find(l=>l.id===selected);
@@ -78,7 +82,7 @@ export default function CompanyLoanRegister({revision,onUpdated,onUnit}:{revisio
   return <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
     <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-2xl font-bold">Company loans</h2><button className={buttonClass} disabled={busy} onClick={onUpdated}>Refresh</button>
       <label className="text-sm">Business unit<select className={inputClass} value={unit} onChange={e=>setUnit(e.target.value)}>
-        <option value="">All authorized business units</option>{data.scopes.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
+        <option value="">All authorized business units</option>{data.scopes.map(s=><option key={s.id} value={s.id}>{loanUnitName(s.name)}</option>)}
       </select></label></div>
     <div className="grid gap-3 sm:grid-cols-4">{[
       ['Employees with balances',new Set(outstanding.map(l=>l.employee_id)).size],
@@ -94,33 +98,35 @@ export default function CompanyLoanRegister({revision,onUpdated,onUnit}:{revisio
         <label>Signature status<select className={inputClass} value={ack} onChange={e=>setAck(e.target.value)}>{['All','Pending','Acknowledged','Disputed'].map(x=><option key={x}>{x}</option>)}</select></label>
         <label>Loan status<select className={inputClass} value={status} onChange={e=>setStatus(e.target.value)}>{['Outstanding','Awaiting approval','All'].map(x=><option key={x}>{x}</option>)}</select></label>
       </div>
+      <button className={buttonClass} disabled={!rows.length} onClick={()=>exportLoanParties(rows)}>Export filtered loans (CSV)</button>
       <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead><tr>{['Employee / unit','Loan reason','Outstanding','Deduction starts','Last deduction','Employee acknowledgment','Payroll approval',''].map(h=><th scope="col" className="p-3" key={h}>{h}</th>)}</tr></thead>
         <tbody>{rows.map(l=><tr className="border-t dark:border-slate-700" key={l.id}>
-          <td className="p-3"><strong>{l.employeeName}</strong><p>{l.businessUnit}</p><p>{l.record_number}</p></td>
-          <td className="p-3">{l.notes||l.debt_source}</td><td className="p-3">{peso(l.current_balance)}</td>
+          <td className="min-w-[205px] p-3"><strong>{l.employeeName}</strong><p className="break-words">{loanUnitName(l.businessUnit)}</p><p>{l.record_number}</p></td>
+          <td className="p-3">{l.notes||l.debt_source}<p className="text-xs">Creditor · {l.identity?.creditor?.name||agencyName(l.debt_source)||'To confirm'}</p></td><td className="p-3">{peso(l.current_balance)}</td>
           <td className="p-3">{l.first_deduction_date}{l.first_deduction_date>manilaDate()&&<p className="text-xs text-violet-700 dark:text-violet-300">Starts later</p>}</td>
           <td className="p-3">{l.last_deduction?<>{l.last_deduction.date}<br/>{peso(l.last_deduction.amount)}</>:'No posted deduction in HRIS'}</td>
-          <td className="p-3">{l.acknowledgment?<LoanFormLink row={l.acknowledgment}/>: 'No acknowledgment on file'}</td><td className="p-3">{l.status==='Draft'?'Draft · Awaiting submission to Jed':l.status}</td>
+          <td className="p-3">{l.acknowledgment?<LoanFormLink row={l.acknowledgment}/>: 'No acknowledgment on file'}</td><td className="p-3">{l.status==='Draft'?'Draft · Awaiting submission to Jed':l.status}{loanBlocked(l)&&!['Active','Paused','Completed','Paid or closed','Cancelled','Rejected'].includes(l.status)&&<p className="font-medium text-amber-800 dark:text-amber-300">Review required</p>}</td>
           <td className="p-3"><button className={buttonClass} onClick={()=>{setSelected(l.id);setComment('');}}>Review</button></td>
         </tr>)}</tbody></table>{!rows.length&&<p className="p-4">No matching loans.</p>}</div>
-      {loan&&<article className="space-y-3 rounded-xl border p-4 dark:border-slate-700">
+      {loan&&<article ref={reviewRef} className="scroll-mt-20 space-y-3 rounded-xl border p-4 dark:border-slate-700">
         <div className="flex justify-between"><h3 className="text-xl font-bold">{loan.employeeName} · {loan.record_number}</h3><button className={buttonClass} onClick={()=>setSelected('')}>Close</button></div>
+        <PartyReview key={loan.id+'-'+loan.identity?.revision} loan={loan} onSaved={onUpdated}/>
         <p>Existing loan transfer · Balance as of {loan.balance_as_of}</p><p>Deduction start date · {loan.first_deduction_date}</p>
-        <p>{loan.notes||loan.debt_source}</p><p>Original {peso(loan.original_amount)} · Opening {peso(loan.opening_balance)} · Outstanding {peso(loan.current_balance)}</p>
+        <p>{loan.notes||loan.debt_source}</p><p>{loan.cutoff_count} paydays · {peso(loan.installment)} per cutoff · Ends {loan.expected_final_date}</p><p>Original {peso(loan.original_amount)} · Opening {peso(loan.opening_balance)} · Outstanding {peso(loan.current_balance)}</p>
         <p>Jed · {dateTime(loan.hr_reviewed_at)}<br/>Lenny Rose · {dateTime(loan.finance_reviewed_at)}<br/>Regine · {dateTime(loan.approved_at)}</p>
         <p>Employee acknowledgment · {loan.acknowledgment?.state||'No acknowledgment on file'} {loan.acknowledgment?.responded_at&&' · '+dateTime(loan.acknowledgment.responded_at)}</p>
         {loan.acknowledgment?.note&&<p className="whitespace-pre-wrap">{loan.acknowledgment.note}</p>}
         {loan.acknowledgment && <LoanFormLink row={loan.acknowledgment}/>}
-        {loan.acknowledgment?.state==='Pending'&&<button className={buttonClass} disabled={busy} onClick={()=>void action(()=>rpc('remind_loan_acknowledgment',{p_id:loan.acknowledgment!.id}),'Reminder requested. Check Telegram connection if delivery is unavailable.')}>Bump on Telegram</button>}
+        {loan.acknowledgment?.state==='Pending'&&(!loanBlocked(loan)||loan.identity?.canSign)&&<button className={buttonClass} disabled={busy} onClick={()=>void action(()=>rpc('remind_loan_acknowledgment',{p_id:loan.acknowledgment!.id}),'Reminder requested. Check Telegram connection if delivery is unavailable.')}>Bump on Telegram</button>}
         <h4 className="font-bold">Supporting documents</h4>
         {loan.documents.map(doc=><div key={doc.id} className="flex flex-wrap gap-2">
           <button className={buttonClass} onClick={()=>void action(async()=>{if(doc.storage_path)await openDebtDocument(doc.storage_path);else if(doc.secure_url)openDebtLink(doc.secure_url);},'Document opened.')}>{doc.file_name||doc.document_title}</button><span>{doc.status}</span>
           {loan.can_review&&loan.status==='Pending Finance approval'&&<button className={buttonClass} disabled={busy} onClick={()=>void action(()=>reviewDebtDocument(doc.id,'Accepted','Finance verified this supporting document'),'Document accepted.')}>Accept evidence</button>}
         </div>)}
         {loan.can_review&&<div className="space-y-2"><label>Review comments<textarea className={inputClass} value={comment} onChange={e=>setComment(e.target.value)}/></label>
-          <div className="flex gap-2">{['approve','return','reject'].map(a=><button key={a} className={a==='approve'?primaryClass:buttonClass} disabled={busy||comment.trim().length<3} onClick={()=>void action(()=>actDebt(loan.id,a,comment),'Review recorded.')}>{a==='approve'?'Approve this step':a==='return'?'Return for correction':'Reject'}</button>)}</div></div>}
+          <div className="flex gap-2">{['approve','return','reject'].map(a=><button key={a} className={a==='approve'?primaryClass:buttonClass} disabled={busy||comment.trim().length<3||(a==='approve'&&loanBlocked(loan))} onClick={()=>void action(()=>actDebt(loan.id,a,comment),'Review recorded.')}>{a==='approve'?'Approve this step':a==='return'?'Return for correction':'Reject'}</button>)}</div></div>}
       </article>}
-      <div className="border-t pt-4 dark:border-slate-700"><h3 className="font-bold">Add or import existing loans</h3><LoanImportTemplate kind="loans"/><p className="text-sm">Choose a unit to use its loan entry and import tools below.</p><div className="mt-2 flex flex-wrap gap-2">{data.scopes.filter(s=>s.can_create).map(s=><button className={buttonClass} key={s.id} onClick={()=>onUnit(s.id)}>{s.name}</button>)}</div></div>
+      <div className="border-t pt-4 dark:border-slate-700"><h3 className="font-bold">Add or import existing loans</h3><LoanImportTemplate kind="loans"/><p className="text-sm">Choose a unit to use its loan entry and import tools below.</p><div className="mt-2 flex flex-wrap gap-2">{data.scopes.filter(s=>s.can_create).map(s=><button className={buttonClass} key={s.id} onClick={()=>onUnit(s.id)}>{loanUnitName(s.name)}</button>)}</div></div>
     </>:<>
       <h3 className="font-bold">Record actual manual deductions</h3><p className="text-sm">Jed approves first, Lenny Rose verifies the payment evidence, and Regine approves posting to the loan balance.</p>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -137,7 +143,7 @@ export default function CompanyLoanRegister({revision,onUpdated,onUnit}:{revisio
         <p>{imports.length} deductions ready</p><button className={primaryClass} disabled={busy||!imports.length} onClick={()=>void action(async()=>{await rpc('import_loan_manual_deductions',{p_rows:imports});setImports([]);},'Deduction list submitted to Jed.')}>Submit list</button>
       </details>
       {data.deductions.filter(d=>!unit||data.loans.find(l=>l.record_number===d.loan_reference)?.scope_id===unit).map(d=><article key={d.id} className="space-y-2 rounded-xl border p-4 dark:border-slate-700">
-        <h4 className="font-bold">{d.employee} · {peso(d.amount)} · {d.payment_date}</h4><p>{d.business_unit} · {d.loan_reference} · {d.reference}</p><p>{d.status}</p>
+        <h4 className="font-bold">{d.employee} · {peso(d.amount)} · {d.payment_date}</h4><p>{loanUnitName(d.business_unit)} · {d.loan_reference} · {d.reference}</p><p>{d.status}</p>
         <p className="text-sm">Jed · {dateTime(d.hr_at)} | Lenny Rose · {dateTime(d.finance_at)} | Regine · {dateTime(d.final_at)}</p>
         <button className={buttonClass} onClick={()=>openDebtLink(d.proof_url)}>Open payment evidence</button>
         {d.notes&&<p>{d.notes}</p>}{d.comments&&<p>{d.comments}</p>}
