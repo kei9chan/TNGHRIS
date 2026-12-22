@@ -7,7 +7,7 @@ export function tenure(hired?:string|null,end?:string|null,status?:string,asOf?:
  let months=(finish.getUTCFullYear()-start.getUTCFullYear())*12+finish.getUTCMonth()-start.getUTCMonth();
  if(finish.getUTCDate()<start.getUTCDate())months--;
  const years=Math.floor(months/12),remaining=months%12;
- return months<=0?'Less than 1 month with TNG':`${years?`${years} year${years===1?'':'s'} `:''}${remaining?`${remaining} month${remaining===1?'':'s'} `:''}with TNG`;
+ return months<=0?'Less than 1 month of service':`${years?`${years} year${years===1?'':'s'} `:''}${remaining?`${remaining} month${remaining===1?'':'s'} `:''}of service`;
 }
 export const taxCopy:Record<string,string>={
  'Gross':'GROSS — Income tax is deducted from employee pay',
