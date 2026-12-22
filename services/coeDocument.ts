@@ -65,7 +65,7 @@ export type COEPresetDefinition = {
 export const COE_TEMPLATE_PRESETS: COEPresetDefinition[] = [
   {
     key: 'classic-corporate',
-    name: 'Classic Corporate COE',
+    name: 'Classic COE',
     description: 'Traditional official employment certificate layout.',
     documentTitle: 'Certificate of Employment',
     body: '<p>This is to certify that <strong>{{employee_name}}</strong> is a bona fide employee of <strong>{{business_unit}}</strong> and currently holds the position of <strong>{{position}}</strong> in the {{department}} department. The employee has served from {{date_hired}} {{end_date}}.</p><p>This certification is issued upon the employee\'s request for {{purpose}}.</p><p>Issued this {{date_today}}.</p>',

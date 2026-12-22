@@ -1,3 +1,4 @@
+import {LoanDraftReview,type ReviewForm} from './LoanDraftReview';
 import {agencyName,exportLoanParties,loanBlocked,loanUnitName} from './loanIdentity';
 import {PartyReview} from './LoanParties';
 import { LoanFormLink } from './LoanFormLink';
@@ -11,7 +12,7 @@ import {buttonClass,inputClass,primaryClass} from '../operations/ui';
 type RegisterLoan = PayrollDebt & {
   balance_as_of:string;notes:string;can_review:boolean;
   last_deduction:{date:string;amount:number}|null;
-  acknowledgment:{id:string;state:string;signature:string|null;signer_name:string|null;responded_at:string|null;consent_text:string|null;note:string}|null;
+  acknowledgment:ReviewForm|null;
   approved_at:string|null;hr_reviewed_at:string|null;finance_reviewed_at:string|null;
 };
 type Deduction = {
@@ -111,6 +112,7 @@ export default function CompanyLoanRegister({revision,onUpdated,onUnit}:{revisio
       {loan&&<article ref={reviewRef} className="scroll-mt-20 space-y-3 rounded-xl border p-4 dark:border-slate-700">
         <div className="flex justify-between"><h3 className="text-xl font-bold">{loan.employeeName} · {loan.record_number}</h3><button className={buttonClass} onClick={()=>setSelected('')}>Close</button></div>
         <PartyReview key={loan.id+'-'+loan.identity?.revision} loan={loan} onSaved={onUpdated}/>
+        <LoanDraftReview key={[loan.id,loan.acknowledgment?.id,loan.identity?.revision].join('-')} loan={loan}/>
         <p>Existing loan transfer · Balance as of {loan.balance_as_of}</p><p>Deduction start date · {loan.first_deduction_date}</p>
         <p>{loan.notes||loan.debt_source}</p><p>{loan.cutoff_count} paydays · {peso(loan.installment)} per cutoff · Ends {loan.expected_final_date}</p><p>Original {peso(loan.original_amount)} · Opening {peso(loan.opening_balance)} · Outstanding {peso(loan.current_balance)}</p>
         <p>Jed · {dateTime(loan.hr_reviewed_at)}<br/>Lenny Rose · {dateTime(loan.finance_reviewed_at)}<br/>Regine · {dateTime(loan.approved_at)}</p>

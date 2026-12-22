@@ -1,4 +1,5 @@
-export const atc='ATHOUSANDCONCEPTS INC.';
+import {atcLegalName,businessUnitName} from '../../utils/businessUnitName.ts';
+export const atc=atcLegalName;
 export const dessert='The Dessert Museum';
 export const bakebe='BAKEBEPH INC.';
 export const entities=[
@@ -20,8 +21,7 @@ type LoanRow={
 
 // Display only. Keep the scope ID used by payroll, imports and approval routing.
 export function loanUnitName(unit:string=''){
-  const name=unit.trim();
-  if(/^(?:TNG(?:\s*\(?Corp(?:oration|orate)?\.?\)?(?:\s+Office)?)?|HQ|ATHOUSANDCONCEPTS,? INC\.?)$/i.test(name))return atc;
+  const name=businessUnitName(unit);
   if(/^(?:The Dessert Museum|TDM)$/i.test(name))return atc+' · Trade name '+dessert;
   return name;
 }

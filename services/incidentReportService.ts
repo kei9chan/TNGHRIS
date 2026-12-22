@@ -1,3 +1,4 @@
+import {businessUnitName} from '../utils/businessUnitName.ts';
 import { supabase } from './supabaseClient';
 import { IncidentReport, IRStatus, ChatMessage, User, PipelineStage, Role, IncidentEvidenceItem } from '../types';
 import { formatEmployeeName } from './formatEmployeeName';
@@ -108,7 +109,7 @@ const mapRow = (row: IncidentReportRow): IncidentReport => ({
   assignedToId: row.assigned_to_id || undefined,
   assignedToName: row.assigned_to_name || undefined,
   businessUnitId: row.business_unit_id || undefined,
-  businessUnitName: row.business_unit_name || undefined,
+  businessUnitName: businessUnitName(row.business_unit_name || undefined) || undefined,
   caseNumber: row.case_number || undefined,
   createdAt: row.created_at ? new Date(row.created_at) : undefined,
   slaDeadline: row.sla_deadline ? new Date(row.sla_deadline) : undefined,

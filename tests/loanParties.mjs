@@ -5,6 +5,12 @@ import {schema,migration,id,sample,proof} from './fixtures/loanPartyDatabase.mjs
 import {invoke} from './fixtures/loanCsvDatabase.mjs';
 const js=await build({entryPoints:['modules/payroll/loanIdentity.ts'],bundle:true,write:false,format:'esm'});
 const {loanUnitName,agencyName,partyCsv,atc,bakebe}=await import('data:text/javascript;base64,'+Buffer.from(js.outputFiles[0].text).toString('base64'));
+for(const alias of ['ATHOUSANDCONCEPTS INC.','Athousandconcepts, Inc.','TNG (Corporation)','TNG Corporation','Corporate HQ','Corporate Office','HQ']){
+ assert.equal(loanUnitName(alias),'ATHOUSANDCONCEPTS INC.');
+}
+assert.equal(loanUnitName('The Dessert Museum'),'ATHOUSANDCONCEPTS INC. · Trade name The Dessert Museum');
+assert.equal(loanUnitName('Other Corporation'),'Other Corporation');
+assert.equal(loanUnitName('Bakebe - S Maison'),'Bakebe - S Maison');
 const db=new PGlite();
 const sql=async(q,args=[])=>(await db.query(q,args)).rows;
 const rpc=(actor,name,args)=>invoke(db,actor,name,args);

@@ -8,6 +8,6 @@ export default function CommendationLetter({data:s}:{data:LetterSnapshot}) {
   <p className="mb-5">Dear {s.employeeName},</p><p className="mb-5 whitespace-pre-wrap leading-7">{s.brand.opening}</p>
   <p className="mb-5 whitespace-pre-wrap leading-7">{s.citation}</p><p className="whitespace-pre-wrap leading-7">{s.brand.closing}</p>
   <div className="mt-16 grid gap-8 sm:grid-cols-2">{[{...s.issuer,label:'Awarded by'},...s.approvers.map(p=>({...p,label:'Approved by'}))].map((p,i)=><div key={`${p.id}-${i}`}><p className="mb-4">{p.label}</p>{s.brand.signatures?.find(sig=>sig.userId===p.id)?.image&&<img className="h-12 max-w-40 object-contain" alt={`Authorized signature of ${p.name}`} src={s.brand.signatures.find(sig=>sig.userId===p.id)!.image}/>}<div className="border-t border-gray-400 pt-2"><b>{p.name}</b><p>{p.position}</p></div></div>)}</div>
-  <p className="mt-12 text-xs opacity-60">{s.businessUnit} · Template version {s.templateVersion}{s.fallback?' · Corporate template':''}</p>
+  <p className="mt-12 text-xs opacity-60">{s.businessUnit} · Template version {s.templateVersion}{s.fallback?' · Shared template':''}</p>
  </article>;
 }

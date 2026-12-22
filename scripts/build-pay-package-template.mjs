@@ -7,7 +7,7 @@ const wb=Workbook.create();const guide=wb.worksheets.add('Instructions'),input=w
 const required=new Set(['Employee code','Business unit','Pay type','Effective date','Amount unit','Approved basic pay / fee','Salary source','Reason for this record']);
 const mode=['Gross salary','Company pays income tax','Company pays income tax and employee contributions','Custom - needs review'];
 const tax=['Normal tax calculation','Exemption requested - evidence required','Custom - needs review'];
-const bus=['The Fun Roof','The Dessert Museum','Gootopia SM North Edsa','Bakebe - S Maison','Bakebe - SM Aura','Gootopia - SM MOA','Inflatable Island Beach Club','TNG (Corporation)'];
+const bus=['The Fun Roof','The Dessert Museum','Gootopia SM North Edsa','Bakebe - S Maison','Bakebe - SM Aura','Gootopia - SM MOA','Inflatable Island Beach Club','ATHOUSANDCONCEPTS INC.'];
 const fields=wb.worksheets.add('Field Guide');
 const extra=['Meal allowance','Transportation allowance','Communication allowance','Project completion fee'];
 const date=new Date('2026-09-01T00:00:00Z');

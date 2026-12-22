@@ -32,6 +32,17 @@ try{
   const click=(id,selector)=>p.evaluate((ref,sel)=>[...document.querySelectorAll('tr')].find(r=>r.textContent.includes(ref)).querySelector(sel).click(),id,selector);
   await click('DEMO-01','button');
   await visible('48 paydays');await visible('separate signed supplement');
+  const openReview=label=>p.evaluate(t=>[...document.querySelectorAll('summary')].find(s=>s.textContent.includes(t)).click(),label);
+  await openReview('Prepare a correction supplement');
+  await visible('Proposed terms');await visible('Payroll deduction authority is reviewed separately');
+  await p.type('textarea[aria-label="Reason for the correction"]','Example of a correction');
+  await openReview('Prepare a correction supplement');
+  await p.waitForFunction(()=>!document.querySelector('textarea[aria-label="Reason for the correction"]'));
+  await openReview('Prepare a correction supplement');await visible('Proposed terms');
+  assert.equal(await p.$eval('textarea[aria-label="Reason for the correction"]',el=>el.value),'');
+  await click('DEMO-04','button');await visible('Preview agency acknowledgment');
+  await openReview('Preview agency acknowledgment');await visible('SSS loan statement');
+  await visible('Keep the existing remittance deadlines');
   await click('DEMO-01','a');
   await visible('outside the original acknowledgment');
   assert.doesNotMatch(await p.$eval('article',el=>el.innerText),/ATHOUSANDCONCEPTS/);

@@ -5,7 +5,7 @@ export const noticeVersion = 'recruitment-2026-12-17-v2';
 
 const hiringCompanies: Record<string, string> = {
   'inflatable-island': 'Beachbosses, Inc.',
-  'dessert-museum': 'Athousandconcepts Inc.',
+  'dessert-museum': 'ATHOUSANDCONCEPTS INC.',
   'fun-roof': 'The Fun Guys Corp.',
   'gootopia': 'Slimeology Inc.',
   'bakebe-smaison': 'BakebePH Inc.',
@@ -15,7 +15,7 @@ const hiringCompanies: Record<string, string> = {
 export function recruitmentController(slug: string) {
   const key = slug.toLowerCase();
   if (Object.hasOwn(hiringCompanies, key)) return hiringCompanies[key] + ' is responsible for your application.';
-  return 'Only the company hiring for your role handles your application. It may be Beachbosses, Inc., Athousandconcepts Inc., The Fun Guys Corp., Slimeology Inc. or BakebePH Inc.';
+  return 'Only the company hiring for your role handles your application. It may be Beachbosses, Inc., ATHOUSANDCONCEPTS INC., The Fun Guys Corp., Slimeology Inc. or BakebePH Inc.';
 }
 
 export function externalCareerLink(input: string) {
