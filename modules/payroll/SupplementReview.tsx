@@ -1,3 +1,4 @@
+import {BorrowerDeclaration,borrowerDeclaration,AcceptedDeclaration} from './BorrowerDeclaration';
 import React,{useEffect,useRef,useState} from 'react';
 import {Link} from 'react-router-dom';
 import SignaturePad,{type SignaturePadRef} from '../../components/ui/SignaturePad';
@@ -14,7 +15,7 @@ type Packet={
 type Review={
   key:{step:number;revision:number;basis:string;draft:string};status:string;priority:number;reviewer:string;
   mine:boolean;finance:boolean;hr:boolean;canSign:boolean;blocked?:string;packet?:Packet;
-  issuer?:string;issuerSignature?:string;issuedAt?:string;borrower?:string;borrowerSignature?:string;at?:string;
+  accountDeclaration?:string;issuer?:string;issuerSignature?:string;issuedAt?:string;borrower?:string;borrowerSignature?:string;at?:string;
   events?:{revision:number;action:string;name:string;note?:string;time:string}[];
 };
 const labels:Record<string,string>={
@@ -79,6 +80,7 @@ function Statement({r,doc}:{r:Review;doc:Packet}){
     {r.issuerSignature&&<div><img className="max-h-24 max-w-full bg-white" src={r.issuerSignature} alt="Lender representative signature"/>
       <p>{r.issuer} · {time(r.issuedAt!)}</p></div>}
     <p>{doc.consent}</p>
+    <AcceptedDeclaration text={r.accountDeclaration}/>
     {r.borrowerSignature&&<div><img className="max-h-24 max-w-full bg-white" src={r.borrowerSignature} alt="Employee supplement signature"/>
       <p>{r.borrower} · {time(r.at!)}</p></div>}
     <p className="break-all text-xs">Statement SHA-256 · {doc.digest}</p>
@@ -156,10 +158,12 @@ function Actions({r,act,busy}:{r:Review;act:(action:string,input:Record<string,u
   const changes=verify||r.status==='verified'&&(r.hr||r.finance);
   if(!changes&&!signing&&!recall&&!dispute)return null;
   function sign(){
+    if(!checked.confirmed||busy||!signing)return;
     const signature=pad.current?.getSignatureDataUrl();
     if(!signature||pad.current?.isEmpty()){fail('Please draw a new signature.');return;}
     fail('');
-    void act(release?'issued':'signed',{name:name.trim(),signature,confirmed:checked.confirmed,digest:r.packet?.digest});
+    void act(release?'issued':'signed',{name:name.trim(),signature,confirmed:checked.confirmed,digest:r.packet?.digest,
+      ...(release?{}:{declaration:borrowerDeclaration})});
   }
   return <fieldset className="min-w-0 space-y-3 print:hidden" disabled={busy}>
     {verify&&<p>Compare the lender’s release record, all payments and any amended terms. Save the reconciled figures below and clear open items only when resolved. The evidence notes and Finance comments stay internal. The correction, agreement and ledger references will appear on the employee copy.</p>}
@@ -175,7 +179,9 @@ function Actions({r,act,busy}:{r:Review;act:(action:string,input:Record<string,u
       <p>{release?'Check the employer, source records and the complete employee copy above. Release only if authorized to represent the lender.':'Compare this supplement with the original form and evidence. Report a discrepancy below if any detail is wrong.'}</p>
       <label className="block">Full name for this supplement<input autoComplete="off" maxLength={180} className={inputClass} value={name} onChange={e=>setName(e.target.value)}/></label>
       <SignaturePad ref={pad} initialMode="draw"/>
-      {confirm('confirmed',release?'I confirm my authority and intend to sign and send this exact supplement to the named employee.':'I have reviewed the listed payments and dates and intend to sign this separate acknowledgment.')}
+      {release?confirm('confirmed','I confirm my authority and intend to sign and send this exact supplement to the named employee.'):
+        <BorrowerDeclaration employee={r.packet!.employee} accepted={!!checked.confirmed}
+          onChange={confirmed=>setChecked({...checked,confirmed})}/>}
       {error&&<p role="alert">{error}</p>}
       <button type="button" className={primaryClass} onClick={sign} disabled={!checked.confirmed||name.trim().length<3}>
         {release?'Sign and send to employee':'Sign separate supplement'}</button>

@@ -53,6 +53,12 @@ try{
  const before=await snapshot();
  await db.exec('begin');await db.exec(alerts);await db.exec('rollback');
  await db.exec(alerts);
+ const declaration=readFileSync('modules/payroll/BorrowerDeclaration.tsx','utf8').match(/borrowerDeclaration = '([^']+)'/)[1];
+ const upgrade=file('_borrower_declaration.sql');
+ await db.exec('begin');await db.exec(upgrade);await db.exec('rollback');
+ await db.exec(upgrade);
+ const originalCopy=await rpc(2,'loan_acknowledgment_form',{p_id:legacy});
+ assert.equal(originalCopy.accountDeclaration,undefined);
  assert.equal(await eligible(agency),true);
  assert.equal(await eligible(agency),true);
  assert.equal((await inbox(4)).length,1);
@@ -80,6 +86,19 @@ try{
  await db.query('update hris_users set business_unit_id=$1 where id=$2',[id(10),id(3)]);
  assert.equal(await canSend(held),false);
  await db.query('update hris_users set business_unit_id=$1 where id=$2',[id(11),id(3)]);
+ const companySign=(who,extra={})=>rpc(who,'sign_loan_acknowledgment',{
+   p_id:held,p_revision:2,p_signature:signature(3),p_name:'Sample 3',...extra});
+ const unmodified=await snapshot();
+ await assert.rejects(companySign(3),/declaration/);
+ await assert.rejects(companySign(3,{p_declaration:'yes'}),/declaration/);
+ await assert.rejects(companySign(4,{p_declaration:declaration}),/unavailable/);
+ await assert.rejects(companySign(3,{p_declaration:declaration}),/active HRIS account/);
+ assert.deepEqual(await snapshot(),unmodified);
+ await db.exec('update hris_users set auth_user_id=id');
+ await db.exec('begin');
+ await companySign(3,{p_declaration:declaration});
+ assert.equal((await rpc(3,'loan_acknowledgment_form',{p_id:held})).accountDeclaration,declaration);
+ await db.exec('rollback');
  await rpc(3,'respond_loan_acknowledgment',{p_id:held,p_state:'Disputed',p_note:'Check credit'});
  assert.equal(await canSend(held),false);
  await sign(4,agency);assert.equal(await canSend(agency),false);
@@ -97,9 +116,9 @@ try{
    agreement:'Agreement',evidence:'Sample docs',balance_as_of:'2025-12-10',issued:'2025-10-01',
    first_date:(new Date().getUTCFullYear()+1)+'-01-05',original:'12000',paid:'0',opening:'12000',cutoffs:'24',installment:'500'}});
  await db.query("insert into private.supplement_assignments(original_id,initial_revision,assignee,priority) select original_id,id,$1,1 from private.company_supplements where original_id=$2",[id(8),legacy]);
- const act=async (who,p_action)=>{
+ const act=async (who,p_action,extra={})=>{
    const review=await rpc(who,'get_supplement_review',{p_original:legacy});
-   return rpc(who,'act_on_supplement_review',{p_original:legacy,p_action,p_expected:review.key,p_input:{note:'Evidence verified',name:'Example '+who,
+   return rpc(who,'act_on_supplement_review',{p_original:legacy,p_action,p_expected:review.key,p_input:{...extra,note:'Evidence verified',name:'Example '+who,
      balance:'12000',confirmed:true,digest:review.packet.digest,signature:signature(who+10),releaseChecked:true,ledgerChecked:true,termsChecked:true}});
  };
  assert.ok(latest.versions.length);
@@ -115,12 +134,25 @@ try{
  const j=(await jobs(2))[0];
  assert.deepEqual(j.payload,{again:true,supplement:true});assert.equal(j.path,notice.link);
  assert.equal(await canSend(issue.id),true);
- await act(2,'signed');
+ await assert.rejects(act(2,'signed'),/declaration/);
+ await assert.rejects(act(2,'signed',{declaration:'incorrect'}),/declaration/);
+ assert.equal(await canSend(issue.id),true);
+ assert.deepEqual(await query('select * from private.borrower_declarations'),[]);
+ await act(2,'signed',{declaration});
+ const copy=await rpc(2,'get_supplement_review',{p_original:legacy});
+ assert.equal(copy.accountDeclaration,declaration);
+ assert.equal(copy.status,'signed');
+ assert.deepEqual(await rpc(2,'loan_acknowledgment_form',{p_id:legacy}),originalCopy);
+ assert.equal((await query('select account_id from private.borrower_declarations'))[0].account_id,id(2));
+ await assert.rejects(query('delete from private.borrower_declarations'));
+ console.log('PASS required account declaration on both signing paths, mismatched login, rollback and unchanged signed original');
  assert.equal(await canSend(issue.id),false);assert.equal(await eligible(issue.id),false);
  assert.deepEqual(await snapshot(),prior);
  await db.query("insert into notifications(user_id,type,title,link,dedupe_key) values($1,'GENERAL','Other','/dashboard','other')",[id(2)]);
  assert.equal((await jobs(2)).filter(x=>x.category==='general').length,1);
  await db.exec('set role authenticated');
+ await assert.rejects(query('select * from private.borrower_declarations'));
+ await assert.rejects(query("select private.supplement_review(null,'signed',null,null)"),/permission denied/);
  await assert.rejects(query('select private.notify_signature_request($1)',[agency]));
  await db.exec('reset role');
  console.log('PASS signature alerts, approval hold, re-sign, exact form, duplicate and stale suppression, private chat, inbox fallback and unchanged payroll');

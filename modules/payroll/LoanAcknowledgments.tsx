@@ -1,3 +1,4 @@
+import {BorrowerDeclaration,borrowerDeclaration} from './BorrowerDeclaration';
 import type {LoanIdentity} from './loanIdentity';
 import {PartySummary} from './LoanParties';
 import React,{useEffect,useState,useRef} from 'react';
@@ -8,7 +9,7 @@ import {peso} from './debts';
 import {buttonClass,inputClass,primaryClass} from '../operations/ui';
 
 export type Acknowledgment = {
-  identity?:LoanIdentity;
+  identity?:LoanIdentity;accountDeclaration?:string;
   id:string; reference:string; employee:string; version:number;
   signature?:string|null; signer_name?:string|null; consent_text:string;
   snapshot:{balance_as_of:string;record_origin:string;reason:string;source:string;original:number;opening:number;paid:number;installment:number;first_date:string;authority:string};
@@ -46,7 +47,7 @@ export default function LoanAcknowledgments({scope=null,revision=0}:{scope?:stri
     setBusy(true);setError('');setMessage('');
     try {
       const {error} = state==='Acknowledged'
-        ? await supabase.rpc('sign_loan_acknowledgment',{p_id:row.id,p_signature:signature,p_name:name,...(row.identity?{p_revision:row.identity.revision}:{})})
+        ? await supabase.rpc('sign_loan_acknowledgment',{p_id:row.id,p_signature:signature,p_name:name,...(row.identity?.company?{p_declaration:borrowerDeclaration}:{}),...(row.identity?{p_revision:row.identity.revision}:{})})
         : await supabase.rpc('respond_loan_acknowledgment',{p_id:row.id,p_state:state,p_note:notes[row.id]||''});
       if (error) throw error;
       if(state==='Acknowledged')setFilter('Acknowledged');
@@ -95,7 +96,7 @@ export default function LoanAcknowledgments({scope=null,revision=0}:{scope?:stri
         <LoanFormLink row={row}/>
         {row.note&&<p className="whitespace-pre-wrap">{row.note}</p>}
         {row.own&&row.state==='Pending'&&<div className="space-y-2">
-          {row.identity?.canSign===false?<p role="status">Signing is paused for review. You can still report a discrepancy.</p>:<LoanSignature consent={row.consent_text} disabled={busy} onSign={(signature,name)=>void respond(row,'Acknowledged',signature,name)}/>}
+          {row.identity?.canSign===false?<p role="status">Signing is paused for review. You can still report a discrepancy.</p>:<LoanSignature key={row.id+'-'+row.identity?.revision} company={row.identity?.company} employee={row.employee} consent={row.consent_text} disabled={busy} onSign={(signature,name)=>void respond(row,'Acknowledged',signature,name)}/>}
           <label className="block">Discrepancy details<textarea className={inputClass} maxLength={2000} value={notes[row.id]||''} onChange={e=>setNotes({...notes,[row.id]:e.target.value})}/></label>
           <div className="flex flex-wrap gap-2">
             <button className={buttonClass} disabled={busy||(notes[row.id]||'').trim().length<5} onClick={()=>void respond(row,'Disputed')}>Report a discrepancy</button>
@@ -110,12 +111,13 @@ export default function LoanAcknowledgments({scope=null,revision=0}:{scope?:stri
   </section>;
 }
 
-export function LoanSignature({consent,disabled,onSign}:{consent:string;disabled:boolean;onSign:(signature:string,name:string)=>void}) {
+export function LoanSignature({consent,disabled,onSign,employee,company}:{employee:string;company?:boolean;consent:string;disabled:boolean;onSign:(signature:string,name:string)=>void}) {
   const pad = useRef<SignaturePadRef>(null);
   const [name,setName] = useState('');
   const [accepted,setAccepted] = useState(false);
   const [error,setError] = useState('');
   function sign() {
+    if(!accepted||disabled)return;
     const signature = pad.current?.getSignatureDataUrl();
     if (!signature || pad.current?.isEmpty()) {setError('Please enter your signature.');return;}
     setError('');
@@ -124,8 +126,9 @@ export function LoanSignature({consent,disabled,onSign}:{consent:string;disabled
   return <div className="space-y-3">
     <p>{consent}</p>
     <label className="block">Full name<input className={inputClass} value={name} onChange={e=>setName(e.target.value)}/></label>
-    <SignaturePad ref={pad}/>
-    <label className="flex gap-2"><input type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/>I have reviewed the existing loan details and agree to sign this acknowledgment.</label>
+    <SignaturePad ref={pad} initialMode={company?'draw':'type'}/>
+    {company?<BorrowerDeclaration employee={employee} accepted={accepted} onChange={setAccepted} disabled={disabled}/>:
+    <label className="flex gap-2"><input type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/>I have reviewed the existing loan details and agree to sign this acknowledgment.</label>}
     {error&&<p role="alert">{error}</p>}
     <button className={primaryClass} disabled={disabled||!accepted||name.trim().length<3} onClick={sign}>Sign acknowledgment</button>
   </div>;
