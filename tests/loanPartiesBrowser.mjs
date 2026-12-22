@@ -26,6 +26,7 @@ try{
   await p.goto(base);
   const visible=text=>p.waitForFunction(t=>document.body.innerText.includes(t),{},text);
   await visible('DEMO-01');
+  await visible('Finance verification · Company loans');await visible('Priority 1 · Review first');
   const labels=await p.evaluate(()=>document.body.textContent);
   assert.match(labels,/ATHOUSANDCONCEPTS INC\. · Trade name The Dessert Museum/);
   assert.doesNotMatch(labels,/TNG|corporat/i);
@@ -34,7 +35,8 @@ try{
   await visible('48 paydays');await visible('separate signed supplement');
   const openReview=label=>p.evaluate(t=>[...document.querySelectorAll('summary')].find(s=>s.textContent.includes(t)).click(),label);
   await openReview('Prepare a correction supplement');
-  await visible('Proposed terms');await visible('Payroll deduction authority is reviewed separately');
+  await visible('Proposed terms');await visible('Payroll deduction authority is reviewed separately');await visible('Assigned to Sample 8');
+  assert.doesNotMatch(await p.evaluate(()=>document.body.innerText),/Sign and send to employee|Verify terms and balance for HR/);
   await p.type('textarea[aria-label="Reason for the correction"]','Example of a correction');
   await openReview('Prepare a correction supplement');
   await p.waitForFunction(()=>!document.querySelector('textarea[aria-label="Reason for the correction"]'));
@@ -45,7 +47,7 @@ try{
   await visible('Saved a new internal revision');
   await openReview('Prepare a correction supplement');
   await p.waitForFunction(()=>!document.querySelector('textarea[aria-label="Reason for the correction"]'));
-  await openReview('Prepare a correction supplement');await visible('Revision 1');
+  await openReview('Prepare a correction supplement');await visible('Revision 2');
   assert.equal(await p.$eval('textarea[aria-label="Reason for the correction"]',el=>el.value),'Review sample credits');
   await click('DEMO-04','button');await visible('Preview agency acknowledgment');
   await openReview('Preview agency acknowledgment');await visible('SSS loan statement');

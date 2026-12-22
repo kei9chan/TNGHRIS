@@ -1,3 +1,4 @@
+import {FinanceReviewQueue} from './SupplementReview';
 import {hasSupplement,LoanDraftReview,type ReviewForm} from './LoanDraftReview';
 import {agencyName,exportLoanParties,loanBlocked,loanUnitName} from './loanIdentity';
 import {PartyReview} from './LoanParties';
@@ -106,6 +107,15 @@ export default function CompanyLoanRegister({revision,onUpdated,onUnit}:{revisio
     <nav className="flex flex-wrap gap-2">{['Company overview','Manual deductions'].map(t=><button key={t} className={tab===t?primaryClass:buttonClass} onClick={()=>setTab(t)}>{t}</button>)}</nav>
     {error&&<p role="alert" className="text-red-600 dark:text-red-300">{error}</p>}{message&&<p role="status">{message}</p>}
     {tab==='Company overview'?<>
+      <FinanceReviewQueue loans={scopeLoans} onOpen={loanId=>{
+        const ref=scopeLoans.find(row=>row.id===loanId)?.acknowledgment?.id;
+        if(!ref)return;
+        setSelected(loanId);setComment('');
+        const hash='#supplement-'+ref;
+        if(window.location.hash!==hash)window.location.hash=hash;
+        else reviewRef.current?.scrollIntoView({block:'start'});
+        window.dispatchEvent(new Event('open-supplement-review'));
+      }}/>
       <div className="grid gap-3 sm:grid-cols-3">
         <label>Search employees or loan reasons<input className={inputClass} value={search} onChange={e=>setSearch(e.target.value)}/></label>
         <label>Signature status<select className={inputClass} value={ack} onChange={e=>setAck(e.target.value)}>{['All','Pending','Acknowledged','Disputed'].map(x=><option key={x}>{x}</option>)}</select></label>

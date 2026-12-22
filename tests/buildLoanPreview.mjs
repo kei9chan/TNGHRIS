@@ -28,6 +28,13 @@ writeFileSync('dist/fixtures.json',JSON.stringify([
     values('${id(2)}','${id(10)}',repeat('a',64),'{"type":"Company Loan","employee_id":"EX-002"}','${JSON.stringify(rows[0])}',false,'${id(1)}','${id(1)}');`,
   migration,...seed.slice(1),
   readFileSync('supabase/migrations/'+readdirSync('supabase/migrations').find(f=>f.endsWith('_company_supplements.sql')),'utf8'),
+  readFileSync('tests/fixtures/supplementRouting.sql','utf8'),
+  readFileSync('supabase/migrations/'+readdirSync('supabase/migrations').find(f=>f.endsWith('_supplement_review.sql')),'utf8'),
+  `insert into private.company_supplements(debt_id,original_id,revision,basis,fields)
+     select d.id,a.id,1,private.supplement_basis(d,a),'{"employer":"ATHOUSANDCONCEPTS INC.","original":"12000","reason":""}'
+     from payroll_debts d join private.loan_acknowledgments a on a.debt_id=d.id where a.state='Acknowledged';
+    insert into private.supplement_assignments(original_id,initial_revision,assignee,priority)
+     select original_id,id,private.loan_role(null,'finance'),1 from private.company_supplements;`,
   `insert into payroll_debt_documents(debt_id,added_by,status,source_type,document_title,secure_url)
     values('${id(22)}','${id(1)}','Accepted','Link','Sample receipt and payroll authority','https://example.invalid/sample');`
 ]));
@@ -42,7 +49,7 @@ const output=await build({
 if(Object.keys(output.metafile.inputs).some(path=>path.includes('@supabase/')||path.includes('/AuthContext.')))throw Error('Preview must stay offline');
 const {default:postcss}=await import('postcss');
 const {default:tailwind}=await import('tailwindcss');
-const result=await postcss([tailwind({darkMode:'class',content:['tests/fixtures/loanPreview.tsx','pages/payroll/Loans.tsx','modules/payroll/*Loan*.tsx','modules/payroll/CompanySupplement.tsx','modules/operations/ui.tsx','components/ui/{Button,Card,SignaturePad}.tsx']})])
+const result=await postcss([tailwind({darkMode:'class',content:['tests/fixtures/loanPreview.tsx','pages/payroll/Loans.tsx','modules/payroll/*Loan*.tsx','modules/payroll/CompanySupplement.tsx','modules/payroll/SupplementReview.tsx','modules/operations/ui.tsx','components/ui/{Button,Card,SignaturePad}.tsx']})])
   .process('@tailwind base; @tailwind components; @tailwind utilities;',{from:undefined});
 writeFileSync('dist/style.css',result.css);
 writeFileSync('dist/index.html',`<!doctype html><html lang="en"><head><meta charset="utf-8">

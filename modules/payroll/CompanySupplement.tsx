@@ -1,3 +1,4 @@
+import {SupplementReview} from './SupplementReview';
 import React,{useEffect,useRef,useState} from 'react';
 import {supabase} from '../../services/supabaseClient';
 import {manilaDate} from '../inventory/model';
@@ -47,6 +48,12 @@ const printReview=(source:HTMLElement|null)=>{
 
 export function CompanySupplement(props:Props){
   const [open,setOpen]=useState(()=>typeof window!=='undefined'&&window.location.hash==='#supplement-'+props.original.id);
+  useEffect(()=>{
+    const reveal=()=>{if(window.location.hash==='#supplement-'+props.original.id)setOpen(true);};
+    window.addEventListener('open-supplement-review',reveal);
+    window.addEventListener('hashchange',reveal);
+    return ()=>{window.removeEventListener('open-supplement-review',reveal);window.removeEventListener('hashchange',reveal);};
+  },[props.original.id]);
   return <details open={open} className="rounded-xl border border-violet-200 p-4 text-sm dark:border-violet-800 print:hidden"
     onToggle={e=>{if(e.target===e.currentTarget)setOpen(e.currentTarget.open);}}>
     <summary className="cursor-pointer font-semibold">Prepare a correction supplement</summary>
@@ -61,6 +68,7 @@ function Editor({loan,original,snapshot}:Props){
   const [busy,setBusy]=useState(false);
   const [message,notify]=useState('');
   const [fields,setFields]=useState<DraftFields>({});
+  const [locked,lock]=useState(false);
   const [past,showPast]=useState<Revision>();
   const args={p_debt:loan.id,p_original:original.id};
   const initial=()=>({employer:loan.identity?.employer?.name||'',original:String(snapshot.original)});
@@ -80,7 +88,7 @@ function Editor({loan,original,snapshot}:Props){
   const latest=history.versions[0];
   const version=past??latest;
   const d=past?.fields??fields;
-  const readonly=!history.editable||!!past;
+  const readonly=locked||!history.editable||!!past;
   const changed=history.stale||!!version&&version.basis!==history.basis;
   const dirty=!past&&JSON.stringify(fields)!==JSON.stringify(latest?.fields??initial());
   const issues=reviewIssues(d,manilaDate());
@@ -96,7 +104,7 @@ function Editor({loan,original,snapshot}:Props){
       const {data,error}=await supabase.rpc('save_company_supplement',{...args,p_revision:latest?.revision??0,
         p_basis:history.basis,p_fields:fields});
       if(error||!data?.versions?.length)throw Error(error?.message||'No saved revision returned.');
-      setHistory(data);setFields(data.versions[0].fields);notify('Saved a new internal revision. No signature was requested.');
+      setHistory(data);setFields(data.versions[0].fields);window.dispatchEvent(new Event('supplement-review-changed'));notify('Saved a new internal revision. No signature was requested.');
     }catch(e){setError('Could not save. '+(e as Error).message);}
     finally{setBusy(false);}
   };
@@ -111,11 +119,12 @@ function Editor({loan,original,snapshot}:Props){
   const title=version?'Revision '+version.revision+' · '+dateTime(version.at)+' Manila · '+version.author:'New draft';
   return <div className="mt-3 min-w-0 space-y-4 break-words">
     <div className="space-y-1 rounded-lg bg-amber-50 p-3 text-amber-950">
-      <strong>Internal draft only · {title}</strong>
+      <strong>{locked?'Internal source revision':'Internal draft only'} · {title}</strong>
       <p>Saving keeps the signed original and every earlier revision intact. It sends nothing and has no effect on payroll. Closing discards unsaved edits.</p>
       {changed&&<p role="alert">The original evidence or loan details changed since this revision. Reconcile them and document any differences in a new revision. Earlier revisions remain read only.</p>}
     </div>
     <p>{loan.employeeName} · {loan.record_number} · Original form v{original.version} · {original.responded_at&&dateTime(original.responded_at)} Manila · <LoanFormLink row={original}/></p>
+    {!past&&latest&&<SupplementReview original={original.id} revision={latest.revision} dirty={dirty} onLock={lock}/>}
     {history.versions.length>1&&<label className="block">Review history
       <select className={inputClass} value={version.revision} disabled={busy||dirty}
         onChange={e=>{showPast(history.versions.slice(1).find(v=>v.revision===Number(e.target.value)));notify('');}}>
@@ -152,11 +161,11 @@ function Editor({loan,original,snapshot}:Props){
           setFields(latest?.fields??initial());setError('');notify('');
         }}>Discard unsaved edits</button>
       </>}
-      <button type="button" className={buttonClass} disabled={!version||dirty||busy}
+      <button type="button" className={buttonClass} disabled={!version||dirty||busy||(locked&&!past)}
         onClick={()=>printReview(paper.current)}>Print saved review</button>
       <p role="status">{dirty?'Unsaved changes':message}</p>
     </div>
-    <article ref={paper} className="space-y-3 rounded-xl border p-4 dark:border-slate-700">
+    {(!locked||!!past)&&<article ref={paper} className="space-y-3 rounded-xl border p-4 dark:border-slate-700">
       <h3 className="font-bold">Correction supplement · Unsigned internal draft</h3>
       <p>{dirty?'Unsaved comparison · '+manilaDate()+' Manila':title} · {loan.employeeName} · {loan.record_number}</p>
       <p>Original acknowledgment v{original.version} · {original.responded_at&&dateTime(original.responded_at)} Manila · <LoanFormLink row={original}/></p>
@@ -181,6 +190,6 @@ function Editor({loan,original,snapshot}:Props){
           <ol className="list-decimal pl-5">{dates.map(r=><li key={r.date}>{r.date} · {money(r.cents/100)}</li>)}</ol>
         </details></>}
       <p>Separate employee decision and signature, employer confirmation and Manila timestamps pending. This internal copy cannot authorize payroll.</p>
-    </article>
+    </article>}
   </div>;
 }

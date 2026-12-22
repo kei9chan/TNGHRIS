@@ -13,7 +13,7 @@ function Workspace(){
   const {toggleTheme}=useTheme();
   return <div className="mx-auto max-w-screen-2xl space-y-4">
     <div className="flex flex-wrap items-center gap-3 rounded-xl bg-violet-100 p-4 text-sm text-violet-950">
-      <strong>Phase 2 · Sample loan review</strong>
+      <strong>Phase 3 · Sample loan review</strong>
       <span className="flex-1">Sample records only. Changes stay in this tab until refresh. Use fictional details.</span>
       <Link to="/" className="font-semibold underline">Loan register</Link>
       <button className={buttonClass} onClick={toggleTheme}>Switch theme</button>
@@ -36,7 +36,7 @@ async function preview(){
   for(const sql of setup)await db.exec(sql);
   const allowed=new Set(['get_payroll_debt_context','company_loan_register','get_loan_import_employees','get_loan_csv_review',
     'count_loan_csv_review','update_loan_csv_review','import_loan_csv_drafts','loan_acknowledgment_list','loan_acknowledgment_form',
-    'get_company_supplement','save_company_supplement','review_loan_parties','create_payroll_debt_record','act_on_payroll_debt']);
+    'supplement_queue','get_supplement_review','act_on_supplement_review','get_company_supplement','save_company_supplement','review_loan_parties','create_payroll_debt_record','act_on_payroll_debt']);
   await db.exec('set role authenticated');
   (window as any).loanFixture=async(name:string,args:Record<string,unknown>={})=>{
     const keys=Object.keys(args);
