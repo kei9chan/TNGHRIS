@@ -119,6 +119,8 @@ try{
  await actor(alice);await assert.rejects(()=>db.query('select * from stock86.items'),/permission/);
  // Shared delivery gate, group spacing, 429 retry and blocked-group pause.
  await admin("update telegram_private.jobs set state='cancelled';update stock86.jobs set state='cancelled';");
+ // Delivery checks use the worker's real 24-hour expiry window. Create this reply on that same clock.
+ await admin('update public.test_time set value=now()');
  await ingest('status',{},'111');
  const ready=async()=>admin("update telegram_private.delivery_gate set next_at=now()-interval '1 second',lease=null,lease_until=null;update stock86.groups set next_send_at=now()-interval '1 second';");
  await ready();const claimed=await signed('claim',{});assert.equal(claimed[0].group,true);assert.equal(claimed[0].chat_id,chat);assert.match(claimed[0].payload.text,/open 86 items/);
