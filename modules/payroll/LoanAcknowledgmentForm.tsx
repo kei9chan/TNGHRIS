@@ -1,3 +1,4 @@
+import {SupplementReview} from './SupplementReview';
 import {PartySummary} from './LoanParties';
 import React,{useEffect,useState} from 'react';
 import {useParams} from 'react-router-dom';
@@ -73,5 +74,8 @@ function FormRecord({id}:{id?:string}) {
     {row.can_respond&&<div className="space-y-3">{row.identity?.canSign===false?<p role="status">Signing is paused for review. You can still report a discrepancy.</p>:<LoanSignature consent={row.consent_text||''} disabled={busy} onSign={(signature,name)=>void respond(signature,name)}/>}
       <label className="block">Discrepancy details<textarea className={inputClass} maxLength={2000} value={note} onChange={e=>setNote(e.target.value)}/></label>
       <button className={buttonClass} disabled={busy||note.trim().length<5} onClick={()=>void respond()}>Report a discrepancy</button></div>}
-  </article></div>;
+  </article>
+    {row.state==='Acknowledged'&&row.snapshot.source==='Company Loan'&&
+      <SupplementReview original={row.id} employeeView/>}
+  </div>;
 }
