@@ -16,6 +16,9 @@ export async function telegramRpc(action: string, args: any) {
   return data;
 }
 export function telegramUrl(path: unknown) {
+  if (typeof path === 'string' && /^\/loan-acknowledgments\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:#supplement)?$/i.test(path) && !/[\r\n]/.test(path)) {
+    return 'https://hris.thenextperience.com' + path;
+  }
   if (typeof path !== 'string' || !/^\/(?:dashboard|deliverables|my-profile|notifications|approvals|operations|feedback|employees|evaluation|helpdesk|payroll)(?:[/?#]|$)/.test(path) || /[\\\r\n]/.test(path)) return 'https://hris.thenextperience.com/notifications';
   const url = new URL(path, 'https://hris.thenextperience.com');
   return url.origin === 'https://hris.thenextperience.com' ? url.href : 'https://hris.thenextperience.com/notifications';
@@ -44,7 +47,11 @@ export function telegramMessage(job: any): string {
   if (job.kind === 'group' && job.category === 'stock86') return typeof job.payload?.text==='string'?job.payload.text.slice(0,3500):'Open HRIS to review the 86 report.';
   if (job.category === 'theft_live') return 'Urgent · Live staff report. Open the private BOD inbox to review and acknowledge.';
   if (job.kind === 'test') return 'TNG HRIS: Your Telegram connection is working.';
-  if (job.category === 'loan_ack') return 'TNG HRIS — Loan acknowledgment pending\n\nPlease review your uploaded loan balance on your HRIS dashboard. Acknowledge the balance or report a discrepancy for Finance to review.';
+  if (job.category === 'loan_ack') {
+    if (job.payload?.supplement === true) return 'HRIS — New signature needed\n\nPlease review and sign the approved loan supplement. Your original acknowledgment stays on file. Report any discrepancy to Finance before signing.';
+    if (job.payload?.again === true) return 'HRIS — New signature needed\n\nPlease review and sign the revised loan acknowledgment. Your earlier signed copy stays on file. Report any discrepancy to Finance before signing.';
+    return 'HRIS — Loan acknowledgment ready to sign\n\nPlease review your loan details and sign the acknowledgment. If anything is incorrect, report it to Finance before signing.';
+  }
   const p = job.payload || {}, due = deadline(p.deadline);
   if(job.category==='guest_manager_request'){
     const clean=(value:unknown,max:number)=>typeof value==='string'?value.replace(/[\r\n\u0000-\u001f]/g,' ').slice(0,max):'';
@@ -153,7 +160,7 @@ export async function drainTelegram(jobId?: string, rpc=telegramRpc, send=telegr
     const isDigest=job.category==='approval_digest' || job.category==='digest';
     const delivery=job.category==='deliverable'&&job.kind==='group'
       ?await send(job.chat_id,telegramMessage(job),job.path,'Submit update in HRIS',{cycle:job.payload.cycle})
-      :await send(job.chat_id,telegramMessage(job),isDigest ? dashboardApprovalsPath : job.path,job.group?'Open Operations Station':job.category==='guest_manager_request'?'Acknowledge guest request':job.category==='oncall'?'Review on-call request':isDigest?'Open Pending Approvals':job.category?.startsWith('task_')?'Open task in HRIS':'Open in HRIS');
+      :await send(job.chat_id,telegramMessage(job),isDigest ? dashboardApprovalsPath : job.path,job.group?'Open Operations Station':job.category==='loan_ack'?'Review and sign in HRIS':job.category==='guest_manager_request'?'Acknowledge guest request':job.category==='oncall'?'Review on-call request':isDigest?'Open Pending Approvals':job.category?.startsWith('task_')?'Open task in HRIS':'Open in HRIS');
     const result={id:job.id,lease:job.lease,...(job.group?{group:true}:{}),...delivery};
     await rpc('finish',{results:[result]}); results.push(result);
     if (jobId || delivery.status==='retry') break;
