@@ -1,3 +1,4 @@
+import AttendanceReview from '../../components/payroll/AttendanceReview';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Card from '../../components/ui/Card';
@@ -111,7 +112,7 @@ const OnCallManpowerCost: React.FC = () => {
   const [dashboard, setDashboard] = useState<Dashboard>({ kpis: emptyKpis, daily: [], employees: [], events: [], replacements: [] });
   const [businessUnits, setBusinessUnits] = useState<BusinessUnit[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
-  const [tab, setTab] = useState<'overview' | 'daily' | 'employees' | 'reports'>('overview');
+  const [tab, setTab] = useState<'overview' | 'daily' | 'attendance' | 'employees' | 'reports'>('overview');
   const [employeeSort, setEmployeeSort] = useState<EmployeeSort>('total');
   const [selectedDate, setSelectedDate] = useState('');
   const [loading, setLoading] = useState(true);
@@ -205,8 +206,9 @@ const OnCallManpowerCost: React.FC = () => {
       <div className="flex items-end md:col-span-2"><Button variant="secondary" onClick={() => { const bounds = monthBounds(); setFrom(bounds.from); setTo(bounds.to); setBusinessUnitId(''); setDepartmentId(''); setEmploymentType(''); setShift(''); setEventFilter(''); setLocationFilter(''); setCostStatus(''); setCoverageStatus(''); }}>This month</Button></div>
     </div></Card>
     {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200">{error}</div>}
-    <div className="flex gap-2 overflow-x-auto border-b border-gray-200 dark:border-slate-700">{[['overview','Overview'],['daily','Daily View'],['employees','Employee Cost'],['reports','Reports']].map(([key,label]) => <button key={key} type="button" onClick={() => setTab(key as typeof tab)} className={`min-h-11 whitespace-nowrap border-b-2 px-4 text-sm font-semibold ${tab === key ? 'border-indigo-600 text-indigo-600 dark:text-indigo-300' : 'border-transparent text-gray-500'}`}>{label}</button>)}</div>
+    <div className="flex gap-2 overflow-x-auto border-b border-gray-200 dark:border-slate-700">{[['overview','Overview'],['daily','Daily View'],['attendance','Attendance & costs'],['employees','Employee Cost'],['reports','Reports']].map(([key,label]) => <button key={key} type="button" onClick={() => setTab(key as typeof tab)} className={`min-h-11 whitespace-nowrap border-b-2 px-4 text-sm font-semibold ${tab === key ? 'border-indigo-600 text-indigo-600 dark:text-indigo-300' : 'border-transparent text-gray-500'}`}>{label}</button>)}</div>
     {loading ? <Card><div className="animate-pulse py-16 text-center text-gray-500">Loading connected schedule and payroll data…</div></Card> : <>
+      {tab === 'attendance' && <AttendanceReview key={JSON.stringify([user?.id,from,to,businessUnitId,departmentId])} from={from} to={to} unit={businessUnitId} dept={departmentId}/>}
       {tab === 'overview' && <>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-9">
           {[['Total Actual Manpower Cost', peso(actualTotal), dashboard.kpis.costStatus],['Regular Cost', peso(dashboard.kpis.regularProvisionalCost), 'Provisional'],['On-Call Spend', peso(dashboard.kpis.onCallCommittedCost + dashboard.kpis.onCallActualCost), dashboard.kpis.onCallActualCost ? 'Actual + Committed' : 'Committed'],['Approved OT Cost', peso(dashboard.kpis.approvedOtCost), 'Payroll-linked'],['Replacement Shifts', number(dashboard.kpis.replacementShifts), 'Approved'],['On-Call Hours', number(dashboard.kpis.totalOnCallHours), 'Verified'],['Scheduled', number(dashboard.kpis.scheduledHeadcount), 'Published shifts'],['Reporting Rate', `${number(dashboard.kpis.reportingRate)}%`, 'Attendance'],['Unfilled', number(dashboard.kpis.unfilledPositions), dashboard.kpis.unfilledPositions ? 'Needs action' : 'Covered']].map(([title,value,status]) => <Card key={title} className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{title}</p><p className="mt-2 text-2xl font-bold text-gray-900 dark:text-white">{value}</p><p className={`mt-2 text-xs font-semibold ${status === 'Needs action' ? 'text-red-600' : 'text-gray-500 dark:text-gray-400'}`}>{status}</p></Card>)}
