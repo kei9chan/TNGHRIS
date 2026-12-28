@@ -478,9 +478,9 @@ const Leave: React.FC = () => {
 
       {activeView === 'schedule' && user && (
         <div className="space-y-4">
-          <LeaveCalendar leaves={calendarLeaves} currentUser={user} />
+          <LeaveCalendar key={user.id} leaveTypes={leaveTypes} leaves={calendarLeaves} currentUser={user} />
           <p className="text-sm text-gray-500 dark:text-gray-400 text-center">
-            {canApprove ? 'Showing approved leaves for you and your team.' : 'Showing your approved leaves.'}
+            Approved leave and offsets for you and your authorized team.
           </p>
         </div>
       )}
