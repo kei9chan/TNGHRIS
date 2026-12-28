@@ -119,12 +119,25 @@ export function SupplementReview({original,employeeView=false,revision,dirty=fal
     }catch(e){fail((e as Error).message||'Unable to record the action. Refresh to check the latest status.');}
     finally{working(false);}
   }
-  if(!state)return error?<p role="alert">{error}</p>:null;
+  if(!state)return error?<p role="alert">{error}</p>:employeeView?null:
+    <p>{state===undefined?'Checking review status…':'No Finance review assigned. Ask HR to check routing.'} <button type="button" disabled className={buttonClass}>Verify &amp; Submit to HR</button></p>;
   if(employeeView&&!state.mine)return null;
   const current=employeeView||revision===state.key.revision;
   const r=state;
   return <div ref={section} id="supplement" className="scroll-mt-20 space-y-3 rounded-xl border border-violet-300 p-4 text-sm dark:border-violet-800">
-    <strong className="text-base">{labels[r.status]}</strong>
+    {!employeeView&&<ol aria-label="Verification progress" className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+      {['Draft','Finance Verified','HR Approved & Issued','Employee Signed'].map((label,i)=>{
+        const stage=dirty?0:['pending','verified','issued','signed'].indexOf(r.status);
+        return <li key={label} aria-current={stage===i?'step':undefined}
+          className={'rounded-lg border p-2 '+(stage===i?'border-violet-500 font-bold':stage>i?'text-emerald-700 dark:text-emerald-300':'opacity-75')}>
+          {stage>i?'✓ ':''}{label}</li>;
+      })}
+    </ol>}
+    <strong className="text-base">{dirty?'Unsaved draft · Saved revision: ':''}{labels[r.status]}</strong>
+    {!employeeView&&(!current||dirty||!r.finance||r.status!=='pending')&&<div>
+      <button type="button" className={buttonClass} disabled>Verify &amp; Submit to HR</button>
+      {!r.finance&&r.status==='pending'&&<p>Only the assigned Finance reviewer can verify.</p>}
+    </div>}
     {!r.mine&&<p>Assigned to {r.reviewer} · Priority {r.priority} · Revision {r.key.revision}</p>}
     {message&&<p role="status">{message}</p>}{error&&<p role="alert">{error}</p>}
     {!current||dirty?<p>Save or reopen the latest revision before continuing. Any new revision needs a fresh Finance check.</p>:<>
@@ -165,6 +178,15 @@ function Actions({r,act,busy}:{r:Review;act:(action:string,input:Record<string,u
     void act(release?'issued':'signed',{name:name.trim(),signature,confirmed:checked.confirmed,digest:r.packet?.digest,
       ...(release?{}:{declaration:borrowerDeclaration})});
   }
+  const needed:string[]=[];
+  if(verify){
+    if(!r.packet||r.blocked)needed.push('Resolve the review blockers and save a corrected draft.');
+    else{
+      if(!checked.releaseChecked||!checked.termsChecked||!checked.ledgerChecked||!checked.confirmed)needed.push('Complete all four confirmations.');
+      if(!/^\d{1,12}(\.\d{1,2})?$/.test(amount)||Number(amount)!==Number(r.packet.balance))needed.push('Enter the matching Finance balance with up to two decimal places.');
+      if(note.trim().length<8)needed.push('Add an evidence note of at least eight characters.');
+    }
+  }
   return <fieldset className="min-w-0 space-y-3 print:hidden" disabled={busy}>
     {verify&&<p>Compare the lender’s release record, all payments and any amended terms. Save the reconciled figures below and clear open items only when resolved. The evidence notes and Finance comments stay internal. The correction, agreement and ledger references will appear on the employee copy.</p>}
     {verify&&r.packet&&!r.blocked&&<>
@@ -188,10 +210,10 @@ function Actions({r,act,busy}:{r:Review;act:(action:string,input:Record<string,u
     </>}
     <label className="block">{dispute?'Discrepancy for Finance':recall?'Reason for withdrawal':'Finance evidence references or reason for changes'}
       <textarea className={inputClass} rows={3} maxLength={1800} value={note} onChange={e=>setNote(e.target.value)}/></label>
+    {needed.length>0&&<ul aria-live="polite" className="list-disc pl-5">{needed.map(x=><li key={x}>{x}</li>)}</ul>}
     <div className="flex flex-wrap gap-2">
-      {verify&&r.packet&&!r.blocked&&<button type="button" className={primaryClass} disabled={note.trim().length<8||
-        !checked.releaseChecked||!checked.termsChecked||!checked.ledgerChecked||!checked.confirmed||Number(amount)!==Number(r.packet.balance)}
-        onClick={()=>void act('verified',{...checked,note,balance:amount,digest:r.packet?.digest})}>Verify terms and balance for HR</button>}
+      {verify&&<button type="button" className={primaryClass} disabled={busy||needed.length>0}
+        onClick={()=>void act('verified',{...checked,note,balance:amount,digest:r.packet?.digest})}>Verify &amp; Submit to HR</button>}
       {(changes||dispute||recall)&&<button type="button" className={buttonClass} disabled={note.trim().length<8}
         onClick={()=>void act(dispute?'disputed':recall?'withdrawn':'changes',{note})}>
         {dispute?'Report discrepancy to Finance':recall?'Withdraw unsigned request':'Request corrections'}</button>}
@@ -199,3 +221,4 @@ function Actions({r,act,busy}:{r:Review;act:(action:string,input:Record<string,u
     <p className="text-xs">Include at least eight characters for a comment. This review cannot change deductions, approvals or the signed original.</p>
   </fieldset>;
 }
+
