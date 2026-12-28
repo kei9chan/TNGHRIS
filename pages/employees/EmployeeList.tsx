@@ -1,3 +1,4 @@
+import FileReview from '../../components/employees/FileReview';
 import { hrReviewCount } from '../../services/hrReviewCount';
 // Migration complete: mockDataCompat removed from EmployeeList
 
@@ -347,6 +348,7 @@ const EmployeeList: React.FC = () => {
   return (
     <div className="space-y-6">
         <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Employee Management</h1>
+        {currentUser?.id && (activeRoles.has(Role.HRManager)||activeRoles.has(Role.BOD)) && <FileReview key={currentUser.id}/>} 
         {isBod(currentUser) && <button onClick={() => navigate('/employee-snapshot?mode=browse')} className="rounded-xl bg-violet-600 px-4 py-3 font-semibold text-white">Open Employee Snapshot · BOD only</button>}
         
         <div className="border-b border-gray-200 dark:border-gray-700">
@@ -446,3 +448,4 @@ const EmployeeList: React.FC = () => {
 };
 
 export default EmployeeList;
+
