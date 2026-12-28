@@ -66,6 +66,7 @@ function MyInventoryChargeLink() {
 type QuickLinkId =
   | 'attendance-issue'
   | 'family-visits'
+  | 'ntes'
   | 'acknowledgments'
   | 'official-business'
   | 'approvals'
@@ -99,6 +100,7 @@ const QuickLinks: React.FC<QuickLinksProps> = ({ hideCOE = false }) => {
             { id: 'family-visits', name: 'My Benefits', path: '/employees/benefits?tab=my_benefits', icon: <TicketIcon />, allowed: Boolean(user) },
             // Keep access available even after the last assigned request is processed.
             // The center itself only loads the signed-in user's authorized queues.
+            { id: 'ntes', name: 'NTEs', path: '/feedback/my-ntes', icon: <DocumentTextIcon />, allowed: Boolean(user) },
             { id: 'acknowledgments', name: 'Pending Acknowledgments', path: '/acknowledgments', icon: <DocumentTextIcon />, allowed: Boolean(user) },
             { id: 'official-business', name: 'Official Business (OB)', path: '/official-business', icon: <DocumentTextIcon />, allowed: Boolean(user) },
             { id: 'approvals', name: 'Approval Center', path: '/approvals', icon: <DocumentTextIcon />, allowed: Boolean(user) },
