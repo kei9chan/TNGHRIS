@@ -20,6 +20,46 @@ export function attendanceHelpLabel(day:AttendanceDay|null,returned=false){
  }
  return 'Schedule and attendance help';
 }
+const stopwatch = (seconds:number) =>
+ [Math.floor(seconds/3600), Math.floor(seconds/60)%60, seconds%60]
+  .map(part=>String(part).padStart(2,'0')).join(':');
+
+function BreakTimer({day}:{day:AttendanceDay}) {
+ // The server includes prior breaks and the open break in breakSeconds.
+ const [tick,setTick]=React.useState({stamp:day.serverTime,seconds:0});
+ const delta=tick.stamp===day.serverTime ? tick.seconds : 0;
+ React.useEffect(()=>{
+  const anchor=performance.now();
+  const timer=window.setInterval(()=>setTick({stamp:day.serverTime,seconds:Math.floor((performance.now()-anchor)/1000)}),1000);
+  return ()=>window.clearInterval(timer);
+ },[day.serverTime,day.breakSeconds]);
+
+ const start=day.events.filter(e=>e.type==='START_BREAK').pop()?.timestamp;
+ const server=Date.parse(day.serverTime);
+ const offset=start ? Math.floor((server-Date.parse(start))/1000) : NaN;
+ const used=Math.max(0,day.breakSeconds)+delta;
+ const current=Number.isFinite(offset) ? Math.max(0,offset)+delta : used;
+ const shifts=uniqueShifts(day.schedule.entries.filter(s=>s.kind==='work'));
+ const minutes=day.schedule.published && shifts.length &&
+  shifts.every(s=>s.breakMinutes!=null && s.breakMinutes>0)
+  ? shifts.reduce((sum,s)=>sum+Number(s.breakMinutes),0) : 0;
+ const left=minutes*60-used;
+ const due=minutes>0 && left<=0;
+ const soon=minutes>0 && left>0 && left<=300;
+ const tone=due ? 'bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-100'
+  : soon ? 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100'
+  : 'bg-violet-100 text-violet-900 dark:bg-violet-900 dark:text-violet-100';
+
+ return <div className={`mt-4 rounded-2xl p-4 ${tone}`}>
+  <p className="text-sm font-semibold">{Number.isFinite(offset)?'This break':'Total break time'}</p>
+  <p role="timer" className="text-4xl font-bold tabular-nums">{stopwatch(current)}</p>
+  {minutes>0 && <>
+   <p className="mt-1 text-sm tabular-nums">{stopwatch(Math.abs(left))} {left<0?'over':'left in'} your {minutes}-minute break allowance</p>
+   <p role="alert" className="font-bold">{due?'Your break time is up. Tap End Break when you return.':soon?'Five minutes or less remaining.':''}</p>
+  </>}
+ </div>;
+}
+
 const card='rounded-2xl bg-white p-5 shadow-sm dark:bg-slate-800 sm:p-7';
 const heading='text-xs font-bold tracking-widest text-violet-700 dark:text-violet-300';
 export function AttendanceMissionView({day,elapsed,busy,error,onAction,onRefresh,onHelp,onAbsence,onHistory,history,historyError}:{day:AttendanceDay|null;elapsed:number;busy:boolean;error:string;onAction:(action:ClockAction)=>void;onRefresh:()=>void;onHelp:()=>void;onAbsence:()=>void;onHistory:()=>void;history:AttendanceHistory|null;historyError:string}){
@@ -38,6 +78,7 @@ export function AttendanceMissionView({day,elapsed,busy,error,onAction,onRefresh
    <p className="mt-1 text-sm text-violet-700 dark:text-violet-200">{day?new Intl.DateTimeFormat('en-PH',{timeZone:day.timezone,month:'short',day:'numeric',weekday:'short'}).format(new Date(day.serverTime)):''}</p>
    <p className={'mt-4 '+heading}>YOUR SHIFT</p><p className="mt-1 text-lg font-semibold sm:text-2xl">{day?shiftLabel(day):'Loading shift…'}</p>
    {day&&!day.requiresClock?<><p className="mt-4 text-sm font-semibold text-emerald-700 dark:text-emerald-300">Clock-in and clock-out are not required for you on this date.</p><p className="mt-1 text-xs text-slate-600 dark:text-slate-300">Your published schedule remains available for attendance and payroll review.</p></>:done?<p className="mt-4 text-sm text-emerald-700 dark:text-emerald-300">Clock-out recorded.</p>:<>
+    {day && onBreak && <BreakTimer day={day} />}
     <button disabled={busy||!(working||onBreak||canStart)} onClick={()=>onAction(onBreak?'END_BREAK':working?'CLOCK_OUT':'CLOCK_IN')} className="mt-4 min-h-14 w-full rounded-2xl bg-violet-600 px-4 py-3 text-lg font-bold text-white hover:bg-violet-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-violet-400 disabled:opacity-50">{busy?'PLEASE WAIT…':onBreak?'END BREAK':working?'CLOCK OUT':'CLOCK IN'}</button>
     {(working||onBreak)&&<button disabled={busy} onClick={()=>onAction(onBreak?'END_BREAK':'START_BREAK')} className="mt-2 min-h-11 w-full rounded-xl border border-violet-400 px-4 py-2 font-semibold text-violet-700 hover:bg-violet-100 dark:text-violet-100 dark:hover:bg-white/5 disabled:opacity-50">{onBreak?'RETURN TO WORK':'TAKE A BREAK'}</button>}
     {day&&!working&&!onBreak&&!canStart&&<p className="mt-2 text-xs">A published working shift is required to clock in.</p>}
