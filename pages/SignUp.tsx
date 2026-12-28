@@ -54,38 +54,8 @@ const SignUp: React.FC = () => {
     loadBUs();
   }, []);
 
-  const [departmentOptions, setDepartmentOptions] = useState<string[]>([]);
-
-  useEffect(() => {
-    const fetchDepartments = async () => {
-      if (!formData.businessUnit || !businessUnits.length) {
-        setDepartmentOptions([]);
-        return;
-      }
-      
-      const selectedBu = businessUnits.find(bu => bu.name === formData.businessUnit);
-      if (!selectedBu) {
-        setDepartmentOptions([]);
-        return;
-      }
-
-      const { data } = await supabase
-        .from('departments')
-        .select('id, name')
-        .eq('business_unit_id', selectedBu.id)
-        .order('name');
-        
-      if (data) {
-        setDepartmentOptions(data.map(d => d.name));
-      } else {
-        setDepartmentOptions([]);
-      }
-    };
-    fetchDepartments();
-  }, [formData.businessUnit, businessUnits]);
-
   const normalizeEmail = (raw?: string) => (raw || '').trim().toLowerCase();
-  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const emailPattern = /^[a-z0-9_%+'-]+(?:\.[a-z0-9_%+'-]+)*@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
 
   const validateStep1 = (): string | null => {
     const errors: Record<string, string> = {};
@@ -98,7 +68,6 @@ const SignUp: React.FC = () => {
       !password ||
       !confirmPassword ||
       !formData.businessUnit ||
-      !formData.department ||
       !formData.position
     ) {
       errors.general = 'Please fill in all required fields to proceed.';
@@ -111,6 +80,8 @@ const SignUp: React.FC = () => {
     }
     if (!normalizedEmail) {
       errors.email = 'Email is required.';
+    } else if (normalizedEmail.includes('.@')) {
+      errors.email = 'Remove the period immediately before @ in your email address.';
     } else if (!emailPattern.test(normalizedEmail)) {
       errors.email = 'Enter a valid email address.';
     }
@@ -134,11 +105,6 @@ const SignUp: React.FC = () => {
       errors.businessUnit = 'Select a business unit.';
     } else if (businessUnits.length > 0 && !businessUnits.some(bu => bu.name === formData.businessUnit)) {
       errors.businessUnit = 'Choose a valid business unit.';
-    }
-    if (!formData.department) {
-      errors.department = 'Select a department.';
-    } else if (departmentOptions.length && !departmentOptions.includes(formData.department)) {
-      errors.department = 'Choose a valid department.';
     }
     if (!formData.position?.trim()) {
       errors.position = 'Position or job title is required.';
@@ -178,9 +144,6 @@ const SignUp: React.FC = () => {
     setFormData(prev => {
       const nextValue = name === 'email' ? normalizeEmail(value) : value;
       const next = { ...prev, [name]: nextValue };
-      if (name === 'businessUnit' && prev.businessUnit !== nextValue) {
-        next.department = '';
-      }
       return next;
     });
     setFieldErrors(prev => {
@@ -259,37 +222,13 @@ const SignUp: React.FC = () => {
     setIsSubmitting(true);
 
     try {
-      // Resolve Business Unit / Department IDs from Supabase based on the selected names
-      let businessUnitId: string | null = null;
-      let departmentId: string | null = null;
 
-      if (formData.businessUnit) {
-        const { data: buRow } = await supabase
-          .from('business_units')
-          .select('id')
-          .ilike('name', formData.businessUnit)
-          .maybeSingle();
-        businessUnitId = buRow?.id ?? null;
+      const businessUnitId = businessUnits.find(bu => bu.name === formData.businessUnit)?.id;
+      if (!businessUnitId) {
+        setError('Please select your business unit again.');
+        setStep(1);
+        return;
       }
-
-      if (formData.department) {
-        const deptQuery = supabase
-          .from('departments')
-          .select('id, business_unit_id')
-          .ilike('name', formData.department)
-          .limit(1);
-
-        const { data: deptRow } = businessUnitId
-          ? await deptQuery.eq('business_unit_id', businessUnitId).maybeSingle()
-          : await deptQuery.maybeSingle();
-
-        departmentId = deptRow?.id ?? null;
-        if (!businessUnitId && deptRow?.business_unit_id) {
-          businessUnitId = deptRow.business_unit_id;
-        }
-      }
-
-      // 1) Create Supabase Auth user (auth.users)
       const baseUrl =
         (import.meta as any).env?.VITE_APP_BASE_URL || window.location.origin;
       const emailRedirectTo =
@@ -307,8 +246,10 @@ const SignUp: React.FC = () => {
         const code = (signUpError as any)?.code;
         if (code === 'user_already_exists') {
           setError('An account with this email already exists. Please log in instead.');
+        } else if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit') {
+          setError('Too many attempts. Please wait a few minutes before trying again.');
         } else {
-          setError('Could not create account. Check your details and try again.');
+          setError('Account creation failed. Check the email address in Step 1. If it is correct, contact HR with the time of your attempt.');
         }
         return;
       }
@@ -338,8 +279,8 @@ const SignUp: React.FC = () => {
         p_is_photo_enrolled: formData.isPhotoEnrolled ?? false,
         p_business_unit:    formData.businessUnit || null,
         p_business_unit_id: businessUnitId,
-        p_department:       formData.department || null,
-        p_department_id:    departmentId,
+        p_department:       null,
+        p_department_id:    null,
         p_position:         formData.position || null,
         p_birth_date:       birthDate || null,
         p_date_hired:       new Date().toISOString().slice(0, 10),
@@ -710,28 +651,8 @@ const SignUp: React.FC = () => {
                           </option>
                         ))}
                       </select>
+                      <p className="mt-1 text-xs text-gray-600">HR will assign your department after registration.</p>
                       {fieldErrors.businessUnit && <p className="mt-1 text-xs text-red-600">{fieldErrors.businessUnit}</p>}
-                    </div>
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-1.5">Department</label>
-                      <select
-                        name="department"
-                        value={formData.department || ''}
-                        onChange={handleChange}
-                        required
-                        className="glass-input w-full px-4 py-3 rounded-xl text-gray-900 appearance-none cursor-pointer"
-                        aria-invalid={!!fieldErrors.department}
-                      >
-                        <option value="">
-                          {formData.businessUnit ? 'Select...' : 'Select business unit first'}
-                        </option>
-                        {departmentOptions.map(dept => (
-                          <option key={dept} value={dept}>
-                            {dept}
-                          </option>
-                        ))}
-                      </select>
-                      {fieldErrors.department && <p className="mt-1 text-xs text-red-600">{fieldErrors.department}</p>}
                     </div>
                   </div>
                   <div>
