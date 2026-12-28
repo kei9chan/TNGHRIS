@@ -1,3 +1,4 @@
+import {StaffingCoverage} from '../../components/payroll/StaffingCoverage';
 import {HolidayPlanning} from '../../components/payroll/HolidayPlanning';
 import {ApprovedContext,useApprovedTime} from '../../components/payroll/ApprovedTime';
 import {loadBuilder,saveBuilderShift,mapBuilderAssignment,EmployeeScope} from '../../services/scheduleBuilderService';
@@ -1338,6 +1339,11 @@ const Timekeeping: React.FC = () => {
                   }
                   handleOpenDrawer(person,new Date(day+'T00:00:00'));
                 }}>
+                <StaffingCoverage key={JSON.stringify([selectedBuId,departmentFilter,employeeScope,publicationEmployeeKey])}
+                  week={toDateOnly(weekStart)} unit={selectedBuId} department={departmentFilter} people={employeesInBU}
+                  partial={employeeScope==='direct'||!!requestedEmployee} blocked={!!approvalNotice||!!builderError||builderLoading}
+                  leaves={leaves} statuses={dayStatuses} badges={badges}
+                  targets={weekDates.flatMap(date=>staffingRequirements.filter(r=>r.dayTypeTier===getDayType(date)&&serviceAreas.some(a=>a.id===r.areaId&&a.businessUnitId===selectedBuId)).map(r=>({date:toDateOnly(date),area:r.areaId,name:serviceAreas.find(a=>a.id===r.areaId)?.name||'',role:r.role,minimum:r.minCount})))}/>
                 <ApprovedContext.Provider value={badges}>
                 {view === 'timeline' ? (
                     <TimelineView 
