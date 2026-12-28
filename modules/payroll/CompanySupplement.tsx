@@ -93,6 +93,15 @@ function Editor({loan,original,snapshot}:Props){
   const dirty=!past&&JSON.stringify(fields)!==JSON.stringify(latest?.fields??initial());
   const issues=reviewIssues(d,manilaDate());
   const dates=scheduleComparison(d);
+  const count=Number(d.cutoffs);
+  const gap=Math.round(Number(d.opening)*100)-Math.round(Number(d.installment)*100)*count;
+  const missing=issues.filter(x=>!x.startsWith('Identify the payroll')&&!x.startsWith('Resolve the outstanding'));
+  if(!d.creditor?.trim())missing.unshift('Select the lender shown on the release evidence.');
+  if(!d.employer?.trim())missing.unshift('Select the payroll employer.');
+  if(d.pending?.trim())missing.push('Resolve the items in “Open items for HR and Finance”. Record the findings under source documents before clearing resolved items.');
+  if(Number.isInteger(count)&&count>0&&count<=360&&Number(d.opening)>0&&Number(d.installment)>0&&Math.abs(gap)>count)
+    missing.push(count+' installments of '+peso(Number(d.installment))+' are '+peso(Math.abs(gap)/100)+(gap>0?' short of':' over')+' the balance. Check the actual payments and agreed schedule.');
+  if((d.reason||'').trim().length<3)missing.push('Enter at least three characters for the correction reason to save.');
   const complete=!changed&&!issues.length&&!!dates.length;
   const change=(key:string,value:string)=>{
     setFields(f=>({...f,[key]:value}));notify('');setError('');
@@ -124,7 +133,7 @@ function Editor({loan,original,snapshot}:Props){
       {changed&&<p role="alert">The original evidence or loan details changed since this revision. Reconcile them and document any differences in a new revision. Earlier revisions remain read only.</p>}
     </div>
     <p>{loan.employeeName} · {loan.record_number} · Original form v{original.version} · {original.responded_at&&dateTime(original.responded_at)} Manila · <LoanFormLink row={original}/></p>
-    {!past&&latest&&<SupplementReview original={original.id} revision={latest.revision} dirty={dirty} onLock={lock}/>}
+
     {history.versions.length>1&&<label className="block">Review history
       <select className={inputClass} value={version.revision} disabled={busy||dirty}
         onChange={e=>{showPast(history.versions.slice(1).find(v=>v.revision===Number(e.target.value)));notify('');}}>
@@ -153,10 +162,15 @@ function Editor({loan,original,snapshot}:Props){
           value={d[k]||''} onChange={e=>change(k,e.target.value)}/></label>)}
     </fieldset>
     {error&&<p role="alert" className="font-semibold">{error}</p>}
+    {!past&&!locked&&<section aria-live="polite" className="space-y-2 rounded-xl border p-3">
+      <h4 className="font-semibold">{missing.length?'Missing requirements ('+missing.length+')':'Draft checks complete'}</h4>
+      {missing.length>0&&<ul className="list-disc space-y-1 pl-5">{missing.map(x=><li key={x}>{x}</li>)}</ul>}
+      <p>{dirty||!latest?'Save the draft before Finance reviews it.':'Saving a draft does not verify it. See the review status below.'}</p>
+    </section>}
     <div className="flex flex-wrap items-center gap-2">
       {!readonly&&<>
         <button type="button" className={primaryClass} disabled={!dirty||busy||(fields.reason||'').trim().length<3}
-          onClick={()=>void save()}>{busy?'Saving…':'Save draft revision'}</button>
+          onClick={()=>void save()}>{busy?'Saving…':'Save Draft Revision'}</button>
         <button type="button" className={buttonClass} disabled={busy||!dirty} onClick={()=>{
           setFields(latest?.fields??initial());setError('');notify('');
         }}>Discard unsaved edits</button>
@@ -165,6 +179,8 @@ function Editor({loan,original,snapshot}:Props){
         onClick={()=>printReview(paper.current)}>Print saved review</button>
       <p role="status">{dirty?'Unsaved changes':message}</p>
     </div>
+    {!past&&(latest?<SupplementReview original={original.id} revision={latest.revision} dirty={dirty} onLock={lock}/>:
+      <p>Draft · Save the first revision for routing. <button type="button" className={buttonClass} disabled>Verify &amp; Submit to HR</button></p>)}
     {(!locked||!!past)&&<article ref={paper} className="space-y-3 rounded-xl border p-4 dark:border-slate-700">
       <h3 className="font-bold">Correction supplement · Unsigned internal draft</h3>
       <p>{dirty?'Unsaved comparison · '+manilaDate()+' Manila':title} · {loan.employeeName} · {loan.record_number}</p>
@@ -193,3 +209,4 @@ function Editor({loan,original,snapshot}:Props){
     </article>}
   </div>;
 }
+
