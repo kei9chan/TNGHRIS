@@ -1,3 +1,4 @@
+import {ApprovedBadges} from './ApprovedTime';
 import {DayStatus,DayTag,dateKey,statusPresets,leaveForDay,leaveLabel} from '../../services/scheduleStatuses';
 import {scheduleLabel} from '../../services/schedulePolicy';
 import React from 'react';
@@ -58,7 +59,7 @@ const TimelineView: React.FC<TimelineViewProps> = ({ dayStatuses,leaves,onStatus
                 <div className="w-48 flex-shrink-0 sticky left-0 bg-white dark:bg-slate-800 z-10">
                     <div className="h-20 flex items-center px-3 font-semibold border-b border-r dark:border-gray-700">Employee</div>
                     {employees.map(employee => (
-                        <div key={employee.id} className="h-16 flex items-center px-3 border-b border-r dark:border-gray-700">
+                        <div key={employee.id} className="h-28 flex items-center px-3 border-b border-r dark:border-gray-700">
                             <div>
                                 <p className="font-medium text-sm text-gray-900 dark:text-white">{employee.name}</p>
                                 <p className="text-xs text-gray-500">{employeeStates?.[employee.id]}{canEditEmployee&&!canEditEmployee(employee.id)?" · View only":""}</p>
@@ -88,7 +89,7 @@ const TimelineView: React.FC<TimelineViewProps> = ({ dayStatuses,leaves,onStatus
                         {employees.map(employee => {
                             const workDate=dateKey(date);
                             const employed=(!employee.dateHired||dateKey(employee.dateHired)<=workDate)&&(!employee.endDate||dateKey(employee.endDate)>=workDate);
-                            if(!employed)return <div key={employee.id} className="h-16 border-b border-r bg-slate-100 p-3 text-xs text-slate-500 dark:bg-slate-900">Outside employment dates</div>;
+                            if(!employed)return <div key={employee.id} className="h-28 border-b border-r bg-slate-100 p-3 text-xs text-slate-500 dark:bg-slate-900">Outside employment dates</div>;
                             const isEditable=globalEditable&&(canEditEmployee?.(employee.id)??true);
                             const assignment = assignments.find(a => a.employeeId === employee.id && new Date(a.date).toDateString() === date.toDateString());
                             const leave=leaveForDay(leaves,employee.id,date);
@@ -99,11 +100,12 @@ const TimelineView: React.FC<TimelineViewProps> = ({ dayStatuses,leaves,onStatus
                                 <div 
                                     key={employee.id}
                                     onDragOver={e=>{if(isEditable)e.preventDefault();}} onDrop={e=>{e.preventDefault();const tag=e.dataTransfer.getData('application/x-tng-status') as DayTag;if(isEditable&&statusPresets.some(s=>s.tag===tag))onStatus(employee,date,tag);}}
-                                    className={`h-16 relative border-b border-r dark:border-gray-700 bg-gray-50 dark:bg-slate-800/50 ${isEditable ? 'cursor-pointer hover:bg-gray-100 dark:hover:bg-slate-700/50' : ''}`}
+                                    className={`h-28 relative border-b border-r dark:border-gray-700 bg-gray-50 dark:bg-slate-800/50 ${isEditable ? 'cursor-pointer hover:bg-gray-100 dark:hover:bg-slate-700/50' : ''}`}
                                     onClick={isEditable ? () => onOpenDrawer(employee, date) : undefined}
                                 >
-                                    {(leave||ds?.tag)&&<div className={`absolute inset-2 z-10 rounded p-2 text-xs ${leave?'bg-green-100 text-green-900':statusPresets.find(p=>p.tag===ds?.tag)?.color}`}><b>{leave?leaveLabel(leave):statusPresets.find(p=>p.tag===ds?.tag)?.label}</b>{template&&<p>{scheduleLabel(template)}</p>}{!leave&&isEditable&&<button className="ml-2 underline" onClick={e=>{e.stopPropagation();onStatus(employee,date,null);}}>Restore shift</button>}</div>}
+                                    {(leave||ds?.tag)&&<div className={`absolute inset-x-2 top-1 bottom-10 overflow-auto z-10 rounded p-2 text-xs ${leave?'bg-green-100 text-green-900':statusPresets.find(p=>p.tag===ds?.tag)?.color}`}><b>{leave?leaveLabel(leave):statusPresets.find(p=>p.tag===ds?.tag)?.label}</b>{template&&<p>{scheduleLabel(template)}</p>}{!leave&&isEditable&&<button className="ml-2 underline" onClick={e=>{e.stopPropagation();onStatus(employee,date,null);}}>Restore shift</button>}</div>}
                                     <div className="absolute right-1 top-0 z-20 max-w-56" onClick={e=>e.stopPropagation()}><AttendanceIssueBadges rows={attendance.rows} employee={employee.id} date={dateKey(date)}/></div>
+                                    <div className="absolute bottom-0 inset-x-0 z-20 max-h-10 overflow-auto"><ApprovedBadges employee={employee.id} date={dateKey(date)}/></div>
                                     {/* Hour grid lines */}
                                     {hours.slice(1).map(hour => (
                                         <div key={hour} className="absolute h-full border-l border-dashed border-gray-200 dark:border-gray-700" style={{ left: `${(hour / 24) * 100}%` }}></div>
@@ -111,7 +113,7 @@ const TimelineView: React.FC<TimelineViewProps> = ({ dayStatuses,leaves,onStatus
                                     {!template&&!leave&&!ds?.tag && <span className="absolute top-5 left-3 text-xs text-amber-700">Missing Schedule</span>}
                                     {!leave&&!ds?.tag&&template && (
                                         <div 
-                                            className={`absolute top-2 bottom-2 rounded-md flex items-center px-2 text-xs font-bold overflow-hidden ${shiftColorClasses[template.color]} ${isEditable ? 'cursor-pointer' : 'cursor-default'}`} 
+                                            className={`absolute top-2 bottom-10 rounded-md flex items-center px-2 text-xs font-bold overflow-hidden ${shiftColorClasses[template.color]} ${isEditable ? 'cursor-pointer' : 'cursor-default'}`} 
                                             style={getShiftStyle(template)} title={`${template.name} · ${scheduleLabel(template)}`}
                                         >
                                             <span className="truncate">{template.name}<br/>{scheduleLabel(template)}</span>

@@ -1,3 +1,4 @@
+import {TeamBalances} from '../../components/payroll/ApprovedTime';
 import {parseLocalCalendarDate} from '../../utils/calendarDate';
 import {leaveDateFields} from '../../utils/leaveDates';
 import React, { useEffect, useMemo, useState, useRef } from 'react';
@@ -438,6 +439,7 @@ const Leave: React.FC = () => {
           <LeaveBalanceCard key={balance.leaveTypeId} balance={balance} />
         ))}
       </div>
+      {user?.id && <TeamBalances key={user.id} viewer={user.id} />}
 
       <div className="flex flex-wrap gap-2 border-b border-gray-200 dark:border-gray-700 p-1 bg-white dark:bg-slate-800 rounded-lg shadow-sm w-fit">
         <button className={getTabClass('my_requests')} onClick={() => setActiveView('my_requests')}>
