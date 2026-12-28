@@ -71,3 +71,5 @@ export function HolidayPlanning({scope,week,open,children}:{scope:string;week:st
   {children}
  </Calendar.Provider>;
 }
+
+export function useHolidayPlans(){return useContext(Calendar)}
