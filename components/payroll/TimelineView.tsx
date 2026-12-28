@@ -1,3 +1,4 @@
+import {HolidayDate,DutyTag} from './HolidayPlanning';
 import {ApprovedBadges} from './ApprovedTime';
 import {DayStatus,DayTag,dateKey,statusPresets,leaveForDay,leaveLabel} from '../../services/scheduleStatuses';
 import {scheduleLabel} from '../../services/schedulePolicy';
@@ -74,7 +75,7 @@ const TimelineView: React.FC<TimelineViewProps> = ({ dayStatuses,leaves,onStatus
                         {/* Day Header */}
                         <div className="h-12 flex flex-col items-center justify-center border-b border-r dark:border-gray-700">
                             <p className="font-semibold text-gray-900 dark:text-white">{date.toLocaleDateString('en-US', { weekday: 'short' })}</p>
-                            <p className="text-lg font-bold text-gray-900 dark:text-white">{date.getDate()}</p>
+                            <p className="text-lg font-bold text-gray-900 dark:text-white">{date.getDate()}</p><HolidayDate date={dateKey(date)}/>
                         </div>
                         {/* Hour Header */}
                         <div className="h-8 flex border-b border-r dark:border-gray-700 text-xs text-gray-500">
@@ -105,7 +106,7 @@ const TimelineView: React.FC<TimelineViewProps> = ({ dayStatuses,leaves,onStatus
                                 >
                                     {(leave||ds?.tag)&&<div className={`absolute inset-x-2 top-1 bottom-10 overflow-auto z-10 rounded p-2 text-xs ${leave?'bg-green-100 text-green-900':statusPresets.find(p=>p.tag===ds?.tag)?.color}`}><b>{leave?leaveLabel(leave):statusPresets.find(p=>p.tag===ds?.tag)?.label}</b>{template&&<p>{scheduleLabel(template)}</p>}{!leave&&isEditable&&<button className="ml-2 underline" onClick={e=>{e.stopPropagation();onStatus(employee,date,null);}}>Restore shift</button>}</div>}
                                     <div className="absolute right-1 top-0 z-20 max-w-56" onClick={e=>e.stopPropagation()}><AttendanceIssueBadges rows={attendance.rows} employee={employee.id} date={dateKey(date)}/></div>
-                                    <div className="absolute bottom-0 inset-x-0 z-20 max-h-10 overflow-auto"><ApprovedBadges employee={employee.id} date={dateKey(date)}/></div>
+                                    <div className="absolute bottom-0 inset-x-0 z-20 max-h-10 overflow-auto"><DutyTag employee={employee.id} date={dateKey(date)}/><ApprovedBadges employee={employee.id} date={dateKey(date)}/></div>
                                     {/* Hour grid lines */}
                                     {hours.slice(1).map(hour => (
                                         <div key={hour} className="absolute h-full border-l border-dashed border-gray-200 dark:border-gray-700" style={{ left: `${(hour / 24) * 100}%` }}></div>
