@@ -86,14 +86,14 @@ const Dashboard: React.FC = () => {
   return (
     <div className="mx-auto w-full max-w-7xl">
         <h1 className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-white mb-3">Welcome back{greetingName ? `, ${greetingName}` : ''}!</h1>
-        {user?.id && isBod(user) && <BoardReportAlert key={user.id}/> }
+        {user?.id && isBod(user) && <BoardReportAlert key={'BoardReportAlert:' + user.id}/> }
         <AttendanceMission />
-        {user?.id && <DeliverablesCard key={user.id} />}
-        {user?.id&&<OperationsTasksCard key={user.id} userId={user.id}/>}
+        {user?.id && <DeliverablesCard key={'DeliverablesCard:' + user.id} />}
+        {user?.id&&<OperationsTasksCard key={'OperationsTasksCard:' + user.id} userId={user.id}/>}
         <PersonalNTECard />
-        {user?.id&&<LoanAcknowledgments key={user.id}/>}
+        {user?.id&&<LoanAcknowledgments key={'LoanAcknowledgments:' + user.id}/>}
         <QuickLinks />
-        {user?.id && <StaffWeek key={user.id} viewer={user.id} />}
+        {user?.id && <StaffWeek key={'StaffWeek:' + user.id} viewer={user.id} />}
         {user?.id && <PayTracker compact />}
         <PhoneNotificationSetup />
         <AttendancePulse />
@@ -102,7 +102,7 @@ const Dashboard: React.FC = () => {
         <CaseFollowups />
         <AttendanceFollowups />
         <AlertBanner />
-        <PayrollApprovalNotice key={user?.id} onQueue={payroll.update} boardLinks={payroll.boardLinks} />
+        <PayrollApprovalNotice key={'PayrollApprovalNotice:' + user?.id} onQueue={payroll.update} boardLinks={payroll.boardLinks} />
         <ApprovalFollowupCard />
         <React.Suspense fallback={<p role="status" className="p-4">Loading your dashboard…</p>}>
           {renderDashboard()}
