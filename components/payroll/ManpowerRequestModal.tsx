@@ -1,3 +1,4 @@
+import {OnCallCheck} from './OnCallCheck';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BusinessUnit, Department, ManpowerCoverageDay, ManpowerRequest, ManpowerRequestItem } from '../../types';
 import { supabase } from '../../services/supabaseClient';
@@ -281,6 +282,7 @@ const ManpowerRequestModal: React.FC<ManpowerRequestModalProps> = ({ isOpen, onC
         </section>
 
         <section className="space-y-4">
+        {isOpen && <OnCallCheck unit={selectedBuId} days={preparedDays} exclude={requestToEdit?.id}/>}
           {coverageDays.map((day, dayIndex) => <article key={day.date} className={`overflow-hidden rounded-2xl border-2 ${day.coverageRequired ? 'border-indigo-200 bg-white dark:border-indigo-900 dark:bg-slate-900' : 'border-slate-200 bg-slate-50 opacity-80 dark:border-slate-700 dark:bg-slate-900'}`}>
             <header className="flex flex-col gap-3 border-b border-slate-200 bg-gradient-to-r from-indigo-50 to-white p-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700 dark:from-indigo-950/50 dark:to-slate-900"><div><p className="text-xs font-bold uppercase tracking-[0.2em] text-indigo-600 dark:text-indigo-300">Coverage day {dayIndex + 1}</p><h3 className="mt-1 text-xl font-black">{formatCoverageDate(day.date)}</h3></div><div className="flex rounded-xl bg-white p-1 shadow-sm dark:bg-slate-800"><button type="button" onClick={() => setDay(dayIndex, current => ({ ...current, coverageRequired: true }))} className={`rounded-lg px-3 py-2 text-sm font-bold ${day.coverageRequired ? 'bg-indigo-600 text-white' : 'text-slate-500'}`}>Coverage required</button><button type="button" onClick={() => setDay(dayIndex, current => ({ ...current, coverageRequired: false }))} className={`rounded-lg px-3 py-2 text-sm font-bold ${!day.coverageRequired ? 'bg-slate-700 text-white' : 'text-slate-500'}`}>No coverage needed</button></div></header>
             {day.coverageRequired && <div className="space-y-4 p-4">

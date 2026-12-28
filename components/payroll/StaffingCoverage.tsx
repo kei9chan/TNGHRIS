@@ -12,7 +12,7 @@ type Props={
  targets:{date:string;role:string;area:string;name:string;minimum:number}[];
 };
 const plus=(day:string,n:number)=>new Date(Date.parse(day)+86400000*n).toISOString().slice(0,10);
-function minute(raw:string){
+export function minute(raw:string){
  const m=/^(\d{1,2})(?::(\d\d)(?::00)?)?\s*(am|pm)?$/i.exec(raw.trim());
  if(!m)return NaN;
  const h=+m[1],mm=Number(m[2]||0);

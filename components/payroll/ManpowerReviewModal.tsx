@@ -1,3 +1,4 @@
+import {OnCallCheck} from './OnCallCheck';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ManpowerApprovalStage, ManpowerRequest, ManpowerRequestStatus } from '../../types';
 import Modal from '../ui/Modal';
@@ -121,6 +122,7 @@ const ManpowerReviewModal: React.FC<ManpowerReviewModalProps> = ({
           </div>
         </section>
 
+        {isOpen && <OnCallCheck unit={request.businessUnitId} days={days} exclude={request.id}/>}
         {!hasReviewableCoverage && <section role="alert" className="rounded-xl border border-red-300 bg-red-50 p-4 text-red-900 dark:border-red-800 dark:bg-red-950/30 dark:text-red-100"><p className="font-black">Request details are incomplete</p><p className="mt-1 text-sm font-semibold">Coverage dates or staffing details could not be loaded. Approval is disabled; request clarification or reject this request.</p></section>}
 
         <section className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-6 dark:border-slate-700 dark:bg-slate-900">
