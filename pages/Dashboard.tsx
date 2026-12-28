@@ -1,3 +1,4 @@
+import {StaffWeek} from '../components/dashboard/StaffWeek';
 import { PayTracker } from '../modules/compensation/Readouts';
 import DeliverablesCard from '../modules/deliverables/Card';
 import {ScheduleHelpCard} from '../modules/schedule-help';
@@ -92,6 +93,7 @@ const Dashboard: React.FC = () => {
         <PersonalNTECard />
         {user?.id&&<LoanAcknowledgments key={user.id}/>}
         <QuickLinks />
+        {user?.id && <StaffWeek key={user.id} viewer={user.id} />}
         {user?.id && <PayTracker compact />}
         <PhoneNotificationSetup />
         <AttendancePulse />

@@ -1,3 +1,4 @@
+import {StaffHolidays} from '../../components/admin/StaffHolidays';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Holiday, HolidayType, Permission } from '../../types';
 import Card from '../../components/ui/Card';
@@ -136,16 +137,17 @@ const Holidays: React.FC = () => {
 
     return (
         <div className="space-y-6">
+            <StaffHolidays />
             <div className="flex flex-col md:flex-row justify-between items-center gap-4">
                 <div>
-                    <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Holiday Management</h1>
+                    <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Payroll and attendance holidays</h1>
                     <p className="text-gray-600 dark:text-gray-400 mt-1">Configure holidays for payroll calculation and attendance.</p>
                 </div>
                 <div className="flex space-x-2">
                     <Button variant="secondary" onClick={handleSync}>
-                        <RefreshIcon /> Sync / View Google Calendar
+                        <RefreshIcon /> View Google Calendar
                     </Button>
-                    {canManage && <Button onClick={() => handleOpenModal(null)}>Add Holiday</Button>}
+                    {canManage && <Button onClick={() => handleOpenModal(null)}>Add payroll holiday</Button>}
                 </div>
             </div>
 
