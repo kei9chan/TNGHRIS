@@ -1,3 +1,4 @@
+import {ApprovedContext,useApprovedTime} from '../../components/payroll/ApprovedTime';
 import {loadBuilder,saveBuilderShift,mapBuilderAssignment,EmployeeScope} from '../../services/scheduleBuilderService';
 import {CompensableWorkPanel} from '../../modules/payroll/ConfirmedPolicyPanels';
 import {ScheduleTask} from '../../modules/scheduleCompliance';
@@ -147,7 +148,7 @@ const Timekeeping: React.FC = () => {
     const [dayStatuses,setDayStatuses]=useState<DayStatus[]>([]);
     const [selectedStatus,setSelectedStatus]=useState<DayTag|null>(null);
     const [statusRefresh,setStatusRefresh]=useState(0);
-    const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
+
     const [businessUnits, setBusinessUnits] = useState<{ id: string; name?: string; code?: string; color?: string }[]>([]);
     const [departments, setDepartments] = useState<{ id: string; name: string; businessUnitId: string }[]>([]);
     const [employees, setEmployees] = useState<User[]>([]);
@@ -432,7 +433,7 @@ const Timekeeping: React.FC = () => {
     useEffect(() => {
         if (!selectedBuId) {
             setAssignments([]);
-            setLeaves([]);
+
             return;
         }
 
@@ -468,35 +469,7 @@ const Timekeeping: React.FC = () => {
         return()=>{active=false;clearInterval(timer);document.removeEventListener('visibilitychange',refreshOnReturn);};
     }, [weekStart,employeeScope,builderRefresh,statusRefresh,user?.id]);
 
-    // Reference data can arrive after the schedule request. Refresh leave
-    // separately so that it never restarts or holds up the saved roster.
-    useEffect(() => {
-        if (!selectedBuId) { setLeaves([]); return; }
-        let active=true;
-        const rangeStart=addDays(weekStart,-7);
-        const rangeEnd=addDays(weekStart,13);
-        const leaveQuery=supabase.from('leave_requests')
-            .select('id, employee_id, start_date, end_date, start_time, end_time, status, leave_type_id, leave_types(name,paid), approver_configuration_required')
-            .eq('status',LeaveRequestStatus.Approved)
-            .lte('start_date',toDateOnly(rangeEnd))
-            .gte('end_date',toDateOnly(rangeStart));
-        if(complianceManager){
-            leaveQuery.in('employee_id',employees.filter(e=>e.reportsTo===complianceManager).map(e=>e.id));
-        }else if(selectedBuId==='all'){
-            if(accessibleBus.length)leaveQuery.in('business_unit_id',accessibleBus.map(bu=>bu.id));
-        }else leaveQuery.eq('business_unit_id',selectedBuId);
-        void Promise.resolve(leaveQuery).then(({data,error})=>{
-            if(!active||error||!data)return;
-            setLeaves(data.filter((row:any)=>!row.approver_configuration_required).map((row:any)=>({
-                id:row.id,employeeId:row.employee_id,employeeName:'',
-                leaveTypeId:row.leave_type_id,paid:row.leave_types?.paid,leaveTypeName:row.leave_types?.name,
-                startTime:row.start_time||undefined,endTime:row.end_time||undefined,
-                startDate:new Date(row.start_date+'T00:00:00'),endDate:new Date(row.end_date+'T00:00:00'),
-                durationDays:0,approverChain:[],historyLog:[],reason:'',status:row.status as LeaveRequestStatus,
-            } as LeaveRequest)));
-        });
-        return()=>{active=false;};
-    },[selectedBuId,weekStart,accessibleBus,complianceManager,employees,builderRefresh,statusRefresh,user?.id]);
+    const {leaves,badges,notice:approvalNotice}=useApprovedTime(user?.id||'',selectedBuId?employeeScope:'',toDateOnly(weekStart),builderRefresh+':'+statusRefresh);
 
     // --- GAP ANALYSIS ENGINE (New in Phase 3) ---
     const gaps = useMemo<Gap[]>(() => {
@@ -807,7 +780,7 @@ const Timekeeping: React.FC = () => {
         setShiftSaveError('');setRetryShift({employeeId,date,templateId,scope,week});
         try{
             const leave=leaveForDay(leaves,employeeId,date);
-            if(leave&&!leave.startTime&&!leave.endTime)throw new Error('Approved leave covers this day. Use the existing leave workflow to change it.');
+            if(leave&&leave.durationDays!==0.5&&!leave.startTime&&!leave.endTime)throw new Error('Approved leave covers this day. Use the existing leave workflow to change it.');
             const existing=assignments.find(a=>a.employeeId===employeeId&&toDateOnly(new Date(a.date))===toDateOnly(date));
             const snapshot=await saveBuilderShift(scope,week,employeeId,toDateOnly(date),templateId,existing);
             setAssignments(snapshot.assignments.map(mapBuilderAssignment));setDayStatuses(snapshot.statuses);
@@ -1356,6 +1329,8 @@ const Timekeeping: React.FC = () => {
                 <ol className="mx-4 mb-4 grid gap-3 rounded-lg border border-slate-500/30 p-4 sm:grid-cols-3"><li className="font-bold text-violet-400">1 · Prepare schedules</li><li>2 · Review for issues</li><li>3 · Publish to employees</li></ol>
                 {!isScheduleEditable&&<p className="p-4" role="alert">You do not have permission to publish schedules for this scope.</p>}
                 <p className="px-4 pb-4 text-sm">Save your changes, then review the week before publishing. Suggested shifts must be assigned before they can be published.</p>
+                {approvalNotice}
+                <ApprovedContext.Provider value={badges}>
                 {view === 'timeline' ? (
                     <TimelineView 
                         weekDates={weekDates}
@@ -1386,6 +1361,7 @@ const Timekeeping: React.FC = () => {
                         isEditable={isScheduleEditable} canEditEmployee={canEditEmployee} employeeStates={employeeStates}
                     />
                 )}
+                </ApprovedContext.Provider>
             </Card>
 
             <SchedulePublicationStatus week={toDateOnly(weekStart)} onPublish={isScheduleEditable?(id)=>{if(canEditEmployee(id))setReviewIds([id]);}:undefined} rows={publicationRows.filter(r=>builderPeople.some(e=>e.id===r.employeeId&&e.canEdit))} names={Object.fromEntries(employeesInBU.map(e=>[e.id,e.name]))} onReview={handleReviewSchedule} busy={publicationBusy||publicationLoading} reviewNote={publicationReason} onReviewNote={setPublicationReason}/>
