@@ -1,3 +1,4 @@
+import {HolidayPlanning} from '../../components/payroll/HolidayPlanning';
 import {ApprovedContext,useApprovedTime} from '../../components/payroll/ApprovedTime';
 import {loadBuilder,saveBuilderShift,mapBuilderAssignment,EmployeeScope} from '../../services/scheduleBuilderService';
 import {CompensableWorkPanel} from '../../modules/payroll/ConfirmedPolicyPanels';
@@ -1330,6 +1331,13 @@ const Timekeeping: React.FC = () => {
                 {!isScheduleEditable&&<p className="p-4" role="alert">You do not have permission to publish schedules for this scope.</p>}
                 <p className="px-4 pb-4 text-sm">Save your changes, then review the week before publishing. Suggested shifts must be assigned before they can be published.</p>
                 {approvalNotice}
+                <HolidayPlanning key={user?.id+':'+employeeScope+':'+toDateOnly(weekStart)} scope={employeeScope} week={toDateOnly(weekStart)} open={(id,day)=>{
+                  const person=builderPeople.find(e=>e.id===id);
+                  if(!person||!canEditEmployee(id)||selectedStatus||retryShift){
+                   setToastInfo({show:true,message:'Clear any selected status preset and finish pending edits first.'});return;
+                  }
+                  handleOpenDrawer(person,new Date(day+'T00:00:00'));
+                }}>
                 <ApprovedContext.Provider value={badges}>
                 {view === 'timeline' ? (
                     <TimelineView 
@@ -1361,7 +1369,7 @@ const Timekeeping: React.FC = () => {
                         isEditable={isScheduleEditable} canEditEmployee={canEditEmployee} employeeStates={employeeStates}
                     />
                 )}
-                </ApprovedContext.Provider>
+                </ApprovedContext.Provider></HolidayPlanning>
             </Card>
 
             <SchedulePublicationStatus week={toDateOnly(weekStart)} onPublish={isScheduleEditable?(id)=>{if(canEditEmployee(id))setReviewIds([id]);}:undefined} rows={publicationRows.filter(r=>builderPeople.some(e=>e.id===r.employeeId&&e.canEdit))} names={Object.fromEntries(employeesInBU.map(e=>[e.id,e.name]))} onReview={handleReviewSchedule} busy={publicationBusy||publicationLoading} reviewNote={publicationReason} onReviewNote={setPublicationReason}/>
