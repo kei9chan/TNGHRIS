@@ -11,6 +11,7 @@ function render(data){
  let state=0;
  const exports={};
  const deps={react:{...React,useState:value=>[state++===0?data:value,()=>{}],useEffect:()=>{}},
+ 'react-router-dom':{Link:({to,children})=>React.createElement('a',{href:to},children)},
  '../../services/supabaseClient':{supabase:{}},
  '../../modules/scheduleCompliance':{ScheduleTask:()=>React.createElement('p',null,'Complete employee schedules')},
  };

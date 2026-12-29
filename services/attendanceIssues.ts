@@ -1,3 +1,4 @@
+import {employeeHelpRead} from './employeeHelpRead';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {useAuth} from '../hooks/useAuth';
 import {supabase} from './supabaseClient';
@@ -13,7 +14,7 @@ export async function issueRpc<T=any>(name:string,args={}){const {data,error}=aw
 export const shiftText=(schedule:any)=>(schedule?.entries??[]).map((s:any)=>s.kind==='work'?`${s.start}–${s.end}${s.endDayOffset?' (+1 day)':''}`:s.name||s.kind).join(' · ')||'Schedule not yet published';
 // Share simultaneous dashboard reads without caching across mutations or accounts.
 const pendingReads=new Map<string,Promise<any>>();
-function readIssues(userId:string){let request=pendingReads.get(userId);if(!request){request=issueRpc('get_attendance_issues');pendingReads.set(userId,request);const cleanup=()=>{if(pendingReads.get(userId)===request)pendingReads.delete(userId);};void request.then(cleanup,cleanup);}return request;}
+function readIssues(userId:string){let request=pendingReads.get(userId);if(!request){request=employeeHelpRead('get_attendance_issues');pendingReads.set(userId,request);const cleanup=()=>{if(pendingReads.get(userId)===request)pendingReads.delete(userId);};void request.then(cleanup,cleanup);}return request;}
 export function useAttendanceIssues({enabled=true}:{enabled?:boolean}={}){const {user}=useAuth();const generation=useRef(0);const [rows,setRows]=useState<AttendanceIssue[]>([]);const [canManage,setCanManage]=useState(false);const [error,setError]=useState('');const [loading,setLoading]=useState(enabled);
  const load=useCallback(async()=>{const n=++generation.current;if(!user?.id||!enabled){setRows([]);setCanManage(false);setError('');setLoading(false);return;}setLoading(true);try{const d=await readIssues(user.id);if(n!==generation.current)return;setRows(d.rows);setCanManage(d.canManage);setError('');}catch(e){if(n===generation.current)setError((e as Error).message);}finally{if(n===generation.current)setLoading(false);}},[user?.id,enabled]);
  useEffect(()=>{setRows([]);setCanManage(false);void load();if(!enabled)return()=>{generation.current++;};const fn=()=>{if(document.visibilityState==='visible')void load();};const timer=window.setInterval(fn,60000);window.addEventListener('focus',fn);window.addEventListener('attendance-issues-changed',fn);return()=>{generation.current++;window.clearInterval(timer);window.removeEventListener('focus',fn);window.removeEventListener('attendance-issues-changed',fn);};},[load,enabled]);

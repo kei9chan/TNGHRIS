@@ -20,18 +20,18 @@ begin
  if (select manager_id from attendance_issues.requests where id=r)<>m.id then raise exception 'Direct-manager routing failed';end if;
  if not (private.attendance_day(e.id,day0)->>'requiresClock')::boolean then raise exception 'Pending request altered clock requirement';end if;
  if (public.get_attendance_issues(r)->'rows'->0->>'canReview')::boolean then raise exception 'Employee can approve own report';end if;
- begin perform public.review_attendance_issue(r,'approve','Self approval attempt',1);raise exception 'Self approval was allowed';exception when insufficient_privilege then null;end;
+ begin perform public.review_attendance_issue(r,'approve','Self approval attempt',1,null,false);raise exception 'Self approval was allowed';exception when insufficient_privilege then null;end;
  if other_user.id is not null then
  perform set_config('request.jwt.claims',jsonb_build_object('sub',other_user.auth_user_id,'role','authenticated')::text,true);
  if jsonb_array_length(public.get_attendance_issues(r)->'rows')<>0 then raise exception 'Unrelated employee can read report';end if;
- begin perform public.review_attendance_issue(r,'approve','Unauthorized attempt',1);raise exception 'Unauthorized approval allowed';exception when insufficient_privilege then null;end;
+ begin perform public.review_attendance_issue(r,'approve','Unauthorized attempt',1,null,false);raise exception 'Unauthorized approval allowed';exception when insufficient_privilege then null;end;
  end if;
  perform set_config('request.jwt.claims',jsonb_build_object('sub',m.auth_user_id,'role','authenticated')::text,true);
  if not (public.get_attendance_issues(r)->'rows'->0->>'canReview')::boolean then raise exception 'Direct manager cannot review';end if;
- perform public.review_attendance_issue(r,'details','Please confirm details',1);
+ perform public.review_attendance_issue(r,'details','Please confirm details',1,null,false);
  perform set_config('request.jwt.claims',claims,true);
  perform public.submit_attendance_issue(payload||'{"explanation":"Updated rollback test","changesConfirmed":true}',gen_random_uuid(),r,2);
- perform public.review_attendance_issue(r,'withdraw','Withdrawal test',3);
+ perform public.review_attendance_issue(r,'withdraw','Withdrawal test',3,null,false);
  begin update attendance_issues.audit set action='tampered' where request_id=r;raise exception 'Audit mutation succeeded';exception when others then if sqlerrm='Audit mutation succeeded' then raise;end if;end;
  -- Create a transaction-only publication on a day with no attendance session.
  select h.id,h.auth_user_id,private.punch_direct_manager(h.id) manager,current_date-2 as workday into e
@@ -46,7 +46,7 @@ begin
  perform set_config('request.jwt.claims',claims,true);
  r:=public.submit_attendance_issue(jsonb_build_object('kind','absence','date',day0,'category','Other','explanation','Absence rollback test','confirmed',true),gen_random_uuid());
  perform set_config('request.jwt.claims',jsonb_build_object('sub',m.auth_user_id,'role','authenticated')::text,true);
- perform public.review_attendance_issue(r,'approve','Manager approval test',1);
+ perform public.review_attendance_issue(r,'approve','Manager approval test',1,null,false);
  if (private.attendance_day(e.id,day0)->>'requiresClock')::boolean then raise exception 'Approved absence still requires clock';end if;
  if (private.attendance_review_facts(e.id,day0)->>'eligible')::boolean then raise exception 'Approved absence classified unexplained';end if;
  if private.attendance_schedule(e.id,day0)<>sch then raise exception 'Original schedule changed';end if;
@@ -55,7 +55,7 @@ begin
  perform set_config('request.jwt.claims',claims,true);
  r:=public.submit_attendance_issue(jsonb_build_object('kind','punch','date',day0,'time',day0||'T08:00:00+08:00','punch','CLOCK_IN','category','Other','explanation','Punch rollback test'),gen_random_uuid());
  perform set_config('request.jwt.claims',jsonb_build_object('sub',m.auth_user_id,'role','authenticated')::text,true);
- perform public.review_attendance_issue(r,'approve','Manager punch approval',1);
+ perform public.review_attendance_issue(r,'approve','Manager punch approval',1,null,false);
  select id into sid from public.attendance_clock_sessions where employee_id=e.id and work_date=day0;
  if (select state from public.attendance_clock_sessions where id=sid)<>'working' then raise exception 'Corrected punch state incorrect';end if;
  if jsonb_array_length(private.attendance_session_events(sid))<>1 then raise exception 'Correction evidence missing';end if;
