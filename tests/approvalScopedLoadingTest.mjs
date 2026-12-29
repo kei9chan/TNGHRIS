@@ -56,6 +56,7 @@ await leave.render(null).refreshApprovals();assert.ok(leave.f.calls.includes('ot
 // Attendance is enabled only in its own queue or the complete inbox.
 const attendanceHooks=hooks();let attendanceReads=0;
 const attendance=load('services/attendanceIssues.ts',{
+ './employeeHelpRead':{employeeHelpRead:async()=>{attendanceReads++;return {rows:[],canManage:false};}},
  react:attendanceHooks.react,'../hooks/useAuth':{useAuth:()=>({user:{id:'viewer'}})},
  './supabaseClient':{supabase:{rpc:async()=>{attendanceReads++;return{data:{rows:[],canManage:false},error:null};}}},
 });

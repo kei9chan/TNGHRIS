@@ -1,34 +1,34 @@
 import {Link} from 'react-router-dom';
-import React, {useEffect, useState} from 'react';
+import React, {useCallback,useEffect, useState} from 'react';
 import {useAuth} from '../../hooks/useAuth';
-import {getScheduleWeek, SchedulePublication} from '../../services/schedulePublicationService';
-import {personalScheduleDays, currentScheduleWeek, moveScheduleWeek, publishedScheduleForDisplay} from '../../services/personalSchedule';
+import {myPublishedWeeks,useScheduleRefresh} from '../../services/myPublishedWeeks';
+import {PublishedWeek,changeOffLink,personalScheduleDays, currentScheduleWeek, moveScheduleWeek, publishedScheduleForDisplay} from '../../services/personalSchedule';
 
 export default function MySchedule() {
  const {user}=useAuth();
  const [chosenWeek,setChosenWeek]=useState<string|null>(null);
  const [displayWeek,setDisplayWeek]=useState(currentScheduleWeek);
- const [row,setRow]=useState<SchedulePublication|null>(null);
+ const [row,setRow]=useState<Pick<PublishedWeek,'employeeId'|'activeVersion'|'before'>|null>(null);
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState('');
  const [retry,setRetry]=useState(0);
+ useScheduleRefresh(useCallback(()=>setRetry(n=>n+1),[]));
  useEffect(()=>{
   let active=true;
   setLoading(true);setError('');setRow(null);
   if(!user?.id){setLoading(false);return;}
   const week=chosenWeek??currentScheduleWeek();
-  const timeout=setTimeout(()=>{if(active){active=false;setLoading(false);setError('Your schedule is taking too long to load. Please retry.');}},15000);
-  getScheduleWeek([user.id],week).then(async rows=>{
-   const current=rows.find(r=>r.employeeId===user.id)||null;
-   if(chosenWeek!==null||current?.activeVersion)return {week,row:current,upcoming:false};
-   const nextWeek=moveScheduleWeek(week,7);
-   const nextRows=await getScheduleWeek([user.id],nextWeek);
-   return publishedScheduleForDisplay(current,nextRows.find(r=>r.employeeId===user.id)||null,week);
-  }).then(result=>{if(active){setDisplayWeek(result.week);setRow(result.row);setLoading(false);}})
-   .catch(e=>{if(active){setError(e?.message||'Unable to load your schedule. Please retry.');setLoading(false);}})
-   .finally(()=>clearTimeout(timeout));
-  return()=>{active=false;clearTimeout(timeout);};
+  myPublishedWeeks(user.id,week,chosenWeek?1:2).then(rows=>{
+   if(!active)return;
+   const current=rows.find(r=>r.week===week)||null;
+   const next=chosenWeek?null:rows.find(r=>r.week===moveScheduleWeek(week,7))||null;
+   const result=publishedScheduleForDisplay(current,next,week);
+   setDisplayWeek(result.week);setRow(result.row);
+  }).catch(e=>{if(active)setError(e.message);})
+    .finally(()=>{if(active)setLoading(false);});
+  return()=>{active=false;};
  },[user?.id,chosenWeek,retry]);
+ const today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
  const days=personalScheduleDays(row,displayWeek);
  const showingUpcoming=chosenWeek===null&&displayWeek!==currentScheduleWeek();
  const chooseWeek=(week:string)=>{setChosenWeek(week);setDisplayWeek(week);setRetry(v=>v+1);};
@@ -48,6 +48,7 @@ export default function MySchedule() {
    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{days.map(day=><article key={day.date} className="rounded-xl border bg-white p-4 dark:bg-slate-800">
     <h2 className="mb-3 font-semibold">{new Date(day.date+'T12:00:00').toLocaleDateString('en-PH',{weekday:'short',month:'short',day:'numeric'})}</h2>
     {day.entries.length?day.entries.map((entry,i)=><div key={i} className="mb-3"><p className="font-medium">{entry.name}</p><p>{entry.time}</p></div>):<p>No published shift for this day.</p>}
+    {changeOffLink(day,today)&&<Link className="inline-flex min-h-11 items-center font-semibold text-violet-700 underline dark:text-violet-300" to={changeOffLink(day,today)!}>Change this rest day</Link>}
    </article>)}</div>
   </>}
  </section>;

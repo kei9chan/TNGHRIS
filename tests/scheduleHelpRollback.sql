@@ -27,8 +27,12 @@ begin
  perform set_config('request.jwt.claim.sub',e.auth_user_id::text,true);
  perform set_config('request.jwt.claims',jsonb_build_object('sub',e.auth_user_id,'role','authenticated')::text,true);
  end loop;
+ snap:=public.get_schedule_request_form();
+ if snap->>'actor'<>e.id::text or not (snap->>'eligible')::boolean or not exists(select 1 from jsonb_array_elements(snap->'templates') x where x->>'id'=t.id::text) then raise exception 'Missing form shift or reviewer';end if;
+ if exists(select 1 from jsonb_array_elements(snap->'weeks') x where x->>'employeeId'<>e.id::text) then raise exception 'Form leaked other schedules';end if;
  before_a:=schedule_help.day(e.id,w+5);before_b:=schedule_help.day(e.id,w+8);
  rid:=public.submit_schedule_help('move_off',w+5,w+8,t.id,null,'Event coverage','Deputy covers the off');
+ if public.get_my_published_weeks(w,2) is distinct from (select jsonb_agg(x order by x->>'week') from jsonb_array_elements(snap->'weeks') x where (x->>'week')::date in (w,w+7)) then raise exception 'Pending swap changed employee calendar';end if;
  if before_a is distinct from schedule_help.day(e.id,w+5) then raise exception 'Pending request changed schedule';end if;
  begin perform public.review_schedule_help(rid,1,'approve','Self approval');raise exception 'Self approval allowed';exception when insufficient_privilege then null;end;
  perform set_config('request.jwt.claim.sub',other.auth_user_id::text,true);perform set_config('request.jwt.claims',jsonb_build_object('sub',other.auth_user_id,'role','authenticated')::text,true);
@@ -38,6 +42,11 @@ begin
  perform public.review_schedule_help(rid,1,'approve','Approved both weeks');
  if not exists(select 1 from jsonb_array_elements(schedule_help.day(e.id,w+5)) x where x->>'kind'='work') or not exists(select 1 from jsonb_array_elements(schedule_help.day(e.id,w+8)) x where x->>'kind'='rest') then raise exception 'Cross-week swap not published';end if;
  if exists(select 1 from schedule_help.credits where source_id=rid) then raise exception 'Swap created an extra credit';end if;
+ perform set_config('request.jwt.claim.sub',e.auth_user_id::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',e.auth_user_id,'role','authenticated')::text,true);
+ snap:=public.get_my_published_weeks(w,2);
+ if not exists(select 1 from jsonb_array_elements(snap->0->'before') x where x->>'date'=(w+5)::text and x->>'kind'='work') or
+    not exists(select 1 from jsonb_array_elements(snap->1->'before') x where x->>'date'=(w+8)::text and x->>'kind'='rest') then raise exception 'Employee calendar did not reflect both approved dates';end if;
  -- Historical work uses a preserved rest-day snapshot, with no historical assignments changed.
  snap:=jsonb_build_array(jsonb_build_object('date',past,'kind','rest','name','Rest Day','employeeId',e.id,'businessUnitId',e.business_unit_id));
  insert into public.payroll_schedule_publications(employee_id,business_unit_id,effective_from,effective_to,version,source_hash,snapshot,approval_required,published_by,reference)
