@@ -10,6 +10,7 @@ const hooks={...React,useEffect:noop,useMemo:fn=>fn(),useState:initial=>{const i
 const Button=()=>null,Reason=()=>null;
 const components={__esModule:true,default:()=>null};
 const deps=new Proxy({
+ '../../utils/nteReceiptStatus':load('utils/nteReceiptStatus.ts',{'../types':types}),
  react:hooks,'react-router-dom':{useParams:()=>({nteId:'nte'}),useNavigate:()=>noop,Link:()=>null},'react-dom':{createPortal:()=>null},'../../types':types,
  '../../hooks/useAuth':{useAuth:()=>({user})},'../../hooks/usePermissions':{usePermissions:()=>({can:()=>false})},
  '../../components/ui/Button':{__esModule:true,default:Button},'../../components/feedback/RejectReasonModal':{__esModule:true,default:Reason},
@@ -19,7 +20,7 @@ const deps=new Proxy({
 const page=load('pages/feedback/NTEDetail.tsx',deps).default;
 function find(node,test){if(!React.isValidElement(node))return;if(test(node))return node;for(const child of React.Children.toArray(node.props.children)){const hit=find(child,test);if(hit)return hit;}}
 function render(){cursor=0;refCursor=0;return page();}
-function reset(){state=[];state[8]=notice;state[9]=incident;state[11]=[];state[12]=[];state[13]=false;refs.length=0;}
+function reset(){state=[];state[10]=notice;state[11]=incident;state[13]=[];state[14]=[];state[15]=false;refs.length=0;}
 for(const [label,outcome,title]of[['Return for Revision','return','Return NTE for Revision'],['Reject','reject','Reject NTE']]){
  reset();let tree=render();const action=find(tree,e=>e.type===Button&&e.props.children===label);assert.ok(action);
  action.props.onClick();tree=render();let reason=find(tree,e=>e.type===Reason);assert.ok(reason,'Reason dialog is mounted in the active layout');assert.equal(reason.props.isOpen,true);assert.equal(reason.props.title,title);

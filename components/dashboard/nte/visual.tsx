@@ -23,5 +23,5 @@ export function Badge({kind}:{kind:string}){
  </svg>
 }
 export function Mark({kind}:{kind:string}){
- return <svg width="17" height="17" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={({units:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',list:'M2 6l2 2 4-5M2 16l2 2 4-5M12 6h10M12 16h10',case:'M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v5l4 2',team:'M3 21v-2a7 6 0 0 1 14 0v2M6 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0M17 4q5 3 0 7M19 15q3 2 3 6',bell:'M3 17q3-3 3-8a6 6 0 1 1 12 0q0 5 3 8zM10 21h4'} as Record<string,string>)[kind]}/></svg>
+ return <svg width="17" height="17" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={({cycle:'M3 5h18v16H3zM7 3v4M17 3v4M3 10h18M8 15l3 3 5-5',units:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',list:'M2 6l2 2 4-5M2 16l2 2 4-5M12 6h10M12 16h10',case:'M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v5l4 2',team:'M3 21v-2a7 6 0 0 1 14 0v2M6 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0M17 4q5 3 0 7M19 15q3 2 3 6',bell:'M3 17q3-3 3-8a6 6 0 1 1 12 0q0 5 3 8zM10 21h4'} as Record<string,string>)[kind]}/></svg>
 }
