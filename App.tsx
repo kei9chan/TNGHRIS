@@ -86,6 +86,7 @@ const ReadyForPayroll = React.lazy(() => import('./modules/payroll/ReadyForPayro
 const RunPayroll = React.lazy(() => import('./modules/payroll/RunPayroll'));
 const ActualAttendancePage = React.lazy(() => import('./modules/payroll/ActualAttendancePage'));
 const PayrollInputImport = React.lazy(() => import('./modules/payroll/PayrollInputImport'));
+const UnitSchedules = React.lazy(() => import('./pages/payroll/UnitSchedules'));
 const MySchedule = React.lazy(() => import('./pages/payroll/MySchedule'));
 const Timekeeping = React.lazy(() => import('./pages/payroll/ScheduleEntry'));
 const ClockInOut = React.lazy(() => import('./pages/payroll/ClockInOut'));
@@ -454,6 +455,7 @@ const AppRoutes: React.FC = () => {
             <Route path="run" element={<ProtectedRoute><RunPayroll /></ProtectedRoute>} />
             <Route path="import-attendance" element={<ProtectedRoute><ActualAttendancePage /></ProtectedRoute>} />
             <Route path="import/:kind" element={<ProtectedRoute><PayrollInputImport /></ProtectedRoute>} />
+            <Route path="unit-schedules" element={<ProtectedRoute><UnitSchedules /></ProtectedRoute>} />
             <Route path="my-schedule" element={<ProtectedRoute><MySchedule /></ProtectedRoute>} />
             <Route path="timekeeping" element={<ProtectedRoute><Timekeeping /></ProtectedRoute>} />
             <Route path="schedule-compliance" element={<ProtectedRoute><ScheduleCompliance /></ProtectedRoute>} />

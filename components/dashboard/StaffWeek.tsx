@@ -8,7 +8,7 @@ type Holiday={date:string;title:string;kind:string;scope:string};
 const format=(s:string)=>new Date(s+'T12:00:00Z').toLocaleDateString('en-PH',{timeZone:'Asia/Manila',weekday:'short',month:'short',day:'numeric',year:'numeric'});
 const btn='min-h-10 rounded-lg border border-slate-400/50 px-3 text-sm font-semibold';
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-export function StaffWeek({viewer}:{viewer:string}){
+export function StaffWeek({viewer,showUnit}:{viewer:string;showUnit?:boolean}){
  const [selected,choose]=useState(''),[refresh,retry]=useState(0);
  const week=selected||currentScheduleWeek(),now=today(),key=viewer+week+now;
  const [schedule,setSchedule]=useState<{key:string;days:(ReturnType<typeof personalScheduleDays>[number]|null)[];failed:boolean}>();
@@ -51,6 +51,7 @@ export function StaffWeek({viewer}:{viewer:string}){
   <div className="flex flex-wrap items-center justify-between gap-2">
    <h2 className="text-lg font-bold">My schedule & holidays</h2>
    <Link className="text-sm font-semibold text-violet-700 underline dark:text-violet-300" to="/payroll/my-schedule">My published schedule →</Link>
+   {showUnit&&<Link className="rounded-lg border px-4 py-3 font-semibold text-violet-700 dark:text-violet-300" to="/payroll/unit-schedules">Unit schedules · View only</Link>}
   </div>
   <div className="flex flex-wrap items-center justify-between gap-2">
    <strong className="text-sm">{format(week)} – {format(last)}</strong>
