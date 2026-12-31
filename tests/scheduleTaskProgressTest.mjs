@@ -24,7 +24,7 @@ const published=render({...selected,overdueTasks:[old]}, {details:true});
 assert.match(current(published),/>Published</);
 assert.match(current(published),/All 22 employee schedules are already published/);
 assert.doesNotMatch(current(published),/Overdue|OVERDUE|Complete this week|remaining to complete|Review &amp; publish/);
-assert.match(published,/Previous weeks · 1 with missing schedule records/);
+assert.match(published,/Previous weeks · 1 requiring review/);
 assert.match(published,/do not block approval or publication/);
 assert.match(published,/week=2026-09-14&amp;manager=fixture-manager/);
 assert.match(published,/Review this older week/);
@@ -78,3 +78,11 @@ owner='another-fixture-user';assert.equal(wrapper('2026-11-16').props.role,'stat
 owner=null;assert.equal(wrapper('2026-11-16'),null);effects();assert.equal(focus.size,0);
 if(process.env.SCHEDULE_PREVIEW_PATH)writeFileSync(process.env.SCHEDULE_PREVIEW_PATH,`<!doctype html><html><head><script src="https://cdn.tailwindcss.com"></script></head><body class="bg-slate-100 p-5"><main class="mx-auto max-w-5xl">${published}${drafts}</main></body></html>`);
 console.log('PASS: selected-week vs historical status, published/draft/incomplete/exempt actions, review modal control, correct RPC scope, stale-response protection, error display and account switching.');
+
+const gap={...old,remaining:1,employees:[{...person('gap','Draft',false),name:'Unscheduled',missingDates:['2026-09-15']}]};
+const gapHtml=render({...selected,overdueTasks:[gap,{...old,week:'2026-10-05',remaining:0,employees:[person('draft','Draft')]}]});
+assert.match(gapHtml,/Unscheduled/);
+assert.match(gapHtml,/Sep 15/);
+assert.match(gapHtml,/Saved · Review and publish/);
+assert.match(gapHtml,/2 requiring review/);
+assert.ok(gapHtml.indexOf('Oct 5')<gapHtml.indexOf('Sep 14'));
