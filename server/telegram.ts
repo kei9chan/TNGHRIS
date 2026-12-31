@@ -6,9 +6,9 @@ export const webhookSecret = () => createHmac('sha256', process.env.TELEGRAM_BOT
 export function validWebhook(secret: unknown) {
   return telegramConfigured() && typeof secret === 'string' && /^[a-f0-9]{64}$/.test(secret) && timingSafeEqual(Buffer.from(secret), Buffer.from(webhookSecret()));
 }
-export function validDispatch(body: any) {
+export function validDispatch(body: any, payload = '{}') {
   if (!telegramConfigured() || !Number.isSafeInteger(body?.timestamp) || Math.abs(Date.now()/1000-body.timestamp)>120 || !/^[a-f0-9-]{36}$/.test(body?.nonce || '') || !/^[a-f0-9]{64}$/.test(body?.signature || '')) return false;
-  return timingSafeEqual(Buffer.from(body.signature), Buffer.from(signPush(body.timestamp,body.nonce,'telegram:dispatch','{}')));
+  return timingSafeEqual(Buffer.from(body.signature), Buffer.from(signPush(body.timestamp,body.nonce,'telegram:dispatch',payload)));
 }
 export async function telegramRpc(action: string, args: any) {
   const timestamp=Math.floor(Date.now()/1000), nonce=randomUUID(), payload=JSON.stringify(args);
