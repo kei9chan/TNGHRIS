@@ -1,0 +1,23 @@
+import {build} from 'esbuild'
+import assert from 'node:assert/strict'
+const script=await build({entryPoints:['components/dashboard/nte/cycle.ts'],write:false,bundle:true,format:'esm'})
+const {timing,plus}=await import('data:text/javascript;base64,'+Buffer.from(script.outputFiles[0].contents).toString('base64'))
+const base={reported:'2026-12-01',effective:'2026-12-31',route:'Ordinary'}
+const at=(age,extra={})=>timing({...base,...extra},plus(base.reported,age),['2027-01-01'])
+assert.equal(at(0).status,'On track')
+assert.equal(at(16).status,'Follow up')
+assert(at(27).alerts.includes('Three days left'))
+assert.equal(at(30).status,'Due today')
+assert(at(31).alerts.includes('Management escalation'))
+assert(at(34).alerts.includes('Weekly digest'))
+assert(!at(35).alerts.includes('Overdue follow-up'))
+assert(at(36).alerts.includes('Overdue follow-up'))
+assert(!at(37).alerts.includes('Overdue follow-up'))
+assert.equal(at(61).status,'Senior review')
+assert.equal(at(91).status,'Executive review')
+assert.equal(at(31,{effective:'2027-01-12'}).status,'Extended')
+assert.equal(at(31,{effective:'2027-01-12'}).age,31)
+assert.equal(at(1,{special:'2026-12-10'}).status,'Urgent')
+assert.equal(at(1,{reported:undefined}).status,'Check dates')
+assert.equal(plus('2028-02-01',30),'2028-03-02')
+console.log('PASS cycle timing and preview-only reminders')

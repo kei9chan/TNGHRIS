@@ -10,6 +10,7 @@ import {Mark,Badge} from './visual'
 import {Status,Timeline} from './Timeline'
 import {Workload} from './Reports'
 import Actions from './Actions'
+import {CycleReview} from './CycleReview'
 import './monitor.css'
 
 const label:Record<string,string>={...categories,...stages,personal:'To serve in person',evidence:'Missing evidence',decision:'NOD preparation',open:'Total open NTEs',approval:'Awaiting NTE approval',service:'Awaiting NTE service',explanation:'Employee explanation',review:'Decision approval',delivery:'Decision service',month:'Completed this month',today:'Actions due today',pending:'Unanswered follow-ups'}
@@ -126,7 +127,7 @@ export function useNteMonitoring(){
  if(!loaded.data||loaded.data.mode==='none')return null
  return <Monitor key={key} data={loaded.data} refresh={refresh} batch={batch} caseId={caseId}/>
 }
-type Tab='units'|'list'|'case'|'team'|'tools'
+type Tab='cycle'|'units'|'list'|'case'|'team'|'tools'
 function Monitor({data,refresh,batch,caseId}:{key?:React.Key;data:Data;refresh:()=>void;batch:string;caseId:string}){
  const staff=data.mode==='staff'
  const [tab,setTab]=useState<Tab>(caseId?'case':batch||staff?'list':'units')
@@ -144,17 +145,18 @@ function Monitor({data,refresh,batch,caseId}:{key?:React.Key;data:Data;refresh:(
  }
  const props={data,drill,show}
  const overdue=data.cases.filter(c=>isOpen(c)&&c.overdue)
- const tabs:[Tab,string][]=[['units','By BU'],['list','Follow-ups'],['case','Case timeline'],['team','HR workload']]
+ const tabs:[Tab,string][]=[['units','By BU'],['list','Follow-ups'],['case','Case timeline'],['team','HR workload'],['cycle','30-day review']]
  const validTask=task?.items.every(item=>data.cases.some(v=>v.id===item.id&&v.step===item.step&&v.hr===item.hr&&v.revision===item.revision))
  return <section className="nw" ref={panel} tabIndex={-1} id={tab==='tools'?'nte-monitor':'nte-personal-service'} aria-label={staff?'My NTE Cases':'NTE follow-ups'}>
   <div className="nw-top">
    <h3>{staff?'My NTE Cases':'NTE follow-ups'}</h3>
-   <div className="nw-tabs">{tabs.filter(([k])=>!staff||k==='case'||k==='list').map(([k,t])=><button type="button" key={k} aria-pressed={tab===k} onClick={()=>switchTab(k)}><Mark kind={k}/>{t}</button>)}</div>
+   <div className="nw-tabs">{tabs.filter(([k])=>!staff||k==='cycle'||k==='case'||k==='list').map(([k,t])=><button type="button" key={k} aria-pressed={tab===k} onClick={()=>switchTab(k)}><Mark kind={k}/>{t}</button>)}</div>
   </div>
   {message&&<div className="nw-note nw-row" role="status">{message}<button className="nw-link" onClick={()=>say('')}>Dismiss</button></div>}
   {(tab==='units'||staff&&tab==='list')&&<Cards {...props}/>}
   {tab==='units'&&!staff&&<PipelineSummary {...props}/>}
   {staff&&tab==='list'&&<details><summary>My Kanban stages</summary><PipelineSummary {...props}/></details>}
+  {tab==='cycle'&&<CycleReview data={data} choose={choose}/>}
   {tab==='team'&&!staff&&<Workload {...props}/>}
   {tab==='list'&&<FollowList data={data} filters={filter} apply={apply} show={show} choose={choose}/>}
   {tab==='case'&&(c?<Timeline key={c.id} c={c} data={data} show={show} back={()=>switchTab('list')} refresh={refresh} choose={choose}/>:<div className="nw-note">This case is no longer available. <button className="nw-link" onClick={()=>drill('open')}>Review active assignments</button></div>)}

@@ -33,16 +33,19 @@ async function render(entry,hook,role='manager'){
  const result=await build({stdin:{contents:`import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import {MemoryRouter} from 'react-router-dom';import View from './${entry}';export default renderToStaticMarkup(<MemoryRouter><View/></MemoryRouter>);`,resolveDir:root,loader:'tsx'},bundle:true,write:false,platform:'node',format:'cjs',packages:'external',plugins:[{name:'isolate-personal-ntes',setup(b){
  b.onResolve({filter:/usePersonalNTEs$|useAuth$/},a=>({path:a.path,namespace:'hook'}));
  b.onLoad({filter:/.*/,namespace:'hook'},a=>({contents:a.path.endsWith('useAuth')?`export const useAuth=()=>({user:{id:'employee',name:'Fixture Employee',dashboardType:globalThis.personalNteTest.role}});`:`export const usePersonalNTEs=()=>globalThis.personalNteTest.hook;`,loader:'js'}));
+ b.onLoad({filter:/StaffWeek\.tsx$|PayrollOverviewAction\.tsx?$|unitSchedules\.ts$|compensation\/Readouts\.tsx$|employeeSnapshot\/model\.ts$|modules\/operations\/service\.ts$/},()=>({contents:'export const StaffWeek=()=>null,PayTracker=()=>null,usePayrollOverviewAction=()=>({}),isUnitManager=()=>false,isBod=()=>false,operationsRpc=()=>null;',loader:'js'}));
  b.onLoad({filter:/nte\/Dashboard\.tsx$/},()=>({contents:'export const useNteMonitoring=()=>null;',loader:'js'}));
  b.onLoad({filter:/PersonalServiceAction\.tsx$/},()=>({contents:'export const usePersonalServiceDashboard=()=>null;',loader:'js'}));
  b.onLoad({filter:/components\/(?:dashboard|attendance|notifications)\/.*\.tsx$|modules\/(?:deliverables|caseQuestions|schedule-help|payroll\/(?:PayrollApprovalNotice|LoanAcknowledgments))/},a=>a.path.endsWith('/PersonalNTECard.tsx')?null:({contents:`export const CaseFollowups=()=>null,ScheduleHelpCard=()=>null;export default ()=>null;`,loader:'js'}));
  }}]});return cjs(result.outputFiles[0].text,'personal-nte-render').default;
 }
-const state={items:(await fetchPersonalNTEPage('employee',{pendingOnly:true,pageSize:3})).items,total:5,loading:false,error:''};
+const state={items:(await fetchPersonalNTEPage('employee',{pendingOnly:true,pageSize:3})).items.map(n=>({...n,dashboardAction:'Review your notice'})),total:5,loading:false,error:''};
 for(const role of ['employee','manager','hr','executive','admin','admin_it']){
- const html=await render('pages/Dashboard.tsx',state,role);assert.match(html,/My pending NTEs/,role);assert.equal((html.match(/View notice and case status/g)||[]).length,3,role);assert.match(html,/\/feedback\/my-ntes/);assert.match(html,/\/feedback\/nte\/04/);assert.match(html,/For Management Review and Decision/);assert.doesNotMatch(html,/\/feedback\/nte\/(06|07|08)/);assert.ok(html.indexOf('My pending NTEs')<html.indexOf('Latest three shown')||html.includes('Latest three shown'));
+ const html=await render('pages/Dashboard.tsx',state,role);assert.match(html,/NTEs requiring your action/,role);assert.equal((html.match(/Open notice/g)||[]).length,3,role);assert.match(html,/\/feedback\/my-ntes/);assert.match(html,/\/feedback\/nte\/04/);assert.match(html,/Review your notice/);assert.doesNotMatch(html,/\/feedback\/nte\/(06|07|08)/);assert.match(html,/5 cases requiring your attention/);
 }
-let html=await render('pages/Dashboard.tsx',{...state,items:[],total:0,error:'Network offline'});assert.match(html,/role="alert"/);assert.match(html,/Refresh NTEs/);assert.doesNotMatch(html,/No pending NTEs\./);
-html=await render('pages/Dashboard.tsx',{...state,items:[],total:0,loading:true});assert.match(html,/Loading your NTEs/);assert.doesNotMatch(html,/No pending NTEs\./);
+let html=await render('pages/Dashboard.tsx',{...state,error:'Network offline'});assert.match(html,/role="alert"/);assert.match(html,/Refresh NTEs/);
+for(const extra of [{error:'Network offline'},{loading:true},{}]){
+ html=await render('pages/Dashboard.tsx',{...state,items:[],total:0,...extra});assert.doesNotMatch(html,/NTEs requiring your action|No pending NTEs|Refresh NTEs/);
+}
 html=await render('pages/feedback/MyNTEs.tsx',{...state,items:(await fetchPersonalNTEPage('employee')).items,total:6});assert.match(html,/Case closed/);assert.match(html,/For Management Review and Decision/);assert.match(html,/Published — awaiting receipt/);assert.match(html,/Starts from documented receipt/);assert.match(html,/View notice and case details/);
 console.log('PASS: own published records, latest three open cases, response/hearing visibility, history and pagination, safe errors, all six dashboard types, receipt-aware status and links.');

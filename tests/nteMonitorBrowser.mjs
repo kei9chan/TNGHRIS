@@ -1,4 +1,5 @@
 // Real React component and SQL, isolated test accounts. No production data or network.
+import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {build} from 'esbuild'
 import puppeteer from 'puppeteer-core'
@@ -119,6 +120,40 @@ try{
  await has(staff,'Present NTE')
  await layout(staff)
  assert.equal((await as(db,5,()=>rpc(db,'nte_monitor'))).cases.find(c=>c.id===id(31)).stage,'service')
+ await db.exec(readFileSync('supabase/migrations/20261231151000_nte_cycle_review.sql','utf8'))
+ const head=page=await open(1,390,false)
+ await click(head,'30-day review')
+ await has(head,'Preview only')
+ await click(head,'Review checklist')
+ await layout(head)
+ await head.select('.nw-cycle-detail select','Ordinary')
+ await head.click('.nw-cycle-detail input[type=checkbox]')
+ await click(head,'Save review only')
+ await has(head,'Saved separate review')
+ await has(head,'Request extension')
+ await head.evaluate(()=>{
+   const root=document.querySelector('.nw-cycle-detail')
+   const reason=root.querySelectorAll('select')[1]
+   reason.value='Witnesses'
+   reason.dispatchEvent(new Event('change',{bubbles:true}))
+   const target=root.querySelector('input[type=date]')
+   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(target,target.min)
+   target.dispatchEvent(new Event('change',{bubbles:true}))
+ })
+ await click(head,'Request extension')
+ await has(head,'Awaiting a different authorized reviewer')
+ await layout(head)
+ const board=page=await open(5,1350,true)
+ await click(board,'30-day review')
+ await click(board,'Extensions · 1')
+ await click(board,'Review checklist')
+ await click(board,'Approve extension')
+ await has(board,'Saved separate review')
+ await click(board,'Past 30 days · ',false)
+ await click(board,'All · ',false)
+ await has(board,'Extended to')
+ await layout(board)
+ assert.equal((await db.query('select count(*)::int n from nte_watch.cycle_log')).rows[0].n,3)
  assert.deepEqual(errors,[])
  console.log('PASS desktop / phone, dark / light, BU drill-down, selection, private bulk, history, workload, targets, personal queue, status update and service form')
 } catch(e){
