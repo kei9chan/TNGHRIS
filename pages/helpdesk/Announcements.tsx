@@ -6,6 +6,7 @@ import { Announcement, AnnouncementRecipientStatus, Permission, Role } from '../
 import { useAuth } from '../../hooks/useAuth';
 import { usePermissions } from '../../hooks/usePermissions';
 import Button from '../../components/ui/Button';
+import MeetingNotices from '../../modules/rsvp/MeetingNotices';
 import AnnouncementCard from '../../components/helpdesk/AnnouncementCard';
 import AnnouncementModal from '../../components/helpdesk/AnnouncementModal';
 import AnnouncementRecipientStatusModal from '../../components/helpdesk/AnnouncementRecipientStatusModal';
@@ -176,6 +177,7 @@ const Announcements: React.FC = () => {
                 <a className="text-sm underline" href="/acknowledgments/manage">Mandatory acknowledgment publishing and report</a>
                 {canManage && <Button onClick={handleNewAnnouncement}>New Announcement</Button>}
             </div>
+            <MeetingNotices key={user?.id} />
             {isEditingDesc ? (
                 <div className="p-4 border rounded-lg bg-gray-50 dark:bg-slate-800/50 dark:border-slate-700 space-y-4">
                     <RichTextEditor
