@@ -15,6 +15,7 @@ import SchedulePublishReview from '../../components/payroll/SchedulePublishRevie
 import SchedulePublicationStatus from '../../components/payroll/SchedulePublicationStatus';
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import {isUnitManager} from '../../services/unitSchedules';
 import { useAuth } from '../../hooks/useAuth';
 import { ShiftTemplate, ShiftAssignment, User, LeaveRequest, LeaveRequestStatus, Permission, OperatingHours, Role, DayTypeTier, StaffingRequirement, ServiceArea } from '../../types';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -1190,6 +1191,7 @@ const Timekeeping: React.FC = () => {
         <div className="space-y-6">
             <nav aria-label="Timekeeping sections" className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-800">
                 <span aria-current="page" className="rounded-lg bg-violet-600 px-4 py-3 font-semibold text-white">Schedules</span>
+                {isUnitManager(user)&&<Link className="rounded-lg border px-4 py-3 font-semibold text-violet-700 dark:text-violet-300" to="/payroll/unit-schedules">Unit schedules · View only</Link>}
                 {canImportActualAttendance(user)&&<Link className="rounded-lg px-4 py-3 font-semibold text-violet-700 dark:text-violet-300" to="/payroll/import-attendance">Import Attendance</Link>}
             </nav>
             <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800">

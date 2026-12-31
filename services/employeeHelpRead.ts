@@ -1,7 +1,7 @@
 import {boundedAuthRead,supabase} from './supabaseClient';
 
 // Only reads are safe to retry. Keep one deadline even if the session lock stalls.
-type ReadName='get_my_published_weeks'|'get_schedule_request_form'|'get_schedule_help'|'staff_calendar_dates'|'get_attendance_issues'|'get_missed_punches'|'get_attendance_channels';
+type ReadName='get_unit_published_schedule'|'get_my_published_weeks'|'get_schedule_request_form'|'get_schedule_help'|'staff_calendar_dates'|'get_attendance_issues'|'get_missed_punches'|'get_attendance_channels';
 export async function employeeHelpRead<T>(name:ReadName,args:Record<string,unknown>={}):Promise<T>{
  try{
   const {data,error}=await boundedAuthRead(async signal=>{
