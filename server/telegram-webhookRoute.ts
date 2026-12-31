@@ -1,3 +1,4 @@
+import { replyToMeeting } from './telegramMeeting.js';
 import { stock86Update } from './telegramStock86.js';
 import { validWebhook, telegramRpc, telegramControl, deliverableUpdate, deliverableReply } from './telegram.js';
 export const config={maxDuration:30};
@@ -5,6 +6,10 @@ export default async function handler(req:any,res:any) {
  res.setHeader('Cache-Control','no-store');
  if(req.method!=='POST') return res.status(405).json({error:'Method not allowed'});
  if(!validWebhook(req.headers?.['x-telegram-bot-api-secret-token'])) return res.status(401).json({error:'Unauthorized'});
+ if(req.body?.callback_query){
+  try {return res.status(200).json(await replyToMeeting(req.body.callback_query));}
+  catch {return res.status(503).json({error:'Please retry'});}
+ }
  const m=req.body?.message;
  const event=deliverableUpdate(req.body);
  if(event){

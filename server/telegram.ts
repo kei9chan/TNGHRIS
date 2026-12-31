@@ -43,6 +43,15 @@ function deliverableMessage(p:any){
     'Please send your own update or confirm “No pending items”. Keep details private.'].filter(Boolean).join('\n\n');
 }
 export function telegramMessage(job: any): string {
+  if (job.category==='rsvp' && job.kind==='notification') {
+    const notice=job.payload||{};
+    const when=typeof notice.starts_at==='string' && Number.isFinite(Date.parse(notice.starts_at))
+      ?new Intl.DateTimeFormat('en-PH',{timeZone:'Asia/Manila',weekday:'long',year:'numeric',month:'long',day:'numeric',
+        hour:'numeric',minute:'2-digit'}).format(new Date(notice.starts_at))+' Manila time':'';
+    return [notice.audience==='initial'?'Company announcement':'Reminder',notice.title,
+      notice.kind==='meeting' ? [when,notice.venue,notice.paid?'Paid meeting time':''].filter(Boolean).join('\n') : '',
+      notice.message].filter(Boolean).join('\n\n').slice(0,3500);
+  }
   if(job.kind==='group'&&job.category==='deliverable')return deliverableMessage(job.payload||{});
   if (job.kind === 'group' && job.category === 'stock86') return typeof job.payload?.text==='string'?job.payload.text.slice(0,3500):'Open HRIS to review the 86 report.';
   if (job.category === 'theft_earlier' || job.category === 'theft_live') {
@@ -135,10 +144,15 @@ export function telegramMessage(job: any): string {
   return `TNG HRIS: ${message}`;
 }
 export type TelegramDelivery = {status:'sent'|'blocked'|'retry'; retry_after?:number};
-export async function telegramSend(chatId: string, text: string, path: string = '/notifications', buttonText: string = 'Open in HRIS', options:{cycle?:string;reply?:boolean}={}): Promise<TelegramDelivery> {
+export async function telegramSend(chatId: string, text: string, path: string = '/notifications', buttonText: string = 'Open in HRIS', options:{cycle?:string;reply?:boolean;rsvp?:{id:string;kind:string;confirmed:boolean}}={}): Promise<TelegramDelivery> {
   try {
     const cycle=options.cycle&&/^[a-f0-9-]{36}$/.test(options.cycle)?options.cycle:null;
-    const buttons=[[{text:buttonText,url:telegramUrl(path)}]];
+    const buttons:{text:string;url?:string;callback_data?:string}[][]=[[{text:buttonText,url:telegramUrl(path)}]];
+    const r=options.rsvp;
+    if(r && !r.confirmed && ['meeting','ack'].includes(r.kind) && /^[a-f0-9-]{36}$/.test(r.id) && /^[1-9]\d+$/.test(chatId)){
+      if(r.kind==='meeting')buttons.unshift([{text:'Unable to attend',url:telegramUrl(path+'&reply=unable')}]);
+      buttons.unshift([{text:r.kind==='meeting'?'I’ll attend':'I acknowledge',callback_data:'rsvp:'+r.id}]);
+    }
     if(cycle)buttons.push([{text:'Reply privately in Telegram',url:'https://t.me/TNGHRIS_BOT?start=due_'+cycle}]);
     const response=await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`,{
       method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(7000),
@@ -163,7 +177,9 @@ export async function drainTelegram(jobId?: string, rpc=telegramRpc, send=telegr
     if (!jobs?.length) break;
     const job=jobs[0];
     const isDigest=job.category==='approval_digest' || job.category==='digest';
-    const delivery=job.category==='deliverable'&&job.kind==='group'
+    const delivery=job.category==='rsvp' && job.kind==='notification'
+      ?await send(job.chat_id,telegramMessage(job),job.path,'Open in HRIS',{rsvp:{id:job.id,kind:job.payload.kind,confirmed:job.payload.audience==='confirmed'}})
+      :job.category==='deliverable'&&job.kind==='group'
       ?await send(job.chat_id,telegramMessage(job),job.path,'Submit update in HRIS',{cycle:job.payload.cycle})
       :await send(job.chat_id,telegramMessage(job),isDigest ? dashboardApprovalsPath : job.path,job.group?'Open Operations Station':['theft_earlier','theft_live'].includes(job.category)?'Review report in HRIS':job.category==='loan_ack'?'Review and sign in HRIS':job.category==='guest_manager_request'?'Acknowledge guest request':job.category==='oncall'?'Review on-call request':isDigest?'Open Pending Approvals':job.category?.startsWith('task_')?'Open task in HRIS':'Open in HRIS');
     const result={id:job.id,lease:job.lease,...(job.group?{group:true}:{}),...delivery};
