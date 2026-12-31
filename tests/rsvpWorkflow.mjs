@@ -16,7 +16,7 @@ function compile(name,overrides={}){
  },async (url,args)=>{requests.push(JSON.parse(args.body));return {json:async()=>({ok:true})}});
  return out;
 }
-const requests=[],logic=compile('modules/rsvp/logic.ts'),stub={'./phonePush.js':{}};
+const requests=[],logic=compile('modules/rsvp/logic.ts'),format=compile('modules/rsvp/format.ts'),stub={'./phonePush.js':{},'../modules/rsvp/format.js':format};
 const bot=compile('server/telegram.ts',stub),webhook=compile('server/telegramMeeting.ts',stub);
 const id='00000000-0000-4000-8000-000000000001',path='/helpdesk/announcements?rsvp='+id;
 test('unit selection, overlap, manual exclusion and clearing',()=>{
@@ -78,7 +78,7 @@ test('render HRIS page and validate private draft gating and employee forms with
   const Fake={...React,useEffect:()=>{},useState:v=>[states.length?states.shift():v,()=>{}]};
   const view=compile('modules/rsvp/MeetingNotices.tsx',{
    react:{...Fake,default:Fake},'react-router-dom':{useLocation:()=>({search:'?rsvp='+id+(mode==='decline'?'&reply=unable':'')})},
-   '../../services/supabaseClient':{supabase:{rpc:()=>assert.fail('render cannot submit')}},'./logic':logic
+   '../../services/supabaseClient':{supabase:{rpc:()=>assert.fail('render cannot submit')}},'./logic':logic,'./format':format
   });
   const html=renderToStaticMarkup(React.createElement(view.default));
   if(mode==='owner')assert.ok(html.includes('My drafts (1)')&&html.includes('Locked draft')&&html.includes('Sample notice'));
@@ -90,8 +90,27 @@ test('render HRIS page and validate private draft gating and employee forms with
   if(mode==='draft')assert.match(html,/disabled="">Send now/);
   if(mode==='respond')assert.ok(html.includes('I’ll attend')&&!html.includes('Release options'));
   if(mode==='decline')assert.match(html,/disabled="">Submit privately/);
-  if(mode==='editor')assert.ok(html.includes('Save private draft')&&!html.includes('Send now'));
+  if(mode==='editor')assert.ok(html.includes('Custom type')&&html.includes('Telegram preview')&&html.includes('Employee response')&&html.includes('Save private draft')&&!html.includes('Send now'));
   if(mode==='tracker')assert.ok(html.includes('Remind all pending'));
   if(mode==='empty')assert.ok(!html.includes('Sample notice'));
  }
+});
+
+test('literal text, list numbering and UTF-16 formatting after emoji',()=>{
+ const formatting=[{insert:'☕ & '},{insert:'Team',attributes:{bold:true,link:'ignored'}},{insert:'\n',attributes:{list:'bullet'}},
+  {insert:'A'},{insert:'\n',attributes:{list:'ordered'}},{insert:'B',attributes:{italic:true,underline:true}},{insert:'\n',attributes:{list:'ordered'}}];
+ const {entities,text}=format.presentation({title:'A < B',category:'Briefing',message:'☕ & Team\nA\nB',formatting,kind:'meeting',starts_at:'2030-02-04T01:00:00Z'});
+ assert.ok(text.includes('9:00 AM')&&text.endsWith('• ☕ & Team\n1. A\n2. B'));
+ assert.deepEqual(entities.slice(-3).map(e=>[e.type,text.slice(e.offset,e.offset+e.length)]),[['bold','Team'],['italic','B'],['underline','B']]);
+ assert.deepEqual(format.cleanOps('safe',[{insert:{image:'ignored'}}]),[{insert:'safe\n'}]);
+ assert.ok(!format.presentation({message:'plain',formatting}).text.includes('Team'));
+});
+test('explicit private meeting test retains live response actions, ordinary tests unchanged',async()=>{
+ const job={id,category:'rsvp',kind:'test',chat_id:'100',path,payload:{kind:'meeting',title:'Demo',message:'Sample',selfTest:true}};
+ await bot.drainTelegram(id,async op=>op==='claim'?[job]:null,bot.telegramSend,async()=>{});
+ const msg=requests.at(-1);
+ assert.equal(msg.entities[0].type,'bold');
+ assert.deepEqual(msg.reply_markup.inline_keyboard.slice(0,2).map(r=>r[0].style),['success','primary']);
+ assert.match(bot.telegramMessage({...job,chat_id:'-1'}),/connection is working/);
+ assert.match(bot.telegramMessage({...job,payload:{}}),/connection is working/);
 });

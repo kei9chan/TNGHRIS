@@ -16,11 +16,12 @@ begin
  insert into rsvp_test.role_permissions values(rid,'Announcements',array['manage']);
  perform set_config('test.actor',manager::text,true);
  assert jsonb_array_length(rsvp_test.announcement_rsvp('roster'))=4;
- draft:=jsonb_build_object('title','Test','body','Meeting','kind','meeting','starts_at',now()+interval '2 days',
+ draft:=jsonb_build_object('category','Kitchen update','formatting','[{"insert":"Meeting","attributes":{"bold":true}},{"insert":"\n"}]'::jsonb,'title','Test','body','Meeting','kind','meeting','starts_at',now()+interval '2 days',
   'venue','Office','paid',true,'ids',jsonb_build_array(person,coworker,person,outsider));
  nid:=(rsvp_test.announcement_rsvp('save',draft)->>'id')::uuid;
  args:=jsonb_build_object('id',nid,'revision',1);
  details:=rsvp_test.announcement_rsvp('detail',args);
+ assert details->>'category'='Kitchen update' and details->'formatting'=draft->'formatting';
  assert details->>'state'='draft' and jsonb_array_length(details->'members')=3;
  assert not exists(select from rsvp_test.notifications) and not exists(select from rsvp_test.jobs);
  assert not exists(select from rsvp_test.rsvp_timers);
@@ -51,11 +52,13 @@ begin
  begin perform rsvp_test.announcement_rsvp('publish',args||'{"confirm":"RELEASE"}');assert false;exception when raise_exception then assert sqlerrm like 'Roster changed%';end;
  update rsvp_test.hris_users set status='Active' where id=person;
  perform rsvp_test.announcement_rsvp('publish',args||'{"confirm":"RELEASE"}');
+ assert (select payload->'formatting'=draft->'formatting' and payload->>'category'='Kitchen update' from rsvp_test.jobs where entity_id=nid);
  assert (select count(*) from rsvp_test.notifications)=3 and (select count(*) from rsvp_test.jobs)=1;
  begin perform rsvp_test.announcement_rsvp('publish',args||'{"confirm":"RELEASE"}');assert false;exception when raise_exception then assert sqlerrm like 'Draft changed%';end;
  args:=args||'{"revision":2}';
  perform set_config('test.actor',person::text,true);
  assert jsonb_array_length(rsvp_test.announcement_rsvp('home')->'inbox')=1;
+ assert rsvp_test.announcement_rsvp('home')#>'{inbox,0,formatting}'=draft->'formatting';
  assert (select response is null from rsvp_test.rsvp_members where person=(select id from rsvp_test.hris_users where full_name='Invitee') and notice=nid);
  begin perform rsvp_test.announcement_rsvp('answer',args||jsonb_build_object('choice','unable','reason',E' \t '));assert false;
  exception when raise_exception then assert sqlerrm='Enter a brief reason';end;
