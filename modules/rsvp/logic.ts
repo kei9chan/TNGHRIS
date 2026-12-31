@@ -2,7 +2,7 @@ export type Person={id:string;name:string;unit:string;channel:string;role:string
 export type Member={person:string;name:string;unit_name:string;channel:string;changed:boolean;response?:string;
  reason?:string;answered_at?:string;delivery?:string;reminders:number;present?:boolean|null};
 export type Timer={audience:string;due:string};
-export type Notice={id?:string;revision?:number;title:string;body:string;venue:string;starts_at:string;
+export type Notice={category?:string;formatting?:unknown;id?:string;revision?:number;title:string;body:string;venue:string;starts_at:string;
  paid:boolean;kind:string;reason_required:boolean;state?:string;release_locked?:boolean;sent_at?:string;send_at?:string;total?:number;
  members?:Member[];timers?:Timer[];history?:{action:string;person?:string;at_time:string}[];
  response?:string;reason?:string;answered_at?:string};

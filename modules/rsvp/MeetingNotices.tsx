@@ -1,4 +1,5 @@
 import React,{useEffect,useState} from 'react';
+import {cleanOps,presentation} from './format';
 import {useLocation} from 'react-router-dom';
 import {supabase} from '../../services/supabaseClient';
 import {type Person,type Notice,type Timer,changeUnit,countReplies,labels,safeCSV,fmt,local,instant} from './logic';
@@ -7,17 +8,105 @@ const field='border rounded-lg p-2 min-w-0 max-w-full bg-white dark:bg-slate-800
 const button='px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold disabled:opacity-50';
 const light='px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold hover:bg-indigo-50 dark:hover:bg-slate-800';
 const stack='space-y-3 rounded-xl border border-slate-200 dark:border-slate-700 p-4';
-const empty:Notice={kind:'meeting',title:'',body:'',venue:'',starts_at:'',reason_required:true,paid:false};
+const empty:Notice={category:'Company meeting',kind:'meeting',title:'',body:'',venue:'',starts_at:'',reason_required:true,paid:false};
 async function rpc(op:string,args:object={}){
  const {data,error}=await supabase.rpc('announcement_rsvp',{op,args});
  if(error)throw new Error(error.message);
  return data;
 }
-function Summary({n}:{n:Notice}){
- return <div className={stack}>
-  <h3 className="font-bold text-xl">{n.title}</h3>
-  {n.kind==='meeting'&&<p>{fmt(n.starts_at)} Manila · {n.venue} {n.paid&&' · Paid meeting time'}</p>}
-  <p className="whitespace-pre-wrap break-words">{n.body}</p>
+function Summary({n,preview=false}:{n:Notice;preview?:boolean}){
+ const {parts}=presentation({...n,message:n.body||(preview?'Your message will appear here.':''),starts_at:preview?instant(n.starts_at):n.starts_at});
+ return <div className={preview?'rounded-2xl rounded-bl-sm bg-white text-slate-800 p-4 shadow-sm':stack}>
+  <div className="whitespace-pre-wrap break-words leading-relaxed">{parts.map(({insert,attributes:a},i)=>
+   <span key={i} className={i===0?'text-lg font-bold leading-snug':undefined}
+    style={{fontWeight:a?.bold?700:undefined,fontStyle:a?.italic?'italic':undefined,textDecoration:a?.underline?'underline':undefined}}>{insert}</span>
+  )}</div>
+ </div>
+}
+
+function MessageEditor({draft,patch}:{draft:Notice;patch:(value:Partial<Notice>)=>void}){
+ const mount=React.useRef<HTMLDivElement>(null);
+ const [ready,setReady]=useState(false);
+ useEffect(()=>{
+  const Quill=(window as any).Quill,host=mount.current;
+  if(!Quill||!host)return;
+  const editor=document.createElement('div');
+  host.replaceChildren(editor);
+  const q=new Quill(editor,{theme:'snow',placeholder:'Write a message for employees…',
+   formats:['bold','italic','underline','list'],
+   modules:{toolbar:[['bold','italic','underline'],[{list:'bullet'},{list:'ordered'}],['clean']]}});
+  q.root.setAttribute('aria-label','Announcement text');
+  q.root.setAttribute('role','textbox');
+  q.root.setAttribute('aria-multiline','true');
+  const names=['Bold','Italic','Underline','Bullet list','Numbered list','Clear formatting'];
+  host.querySelectorAll('button').forEach((el,i)=>{el.title=names[i];el.setAttribute('aria-label',names[i])});
+  q.setContents(cleanOps(draft.body,draft.formatting),'silent');
+  q.history.clear();
+  const change=()=>patch({body:q.getText().slice(0,-1),formatting:q.getContents().ops});
+  q.on('text-change',change);setReady(true);
+  return ()=>{q.off('text-change',change);host.replaceChildren()};
+ },[]);
+ return <section className="space-y-2">
+  <div className="flex justify-between items-center"><b>Message</b>
+   <span className={draft.body.length>1800?'text-red-500':'text-sm opacity-75'}>{draft.body.length} / 1,800</span></div>
+  <style>{'.notice-editor .ql-toolbar.ql-snow{border-radius:12px 12px 0 0}.notice-editor .ql-container.ql-snow{border-radius:0 0 12px 12px;font:inherit;height:auto}.notice-editor .ql-editor{min-height:155px;max-height:420px;line-height:1.6}.notice-editor strong,.notice-editor b{font-weight:700}.notice-editor em{font-style:italic}.notice-editor u{text-decoration:underline}.notice-editor .ql-toolbar button{margin-right:5px}.dark .notice-editor .ql-toolbar.ql-snow,.dark .notice-editor .ql-container.ql-snow{border-color:#475569}.dark .notice-editor .ql-editor::before{color:#94a3b8}'}</style>
+  <div className="notice-editor rounded-xl bg-white dark:bg-slate-800" ref={mount}/>
+  {!ready&&<textarea aria-label="Announcement text" className={field+' w-full'} rows={5} value={draft.body}
+   onChange={e=>patch({body:e.target.value,formatting:null})}/>}
+ </section>
+}
+
+const categories=['Company meeting','General announcement','Training','HR memo','Policy update','Schedule change','Holiday advisory','Event','Payroll','Benefits','Deadline','Safety alert','Recognition'];
+function Composer({draft:d,patch,mine}:{draft:Notice;patch:(value:Partial<Notice>)=>void;mine:Notice[]}){
+ const options=[...new Set([...categories,...mine.map(n=>n.category).filter((v):v is string=>!!v)])];
+ const [custom,setCustom]=useState(d.category!==undefined&&d.category!==null&&!options.includes(d.category));
+ const input=field+' w-full block mt-1.5 font-normal text-base';
+ const label='block text-sm font-semibold min-w-0';
+ return <div className="grid lg:grid-cols-3 gap-6">
+  <div className="lg:col-span-2 min-w-0 space-y-5">
+   <div className="grid sm:grid-cols-2 gap-4">
+    <label className={label}>Announcement type
+     <select className={input} value={custom?'':d.category||'General announcement'} onChange={e=>{
+       setCustom(!e.target.value);patch({category:e.target.value});
+     }}>
+      {options.map(o=><option key={o}>{o}</option>)}<option value="">＋ Custom type…</option>
+     </select>
+    </label>
+    {custom&&<label className={label}>Custom type
+     <input className={input} maxLength={60} placeholder="e.g. Store briefing" value={d.category||''} onChange={e=>patch({category:e.target.value})}/>
+    </label>}
+    <label className={label+(custom?' sm:col-span-2':'')}>Title
+     <input className={input} maxLength={150} placeholder="Give your announcement a title" value={d.title} onChange={e=>patch({title:e.target.value})}/>
+    </label>
+   </div>
+   <div role="group" aria-label="Employee response">
+    <h3 className="font-semibold mb-2 text-sm">Employee response</h3>
+    <div className="grid sm:grid-cols-3 gap-2">
+     {[['meeting','RSVP','Attend or decline'],['ack','Acknowledge','Confirm receipt'],['info','Read only','No reply required']].map(([kind,title,hint])=>
+      <button type="button" key={kind} aria-pressed={d.kind===kind} onClick={()=>patch({kind})}
+       className={'rounded-xl border p-3 text-left text-sm '+(d.kind===kind?'border-indigo-500 bg-indigo-50 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200':'border-slate-300 dark:border-slate-600 hover:border-indigo-400')}>
+       <b>{d.kind===kind?'✓ ':''}{title}</b><span className="block text-xs mt-1 opacity-80">{hint}</span>
+      </button>)}
+    </div>
+   </div>
+   {d.kind==='meeting'&&<div className="grid sm:grid-cols-2 gap-4">
+    <label className={label}>Date &amp; time · Manila<input className={input} type="datetime-local" value={d.starts_at} onChange={e=>patch({starts_at:e.target.value})}/></label>
+    <label className={label}>Venue<input className={input} placeholder="Location or meeting link" maxLength={200} value={d.venue||''} onChange={e=>patch({venue:e.target.value})}/></label>
+    <label className="text-sm"><input type="checkbox" checked={d.paid} onChange={e=>patch({paid:e.target.checked})}/> Paid meeting time</label>
+    <label className="text-sm"><input type="checkbox" checked={d.reason_required} onChange={e=>patch({reason_required:e.target.checked})}/> Require a reason to decline</label>
+   </div>}
+   <MessageEditor draft={d} patch={patch}/>
+  </div>
+  <aside className="rounded-2xl p-4 bg-sky-100 dark:bg-slate-800 min-w-0 space-y-2 self-start text-sm">
+   <div className="flex justify-between gap-2 text-xs font-bold uppercase tracking-wider pb-2"><span>Telegram preview</span><span className="opacity-70">Draft</span></div>
+   <Summary n={d} preview/>
+   <div className="space-y-1 text-white text-center font-semibold" aria-hidden="true">
+    {d.kind!=='info'&&<div className="rounded-lg bg-emerald-700 py-2">{d.kind==='meeting'?'I’ll attend':'I acknowledge'}</div>}
+    {d.kind==='meeting'&&<div className="rounded-lg bg-sky-700 py-2">Unable to attend ↗</div>}
+    <div className="rounded-lg bg-slate-600 py-2">Open in HRIS ↗</div>
+   </div>
+   {d.kind==='meeting'&&<p className="pt-2 text-xs leading-5">Declining opens a private HRIS form. {d.reason_required?'A reason is required.':'A reason is optional.'}</p>}
+  </aside>
  </div>
 }
 function Reply({notice:n,decline,onReply}:{notice:Notice;decline:boolean;onReply:(choice:string,note?:string)=>void}){
@@ -76,7 +165,7 @@ export default function MeetingNotices(){
  },[detail?.id,detail?.state,busy]);
  async function edit(n?:Notice,copy=false){
   const roster:Person[]=await rpc('roster');reset();P(roster);
-  E(n?{...n,id:copy?undefined:n.id,revision:copy?undefined:n.revision,starts_at:copy?'':local(n.starts_at)}:empty);
+  E(n?{...n,category:n.category||(n.kind==='meeting'?'Company meeting':'General announcement'),id:copy?undefined:n.id,revision:copy?undefined:n.revision,starts_at:copy?'':local(n.starts_at)}:empty);
   I(n?.members?.filter(m=>!m.changed&&roster.some(u=>u.id===m.person)).map(m=>m.person)||[]);
   if(n?.members?.some(m=>m.changed))M('Changed accounts removed from selection. Review the current list.');
  }
@@ -118,24 +207,15 @@ export default function MeetingNotices(){
      onReply={(choice,reason)=>run(async()=>{await rpc('answer',{id:item.id,choice,reason});H(await rpc('home'));M('Response recorded.')})}/>)}
   </>}
   {draft&&<div className={stack}>
-   <div className="grid sm:grid-cols-2 gap-3">
-    <select aria-label="Response type" className={field} value={draft.kind} onChange={e=>E({...draft,kind:e.target.value})}>
-     <option value="meeting">Meeting RSVP</option><option value="ack">Acknowledgment</option><option value="info">Information only</option>
-    </select>
-    <input aria-label="Title" placeholder="Title" maxLength={150} className={field} value={draft.title} onChange={e=>E({...draft,title:e.target.value})}/>
-    {draft.kind==='meeting'&&<>
-     <label>Meeting time (Manila) <input className={field} type="datetime-local" value={draft.starts_at} onChange={e=>E({...draft,starts_at:e.target.value})}/></label>
-     <input aria-label="Venue" placeholder="Venue" maxLength={200} className={field} value={draft.venue||''} onChange={e=>E({...draft,venue:e.target.value})}/>
-     <label><input type="checkbox" checked={draft.paid} onChange={e=>E({...draft,paid:e.target.checked})}/> Paid meeting time</label>
-     <label><input type="checkbox" checked={draft.reason_required} onChange={e=>E({...draft,reason_required:e.target.checked})}/> Require a reason if unable to attend</label>
-    </>}
+   <Composer draft={draft} mine={home?.mine||[]} patch={value=>E(prev=>prev?{...prev,...value}:prev)}/>
+   <div className="border-t dark:border-slate-700 pt-5">
+    <h3 className="font-bold text-lg">Recipients</h3>
+    <p className="text-sm opacity-80">Select one or more business units, then adjust individual names. Employees on rest days are included.</p>
    </div>
-   <textarea aria-label="Announcement text" rows={5} className={field+' w-full'} placeholder="Message for employees" maxLength={1800} value={draft.body} onChange={e=>E({...draft,body:e.target.value})}/>
-   <h3 className="font-semibold">Business units · includes scheduled rest days</h3>
    <div className="flex flex-wrap gap-3"><button className={light} onClick={()=>I(people.map(u=>u.id))}>Select all</button><button className={light} onClick={()=>I([])}>Clear</button>
     {[...new Set(people.map(u=>u.unit))].map(unit=>{
       const group=people.filter(u=>u.unit===unit).map(u=>u.id),count=group.filter(id=>ids.includes(id)).length;
-      return <label key={unit} className={light}><input type="checkbox" checked={count===group.length} onChange={e=>I(changeUnit(ids,group,e.target.checked))}/> {unit} ({count}/{group.length})</label>
+      return <label key={unit} className={light+' cursor-pointer '+(count?'bg-indigo-50 dark:bg-indigo-950 border-indigo-500':'dark:border-slate-600')}><input type="checkbox" checked={count===group.length} onChange={e=>I(changeUnit(ids,group,e.target.checked))}/> {unit} ({count}/{group.length})</label>
     })}
    </div>
    <p>{ids.length} selected · {selected.filter(u=>u.channel!=='Linked').length} HRIS only · Everyone receives an HRIS notice upon release.</p>
@@ -144,8 +224,8 @@ export default function MeetingNotices(){
     <input type="checkbox" checked={ids.includes(u.id)} onChange={e=>I(changeUnit(ids,[u.id],e.target.checked))}/>
     <b>{u.name}</b> {u.unit} · {u.role} {u.shared&&' · Verify shared employee number'}<span className="ml-auto">{u.channel}</span>
    </label>)}</div>
-   <button className={button} disabled={!ids.length||!draft.title.trim()||!draft.body.trim()||(draft.kind==='meeting'&&(!draft.starts_at||!draft.venue?.trim()))}
-    onClick={()=>run(()=>update('save',{id:draft.id,revision:draft.revision,title:draft.title,body:draft.body,kind:draft.kind,venue:draft.venue,paid:draft.paid,
+   <button className={button} disabled={!ids.length||!draft.category?.trim()||draft.body.length>1800||!draft.title.trim()||!draft.body.trim()||(draft.kind==='meeting'&&(!draft.starts_at||!draft.venue?.trim()))}
+    onClick={()=>run(()=>update('save',{id:draft.id,revision:draft.revision,category:draft.category?.trim(),formatting:draft.formatting??null,title:draft.title,body:draft.body,kind:draft.kind,venue:draft.venue,paid:draft.paid,
     starts_at:instant(draft.starts_at),reason_required:draft.reason_required,ids}))}>Save private draft &amp; review</button>
   </div>}
   {n&&<>
