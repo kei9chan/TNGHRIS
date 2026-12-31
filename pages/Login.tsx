@@ -4,6 +4,8 @@ import { useAuth } from '../hooks/useAuth';
 import { DeviceConflictError, SupabaseAuthError } from '../context/AuthContext';
 import { recognitionLetterDestination } from '../services/recognitionLetterLinks';
 import { DASHBOARD_PENDING_APPROVALS } from '../services/approvalNavigation';
+import { rememberedEmail, forgetEmail, withLoginPreference } from '../services/loginStorage';
+import { useInstallOffer } from '../hooks/useInstallOffer';
 import GoogleIcon from '../components/icons/GoogleIcon';
 
 const FloatingIcon: React.FC<{ children: React.ReactNode; delay?: string; className?: string }> = ({ children, delay = '0s', className = '' }) => (
@@ -16,9 +18,10 @@ const FloatingIcon: React.FC<{ children: React.ReactNode; delay?: string; classN
 );
 
 const Login: React.FC = () => {
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(rememberedEmail);
+  const showInstall = useInstallOffer();
   const [password, setPassword] = useState('');
-  const [rememberMe, setRememberMe] = useState(false);
+  const [rememberMe, setRememberMe] = useState(Boolean(email));
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
@@ -87,9 +90,7 @@ const Login: React.FC = () => {
     setIsLoading(true);
 
     try {
-      // 🔑 THIS is the important part – actually call login(...)
-      const loggedInUser = await login(email, password);
-
+      const loggedInUser = await withLoginPreference(rememberMe, email, () => login(email, password));
 
       // The verified user effect redirects without another session read.
       if (!loggedInUser) {
@@ -120,7 +121,7 @@ const Login: React.FC = () => {
     setIsLoading(true);
 
     try {
-      const loggedInUser = await forceLogin(email, password);
+      const loggedInUser = await withLoginPreference(rememberMe, email, () => forceLogin(email, password));
       // The verified user effect redirects without another session read.
       if (!loggedInUser) {
         setError('Your account access could not be loaded. Please contact HRIS support.');
@@ -338,11 +339,13 @@ const Login: React.FC = () => {
 
           <form className="space-y-6" onSubmit={handleSubmit}>
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-2">
+              <label htmlFor="email" className="block text-sm font-semibold text-gray-700 mb-2">
                 Email Address
               </label>
               <input
                 id="email"
+                name="email"
+                autoComplete="username"
                 type="email"
                 required
                 value={email}
@@ -352,11 +355,13 @@ const Login: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-2">
+              <label htmlFor="password" className="block text-sm font-semibold text-gray-700 mb-2">
                 Password
               </label>
               <input
                 id="password"
+                name="password"
+                autoComplete="current-password"
                 type="password"
                 required
                 value={password}
@@ -374,7 +379,11 @@ const Login: React.FC = () => {
                     type="checkbox"
                     className="sr-only"
                     checked={rememberMe}
-                    onChange={(e) => setRememberMe(e.target.checked)}
+                    disabled={isLoading}
+                    onChange={(e) => {
+                      setRememberMe(e.target.checked);
+                      if (!e.target.checked) forgetEmail();
+                    }}
                   />
                   <div
                     className={`block w-10 h-6 rounded-full transition-colors ${
@@ -501,7 +510,7 @@ const Login: React.FC = () => {
           </div>
 
           <div className="mt-8 text-center">
-            <a href="/install" className="mb-3 inline-block min-h-11 py-3 text-sm font-semibold text-violet-600 underline">Add HRIS to your phone · iPhone / Android</a>
+            {showInstall && <a href="/install" className="mb-3 inline-block min-h-11 py-3 text-sm font-semibold text-violet-600 underline">Add HRIS to your phone · iPhone / Android</a>}
             <p className="text-gray-500 text-sm">
               New Employee?{' '}
               <Link

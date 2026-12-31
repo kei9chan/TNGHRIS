@@ -24,6 +24,7 @@ function fixture() {
   const module={exports:{}};
   vm.runInNewContext(transpile(process.env.AUTH_CONTEXT_SOURCE || 'context/AuthContext.tsx'),{...common,exports:module.exports,require:name=>{
     if(name==='react')return {...react,default:react};
+    if(name.endsWith('/businessUnitName.ts'))return {businessUnitName:unit=>unit};
     if(name.endsWith('/phonePushService'))return {detachPhoneOnLogout:async()=>{}};
     if(name.endsWith('/types'))return {Role:{Employee:'Employee',Admin:'Admin'}};
     if(name.endsWith('/performanceTelemetry'))return {recordAuthStageTiming(){}};
@@ -83,8 +84,13 @@ await assert.rejects(f.render().login('a@example.invalid','test-only-password'),
 f.bootstrap.resolve({data:f.profile,error:null});await signingIn;await flush();
 assert.equal(f.render().user.id,'employee-a');assert.equal(f.counts().bootstrapCalls,1);
 
+// An unrelated tab's temporary account must never hydrate against this tab's tokens.
+f.render();const beforeOtherTab=f.counts().bootstrapCalls;
+f.event('SIGNED_IN',{user:{id:'another-tab'}});await f.advance(0);
+assert.equal(f.render().user,null);assert.equal(f.counts().bootstrapCalls,beforeOtherTab);
+
 // Switching accounts cannot retain the old user's access on a network failure.
-f.render();f.bootstrap=deferred();f.event('SIGNED_IN',{user:{id:'auth-b'}});await f.advance(0);
+f.render();f.session={user:{id:'auth-b'}};f.bootstrap=deferred();f.event('SIGNED_IN',f.session);await f.advance(0);
 assert.equal(f.render().user,null);await f.advance(12000);assert.equal(f.render().user,null);assert.equal(f.render().loading,false);
 
 // Ordinary concurrent reads share a request; explicit access changes force a fresh read.
