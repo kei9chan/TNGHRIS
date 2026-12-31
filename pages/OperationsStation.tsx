@@ -23,8 +23,8 @@ import { operationsMainViews, operationsToolViews, workspaceLinks, workspaceSele
 import {latestVersion} from '../modules/operations/creation';
 import TemplateEditor from '../modules/operations/TemplateEditor';
 import AssignmentEditor from '../modules/operations/AssignmentEditor';
-import ChecklistImport from '../modules/operations/ChecklistImport';
-import { exportChecklistSample } from '../modules/operations/checklistImport';
+import ChecklistImport from '../modules/operations/ChecklistImport.tsx';
+import { exportChecklistSample } from '../modules/operations/checklistImport.ts';
 import AutomationWorkspace from '../modules/operations/AutomationWorkspace';
 import MaintenanceWorkspace from '../modules/operations/MaintenanceWorkspace';
 import EventWorkspace from '../modules/operations/EventWorkspace';
@@ -141,6 +141,7 @@ export default function OperationsStation() {
           <div className="flex w-full min-w-0 items-end gap-3 xl:flex-1 xl:border-l xl:pl-5 dark:border-slate-700" ref={setInventoryHeader}>{!inventoryView&&<>{tab!=='Checklist Results'&&<UnitPicker units={data?.units||[]} value={unit} onChange={switchUnit}/>}<button className={buttonClass} disabled={loading||busy} onClick={()=>void load(tab==='Disposal Check'||tab===bodInboxView)}>Refresh</button></>}</div>
         </header>
         <nav aria-label="Operations workspaces" className="flex flex-wrap gap-2 border-b border-slate-200 bg-violet-50/60 px-4 py-4 sm:px-6 dark:border-slate-700 dark:bg-slate-800/40">
+          {hasLibraries&&<button type="button" className={tab==='Checklist Library'?primaryClass:buttonClass} onClick={()=>navigate('Checklist Library')}>Open checklists</button>}
           {workspaceLinks(pulseAccess,inventoryAccess||inventoryView,unit||user?.businessUnitId,boardAccess).map(link=>{
             const active=workspaceSelected(link.path,'/operations',searchParams.toString());
             const classes=(active?primaryClass:buttonClass)+' inline-flex items-center justify-center text-center';
@@ -208,7 +209,10 @@ export default function OperationsStation() {
       {mainTabs.map(view=><button key={view} type="button" aria-current={tab===view?'page':undefined} onClick={()=>navigate(view)} className={`flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold ${tab===view?'text-violet-700 dark:text-violet-300':'text-slate-500 dark:text-slate-400'}`}><OpsIcon name={view} className="h-6 w-6"/>{view}</button>)}
     </nav>
     {!inventoryView&&tab!=='Disposal Check'&&tab!==bodInboxView&&tab!==rewardSettingsView&&canEdit&&!loading&&<button aria-label="Create an operational task" title="Create task" className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-[#3d1952] text-3xl font-light text-white shadow-xl hover:bg-violet-800 lg:bottom-28" onClick={()=>void openEditor('task')}>+</button>}
-    {data&&importing&&<ChecklistImport unit={unit} unitName={selection?.name||'TNG Master Library'} onClose={()=>setImporting(false)} onSaved={()=>load()}/>}
+    {data&&importing&&!loading&&tab==='Checklist Library'&&<ChecklistImport unit={unit} workspace={data}
+      onChoose={id=>{switchUnit(id);setImporting(true);}}
+      onClose={()=>setImporting(false)}
+      onSaved={async(count,published)=>{setQuery('');setLibraryFilter('All');setMessage(count+' checklists '+(published?'published':'saved as drafts')+' in '+(selection?.name||'TNG Master Library')+'.');await load();}}/>}
     {data&&editor&&<TemplateEditor workspace={resources||data} unit={editor.template?(editor.template.business_unit_id||''):unit} kind={editor.kind} template={editor.template} onClose={()=>{setEditor(null);setResources(null);}} onSaved={()=>load()}/>}
     {data&&assign!==null&&<AssignmentEditor allowTest={[user?.role,...(user?.roles||[])].some(r=>String(r)==='Admin')} workspace={resources||data} unit={unit} initialVersion={assign} onClose={()=>{setAssign(null);setResources(null);}} onSaved={()=>load()}/>}
     {opening&&!detail&&<Modal isOpen onClose={closeDetail} title="Opening checklist…" viewportFit><p role="status" className="py-8 text-center text-slate-500">Loading checklist…</p></Modal>}
