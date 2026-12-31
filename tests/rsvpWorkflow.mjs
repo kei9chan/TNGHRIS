@@ -63,7 +63,9 @@ test('callback refuses mismatched senders, groups, forwarded messages, bots and 
   await webhook.replyToMeeting({...base,...patch},record);
  }
  assert.equal(calls,0);
- assert.equal((await webhook.replyToMeeting(base,record)).method,'answerCallbackQuery');
+ assert.equal((await webhook.replyToMeeting(base,record)).ok,true);
+ assert.equal(requests.at(-1).show_alert,true);
+ assert.match(requests.at(-1).text,/confirmed as attending/);
  assert.equal(calls,1);
 });
 test('render HRIS page and validate private draft gating and employee forms with mocked RPCs',async()=>{
@@ -113,4 +115,60 @@ test('explicit private meeting test retains live response actions, ordinary test
  assert.deepEqual(msg.reply_markup.inline_keyboard.slice(0,2).map(r=>r[0].style),['success','primary']);
  assert.match(bot.telegramMessage({...job,chat_id:'-1'}),/connection is working/);
  assert.match(bot.telegramMessage({...job,payload:{}}),/connection is working/);
+});
+
+test('private RSVP acknowledges after save and edits the same card, including on retry',async()=>{
+ const url='https://hris.thenextperience.com'+path;
+ const q={data:'rsvp:'+id,id:'private',from:{id:100},message:{chat:{type:'private',id:100},
+  message_id:51,text:'Team',entities:[{type:'bold',offset:0,length:4}],reply_markup:{inline_keyboard:[
+   [{text:'Attend',callback_data:'rsvp:'+id}],[{url:url+'&reply=unable'}],[{url}]]}}};
+ for(const outcome of ['attending','ack','unable',null,'retry']){
+  const calls=[];
+  const api=async(method,body)=>{calls.push({method,body});return true};
+  const save=async()=>{assert.equal(calls.length,0);if(outcome==='retry')throw Error('transient');return outcome};
+  await webhook.replyToMeeting(q,save,api);
+  const [{method,body},change]=calls;
+  assert.equal(method,'answerCallbackQuery');
+  assert.equal(body.show_alert,true);
+  assert.equal(body.callback_query_id,q.id);
+  if(outcome==='attending'||outcome==='ack'){
+   assert.equal(change.method,'editMessageText');
+   assert.equal(change.body.message_id,51);
+   assert.equal(change.body.chat_id,100);
+   assert.deepEqual(change.body.entities,q.message.entities);
+   assert.equal(change.body.text,'Team\n\n'+body.text);
+   assert.equal(change.body.reply_markup.inline_keyboard[0][0].url,url);
+   assert.equal(change.body.reply_markup.inline_keyboard.length,outcome==='attending'?2:1);
+   await webhook.replyToMeeting(q,async()=>outcome,api);
+   assert.deepEqual(calls[3],change);
+  }else{
+   assert.equal(calls.length,1);
+   assert.doesNotMatch(body.text,/✅/);
+  }
+ }
+ const fallback=[];
+ const response=await webhook.replyToMeeting(q,async()=>'attending',async method=>{
+  fallback.push(method);return method==='editMessageReplyMarkup'
+ });
+ assert.equal(response.method,'answerCallbackQuery');
+ assert.deepEqual(fallback,['answerCallbackQuery','editMessageText','editMessageReplyMarkup']);
+});
+test('signed setup preserves current webhook, queued messages and all other events',async()=>{
+ const setup=compile('server/telegramRsvpSetup.ts',{'./telegram.js':{webhookSecret:()=>'stub'}});
+ const info={url:'https://hris.thenextperience.com/api/phone-push?telegram=webhook',max_connections:20,allowed_updates:['message','edited_message']};
+ const calls=[];
+ const api=async(method,body)=>{
+  if(method==='getWebhookInfo')return info;
+  assert.equal(method,'setWebhook');calls.push(body);info.allowed_updates=body.allowed_updates;
+ };
+ assert.equal((await setup.meetingSubscription(false,api)).callbacks,'disabled');
+ assert.equal(calls.length,0);
+ for(let i=0;i<2;i++)assert.equal((await setup.meetingSubscription(true,api)).callbacks,'enabled');
+ assert.deepEqual(calls,[{url:info.url,max_connections:20,secret_token:'stub',drop_pending_updates:false,
+  allowed_updates:['message','edited_message','callback_query']}]);
+ info.allowed_updates=[];
+ assert.equal((await setup.meetingSubscription(true,api)).callbacks,'enabled');
+ info.url='https://example.com';
+ assert.equal((await setup.meetingSubscription(true,api)).callbacks,'unrecognized target');
+ assert.equal(calls.length,1);
 });
