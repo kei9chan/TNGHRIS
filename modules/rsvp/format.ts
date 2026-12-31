@@ -39,9 +39,14 @@ function messageParts(body:string,value:unknown){
  return parts;
 }
 
-export function presentation(n:{title?:string;message?:string;category?:string;kind?:string;starts_at?:string|null;venue?:string;paid?:boolean;audience?:string;formatting?:unknown}){
+export function presentation(n:{employer?:string|null;title?:string;message?:string;category?:string;kind?:string;starts_at?:string|null;venue?:string;paid?:boolean;audience?:string;formatting?:unknown}){
  const parts:Op[]=[];
  const add=(insert:string,bold=false)=>parts.push({insert,attributes:bold?{bold:true}:{}});
+ if(n.employer){
+  add(n.kind==='meeting'?'MEETING CALLED BY YOUR EMPLOYER\n':'NOTICE FROM YOUR EMPLOYER\n');
+  add(n.employer,true);
+  add('\nHuman Resources\n\n');
+ }
  if(n.audience&&n.audience!=='initial')add('Reminder\n',true);
  add(n.title||'Announcement title',true);
  if(n.category)add('\n'+n.category);
@@ -53,7 +58,7 @@ export function presentation(n:{title?:string;message?:string;category?:string;k
    add('\n🕒  ');
    add(date.toLocaleTimeString('en-US',{timeZone,hour:'numeric',minute:'2-digit',hour12:true})+' · Manila time',true);
   }else add('\n\n📅  Date and time');
-  add('\n📍  ');add(n.venue||'Venue',true);
+  add('\n📍  Venue · ');add(n.venue||'Venue',true);
   if(n.paid)add('\nPaid meeting time',true);
  }
  add('\n\n');

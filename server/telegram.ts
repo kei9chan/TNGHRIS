@@ -57,9 +57,9 @@ export function telegramMessage(job: any): string {
     const label = job.payload?.incident_type === 'food_drink' ? 'Food or drink report' : 'Theft report';
     const timing = job.category === 'theft_live' ? 'Urgent · Live incident' :
       job.payload?.reminder ? 'Reminder · Earlier incident' : 'Earlier incident';
-    return `TNG HRIS — ${label}\n${timing}\n\nOpen the private BOD inbox to review and acknowledge this report.`;
+    return `HR Notices — ${label}\n${timing}\n\nOpen the private BOD inbox to review and acknowledge this report.`;
   }
-  if (job.kind === 'test') return 'TNG HRIS: Your Telegram connection is working.';
+  if (job.kind === 'test') return 'HR Notices: Your Telegram connection is working.';
   if (job.category === 'loan_ack') {
     if (job.payload?.supplement === true) return 'HRIS — New signature needed\n\nPlease review and sign the approved loan supplement. Your original acknowledgment stays on file. Report any discrepancy to Finance before signing.';
     if (job.payload?.again === true) return 'HRIS — New signature needed\n\nPlease review and sign the revised loan acknowledgment. Your earlier signed copy stays on file. Report any discrepancy to Finance before signing.';
@@ -74,14 +74,14 @@ export function telegramMessage(job: any): string {
     const clean=(value:unknown,max:number)=>typeof value==='string'?value.replace(/[\r\n\u0000-\u001f]/g,' ').slice(0,max):'';
     const start=/^\d{4}-\d{2}-\d{2}$/.test(p.start||'')?p.start:'';
     const end=/^\d{4}-\d{2}-\d{2}$/.test(p.end||'')?p.end:'';
-    return ['TNG HRIS — On-call approval needed',clean(p.unit,100),start?`Coverage: ${start}${end&&end!==start?` to ${end}`:''}`:'',p.reference?`Request: ${clean(p.reference,8)}`:'','This request is awaiting your approval.'].filter(Boolean).join('\n');
+    return ['HR Notices — On-call approval needed',clean(p.unit,100),start?`Coverage: ${start}${end&&end!==start?` to ${end}`:''}`:'',p.reference?`Request: ${clean(p.reference,8)}`:'','This request is awaiting your approval.'].filter(Boolean).join('\n');
   }
   if (job.category === 'approval_digest') {
     const labels:Record<string,string>={leave:'Leave',wfh:'Work from home',overtime:'Overtime',manpower:'On-call requests',nte:'HR notices',nod:'HR decisions',pan:'Personnel actions',requisition:'Job requisitions',offer:'Job offers',asset:'Equipment requests',award:'Awards',benefit:'Benefits',pay_package:'Pay packages',account_deletion:'Account requests'};
     let total=0;
     const lines=Object.entries(p).filter(([,n])=>count(n)>0).map(([key,n])=>{total+=count(n);return `• ${labels[key]||'Other approvals'}: ${count(n)}`;});
     const heading=job.path==='/approvals?digest=evening'?'6 PM approvals update':'Morning approvals';
-    return `TNG HRIS — ${heading}\n\n${total} request${total===1?'':'s'} awaiting your approval:\n${lines.join('\n')}\n\nOpen Pending Approvals on your dashboard:\n${telegramUrl(dashboardApprovalsPath)}`;
+    return `HR Notices — ${heading}\n\n${total} request${total===1?'':'s'} awaiting your approval:\n${lines.join('\n')}\n\nOpen Pending Approvals on your dashboard:\n${telegramUrl(dashboardApprovalsPath)}`;
   }
   if (['task_assigned','task_due','task_overdue','task_escalation'].includes(job.category)) {
     const clean=(value:unknown,max:number)=>typeof value==='string'?value.replace(/[\r\n\u0000-\u001f]/g,' ').slice(0,max):'';
@@ -92,7 +92,7 @@ export function telegramMessage(job: any): string {
       : p.escalated===true
         ? '🚩 This task has been escalated to your business unit manager for follow-up.'
         : `⚠️ If this task remains incomplete one hour after its deadline, it will automatically escalate to your business unit manager for follow-up.${escalateAt?` Escalation time: ${escalateAt}.`:''}`;
-    return [`TNG HRIS — ${heading[job.category]}`,clean(p.title,100)||'Assigned task or checklist',p.reference?`Ref: ${clean(p.reference,8)}`:'',job.category==='task_escalation'&&p.assignee?`Assigned to: ${clean(p.assignee,80)}`:'',due?`Due: ${due}`:'','',warning,'','Complete and submit your work in HRIS. Opening this message does not mark the task complete.'].filter(x=>x!=='').join('\n');
+    return [`HR Notices — ${heading[job.category]}`,clean(p.title,100)||'Assigned task or checklist',p.reference?`Ref: ${clean(p.reference,8)}`:'',job.category==='task_escalation'&&p.assignee?`Assigned to: ${clean(p.assignee,80)}`:'',due?`Due: ${due}`:'','',warning,'','Complete and submit your work in HRIS. Opening this message does not mark the task complete.'].filter(x=>x!=='').join('\n');
   }
   const templates: Record<string,string> = {
     hr_service_assigned:'You have HR notices to serve in person. Open your dashboard to see your assignments.',
@@ -135,12 +135,12 @@ export function telegramMessage(job: any): string {
     const remaining=Math.max(0,count(p.task_total)-tasks.length);
     const agenda=taskLines.length?`\n\nYour assigned tasks (earliest deadlines first):\n${taskLines.join('\n')} ${remaining?`\n+ ${remaining} more — view the full list in HRIS.`:''}\n\n⚠️ Tasks still incomplete one hour after their deadline automatically escalate to your business unit manager for follow-up.`:'';
     const heading=job.path==='/notifications?view=actions&period=evening'?'6 PM work update':'Morning work summary';
-    return `TNG HRIS — ${heading}\n\n${lines.join('\n')}${agenda}\n\nOpen Pending Approvals on your dashboard:\n${telegramUrl(dashboardApprovalsPath)}`;
+    return `HR Notices — ${heading}\n\n${lines.join('\n')}${agenda}\n\nOpen Pending Approvals on your dashboard:\n${telegramUrl(dashboardApprovalsPath)}`;
   }
   let message = templates[job.category] || 'You have a new notification. Sign in to HRIS to review it.';
   if (due && ['task_assigned','task_due','task_overdue','nte_due'].includes(job.category)) message += `\nDue: ${due}.`;
   if (['attendance_missing','evaluation_due'].includes(job.category) && /^\d{4}-\d{2}-\d{2}$/.test(p.date || '')) message += `\n${job.category === 'evaluation_due' ? 'Due date' : 'Work date'}: ${p.date}.`;
-  return `TNG HRIS: ${message}`;
+  return `HR Notices: ${message}`;
 }
 export type TelegramDelivery = {status:'sent'|'blocked'|'retry'; retry_after?:number};
 export async function telegramSend(chatId: string, text: string, path: string = '/notifications', buttonText: string = 'Open in HRIS', options:{cycle?:string;reply?:boolean;rsvp?:{id:string;kind:string;confirmed:boolean;entities?:Entity[]}}={}): Promise<TelegramDelivery> {
