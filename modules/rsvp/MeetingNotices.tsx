@@ -91,23 +91,31 @@ export default function MeetingNotices(){
  const selected=people.filter(p=>ids.includes(p.id));
  const filtered=rows.filter(r=>matches(r.name)&&(!filter||(r.response||'pending')===filter)&&(!unit||unit===r.unit_name)&&(!channel||channel===r.channel));
  const manager=home?.manager;
+ const drafts=home?.mine.filter(item=>item.state==='draft')||[];
+ const released=home?.mine.filter(item=>item.state!=='draft')||[];
+ const noticeRow=(item:Notice)=><button key={item.id} type="button" className="flex flex-wrap justify-between w-full text-left border-t py-3 gap-2" onClick={()=>run(()=>open(item.id!))}>
+  <b>{item.title}</b><span>{item.total} recipients · {item.release_locked?'Locked draft':item.state}{item.send_at?' · '+fmt(item.send_at):''} ›</span>
+ </button>;
  if(!manager&&!home?.inbox.length&&!message&&!requested)return null;
  return <fieldset disabled={busy} className="min-w-0 space-y-4 text-slate-800 dark:text-slate-100">
   <div className="flex flex-wrap gap-2 items-center">
    <h2 className="font-bold text-xl mr-auto">Announcements &amp; RSVP</h2>
-   {draft||n?<button className={light} onClick={()=>{reset();M('')}}>Back to list</button>:manager&&<button className={button} onClick={()=>run(()=>edit())}>New notice or meeting</button>}
+   {draft||n?<button className={light} onClick={()=>{reset();M('')}}>Back to list</button>:manager&&<button className={button} onClick={()=>run(()=>edit())}>New announcement or meeting</button>}
   </div>
   {message&&<p role="alert" className="sticky top-16 z-10 bg-indigo-50 text-indigo-950 rounded-lg p-3">{message}</p>}
   {!draft&&!n&&<>
+   {manager&&<section id="my-drafts" className={stack+" bg-indigo-50/50 dark:bg-slate-800"}>
+    <h3 className="font-semibold text-lg">My drafts ({drafts.length})</h3>
+    <p className="text-sm">Only you can see your drafts. Saving a draft does not send or schedule it.</p>
+    {drafts.map(noticeRow)}
+   </section>}
+   {manager&&released.length>0&&<section className={stack}>
+    <h3 className="font-semibold">Scheduled and sent</h3>
+    {released.map(noticeRow)}
+   </section>}
    {home?.inbox.slice().sort((a,b)=>Number(b.id===requested)-Number(a.id===requested)).map(item=>
     <Reply key={item.id+String(item.answered_at)} notice={item} decline={item.id===requested&&query.get('reply')==='unable'}
      onReply={(choice,reason)=>run(async()=>{await rpc('answer',{id:item.id,choice,reason});H(await rpc('home'));M('Response recorded.')})}/>)}
-   {manager&&<div className={stack}><h3 className="font-semibold">My notices and reusable drafts</h3>
-    {!home?.mine.length&&<p>Create a notice and save it as a draft to reuse it.</p>}
-    {home?.mine.map(item=><button key={item.id} className="flex flex-wrap justify-between w-full text-left border-t py-3 gap-2" onClick={()=>run(()=>open(item.id!))}>
-     <b>{item.title}</b><span>{item.total} recipients · {item.release_locked?'Locked draft':item.state}{item.send_at?' · '+fmt(item.send_at):''} ›</span>
-    </button>)}
-   </div>}
   </>}
   {draft&&<div className={stack}>
    <div className="grid sm:grid-cols-2 gap-3">

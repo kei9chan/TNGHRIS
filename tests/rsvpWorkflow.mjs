@@ -70,9 +70,9 @@ test('render HRIS page and validate private draft gating and employee forms with
  const React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
  const notice={id,title:'Sample notice',venue:'Sample venue',body:'Example body',state:'draft',kind:'meeting',paid:true,
  starts_at:'2030-02-04T01:00:00.000Z',members:[{name:'Visible',person:'r',unit_name:'Alpha',channel:'Not linked'}]};
- for(const mode of ['locked','draft','respond','decline','editor','tracker','empty']){
-  const isManager=['locked','draft','editor','tracker'].includes(mode);
-  const states=[{manager:isManager,mine:[],inbox:isManager||mode==='empty'?[]:[{...notice,state:'sent',reason_required:true}]},
+ for(const mode of ['owner','other','locked','draft','respond','decline','editor','tracker','empty']){
+  const isManager=['owner','other','locked','draft','editor','tracker'].includes(mode);
+  const states=[{manager:isManager,mine:mode==='owner'?[{...notice,release_locked:true,total:2}]:[],inbox:isManager||mode==='empty'?[]:[{...notice,state:'sent',reason_required:true}]},
    mode==='locked'?{...notice,release_locked:true}:mode==='draft'?notice:mode==='tracker'?{...notice,state:'sent',sent_at:'2026-01-01'}:undefined,
    mode==='editor'?{...notice,starts_at:'2030-02-04T09:00'}:undefined];
   const Fake={...React,useEffect:()=>{},useState:v=>[states.length?states.shift():v,()=>{}]};
@@ -81,6 +81,8 @@ test('render HRIS page and validate private draft gating and employee forms with
    '../../services/supabaseClient':{supabase:{rpc:()=>assert.fail('render cannot submit')}},'./logic':logic
   });
   const html=renderToStaticMarkup(React.createElement(view.default));
+  if(mode==='owner')assert.ok(html.includes('My drafts (1)')&&html.includes('Locked draft')&&html.includes('Sample notice'));
+  if(mode==='other')assert.ok(html.includes('My drafts (0)')&&!html.includes('Sample notice'));
   if(mode==='locked'){
    assert.ok(html.includes('Release locked')&&html.includes('Edit recipients'));
    for(const label of ['Send now','Schedule release','Add optional reminder','Duplicate as draft','Remind all pending'])assert.ok(!html.includes(label));

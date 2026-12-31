@@ -172,12 +172,15 @@ const Announcements: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-wrap gap-3 justify-between items-center">
                 <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Announcements</h1>
                 <a className="text-sm underline" href="/acknowledgments/manage">Mandatory acknowledgment publishing and report</a>
-                {canManage && <Button onClick={handleNewAnnouncement}>New Announcement</Button>}
             </div>
             <MeetingNotices key={user?.id} />
+            {canManage && <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                <p className="text-sm text-gray-600 dark:text-gray-300">Classic announcements post immediately. Use RSVP above to save a private draft or select multiple units.</p>
+                <Button variant="secondary" onClick={handleNewAnnouncement}>Classic post</Button>
+            </div>}
             {isEditingDesc ? (
                 <div className="p-4 border rounded-lg bg-gray-50 dark:bg-slate-800/50 dark:border-slate-700 space-y-4">
                     <RichTextEditor

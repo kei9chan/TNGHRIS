@@ -24,6 +24,21 @@ begin
  assert details->>'state'='draft' and jsonb_array_length(details->'members')=3;
  assert not exists(select from rsvp_test.notifications) and not exists(select from rsvp_test.jobs);
  assert not exists(select from rsvp_test.rsvp_timers);
+ -- A recipient with the same publishing privileges cannot see or change a colleague's draft.
+ update rsvp_test.hris_users set role='HR Manager' where id=coworker;
+ insert into rsvp_test.user_roles values(coworker,rid,true,'GLOBAL');
+ perform set_config('test.actor',coworker::text,true);
+ assert rsvp_test.rsvp_manager(coworker);
+ assert rsvp_test.announcement_rsvp('home')->'mine'='[]'::jsonb;
+ assert rsvp_test.announcement_rsvp('home')->'inbox'='[]'::jsonb;
+ begin perform rsvp_test.announcement_rsvp('detail',args);assert false;exception when insufficient_privilege then null;end;
+ begin perform rsvp_test.announcement_rsvp('save',draft||args);assert false;exception when insufficient_privilege then null;end;
+ begin perform rsvp_test.announcement_rsvp('publish',args||'{"confirm":"RELEASE"}');assert false;exception when insufficient_privilege then null;end;
+ begin perform rsvp_test.announcement_rsvp('schedule',args||'{"confirm":"RELEASE"}');assert false;exception when insufficient_privilege then null;end;
+ begin perform rsvp_test.announcement_rsvp('unlock',args||'{"confirm":"UNLOCK"}');assert false;exception when insufficient_privilege then null;end;
+ perform set_config('test.actor',manager::text,true);
+ assert jsonb_array_length(rsvp_test.announcement_rsvp('home')->'mine')=1;
+ assert not exists(select from rsvp_test.jobs);
  begin perform rsvp_test.announcement_rsvp('publish',args);raise exception 'missing confirmation accepted';
  exception when others then assert sqlerrm='Review required';end;
  perform set_config('test.actor',person::text,true);
