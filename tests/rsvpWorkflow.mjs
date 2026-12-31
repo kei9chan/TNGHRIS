@@ -172,3 +172,46 @@ test('signed setup preserves current webhook, queued messages and all other even
  assert.equal((await setup.meetingSubscription(true,api)).callbacks,'unrecognized target');
  assert.equal(calls.length,1);
 });
+
+test('one shared notice renders one employer per account across multiple units',async()=>{
+ const notice={kind:'meeting',title:'Team huddle',venue:'Office',message:'Welcome',starts_at:'2030-02-04T01:00:00Z'};
+ const people=[{person:'one',employer:'North Inc.',employer_source:'payroll'},
+ {person:'two',employer:'South Corp.',employer_source:'individual'},
+ {person:'three',employer:'North Inc.',employer_source:'review'}];
+ assert.deepEqual(logic.employerCounts(people),[['North Inc.',2],['South Corp.',1]]);
+ assert.deepEqual(logic.reviewedEmployers(people).two,['South Corp.','individual']);
+ for(const person of people){
+  const job={id,category:'rsvp',kind:'notification',chat_id:'100',path,payload:{...notice,employer:person.employer}};
+  await bot.drainTelegram(id,async op=>op==='claim'?[job]:null,bot.telegramSend,async()=>{});
+  const msg=requests.at(-1);
+  assert.ok(msg.text.startsWith('MEETING CALLED BY YOUR EMPLOYER\n'+person.employer+'\nHuman Resources'));
+  assert.ok(msg.text.includes('Venue · Office'));
+  const first=msg.entities[0];
+  assert.equal(msg.text.slice(first.offset,first.offset+first.length),person.employer);
+  assert.ok(!msg.text.includes(person.employer==='North Inc.'?'South Corp.':'North Inc.'));
+  assert.ok(!msg.text.includes('TNG HRIS'));
+ }
+ const {renderToStaticMarkup}=require('react-dom/server'),React=require('react');
+ const detail={...notice,body:notice.message,employer:'North Inc.',state:'sent',id,reason_required:true};
+ const states=[{manager:false,mine:[],inbox:[detail]}];
+ const Fake={...React,useEffect:()=>{},useState:v=>[states.length?states.shift():v,()=>{}]};
+ const view=compile('modules/rsvp/MeetingNotices.tsx',{react:{...Fake,default:Fake},'react-router-dom':{useLocation:()=>({search:'?rsvp='+id+'&reply=unable'})},
+   '../../services/supabaseClient':{},'./logic':logic,'./format':format});
+ const html=renderToStaticMarkup(React.createElement(view.default));
+ assert.ok(html.includes('Private response for North Inc.')&&html.includes('Meeting called by your employer'));
+ assert.ok(!html.includes('South Corp.'));
+});
+test('name maintenance checks identity, is idempotent and preserves the bot handle',async()=>{
+ const setup=compile('server/telegramRsvpSetup.ts',{'./telegram.js':{}});
+ const names={'':'Old name',en:'Old name',tl:''};
+ const writes=[];
+ const api=async(method,opts)=>{
+  if(method==='getMe')return {is_bot:true,username:'TNGHRIS_BOT'};
+  if(method==='getMyName')return {name:names[opts.language_code]};
+  assert.equal(method,'setMyName');writes.push(opts);names[opts.language_code]=opts.name;
+ };
+ await setup.noticeBotName(false,api);assert.equal(writes.length,0);
+ for(let i=0;i<2;i++)assert.equal((await setup.noticeBotName(true,api)).names.default,'HR Notices');
+ assert.deepEqual(writes.map(r=>r.language_code),['','en']);
+ assert.equal((await setup.noticeBotName(true,async()=>({is_bot:true,username:'unrelated'}))).matched,false);
+});

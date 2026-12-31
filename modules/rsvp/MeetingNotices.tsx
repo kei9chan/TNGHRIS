@@ -2,7 +2,7 @@ import React,{useEffect,useState} from 'react';
 import {cleanOps,presentation} from './format';
 import {useLocation} from 'react-router-dom';
 import {supabase} from '../../services/supabaseClient';
-import {type Person,type Notice,type Timer,changeUnit,countReplies,labels,safeCSV,fmt,local,instant} from './logic';
+import {type Person,type Employer,employerCounts,reviewedEmployers,type Notice,type Timer,changeUnit,countReplies,labels,safeCSV,fmt,local,instant} from './logic';
 
 const field='border rounded-lg p-2 min-w-0 max-w-full bg-white dark:bg-slate-800 dark:border-slate-600';
 const button='px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold disabled:opacity-50';
@@ -15,8 +15,13 @@ async function rpc(op:string,args:object={}){
  return data;
 }
 function Summary({n,preview=false}:{n:Notice;preview?:boolean}){
- const {parts}=presentation({...n,message:n.body||(preview?'Your message will appear here.':''),starts_at:preview?instant(n.starts_at):n.starts_at});
+ const {parts}=presentation({...n,employer:null,message:n.body||(preview?'Your message will appear here.':''),starts_at:preview?instant(n.starts_at):n.starts_at});
  return <div className={preview?'rounded-2xl rounded-bl-sm bg-white text-slate-800 p-4 shadow-sm':stack}>
+  {n.employer&&<div className="rounded-xl bg-teal-50 border border-teal-100 text-slate-900 p-3 mb-3 break-words">
+   <div className="text-xs font-bold tracking-wide uppercase text-teal-800">{n.kind==='meeting'?'Meeting called by your employer':'Notice from your employer'}</div>
+   <div className="text-lg font-bold mt-1">{n.employer}</div>
+   <div className="text-sm text-slate-600">Human Resources</div>
+  </div>}
   <div className="whitespace-pre-wrap break-words leading-relaxed">{parts.map(({insert,attributes:a},i)=>
    <span key={i} className={i===0?'text-lg font-bold leading-snug':undefined}
     style={{fontWeight:a?.bold?700:undefined,fontStyle:a?.italic?'italic':undefined,textDecoration:a?.underline?'underline':undefined}}>{insert}</span>
@@ -57,7 +62,29 @@ function MessageEditor({draft,patch}:{draft:Notice;patch:(value:Partial<Notice>)
 }
 
 const categories=['Company meeting','General announcement','Training','HR memo','Policy update','Schedule change','Holiday advisory','Event','Payroll','Benefits','Deadline','Safety alert','Recognition'];
-function Composer({draft:d,patch,mine}:{draft:Notice;patch:(value:Partial<Notice>)=>void;mine:Notice[]}){
+function EmployerPreview({notice,people,preview=false}:{notice:Notice;people:Employer[];preview?:boolean}){
+ const [choice,choose]=useState('');
+ const names=employerCounts(people);
+ const employer=names.find(([name])=>name===choice)?.[0]||names[0]?.[0];
+ const unresolved=people.filter(row=>!row.employer).length;
+ const review=people.filter(row=>row.employer_source==='review').length;
+ return <div className="space-y-2">
+  {preview&&<div className="font-bold">HR Notices <span className="font-normal text-xs opacity-75">bot</span></div>}
+  {!people.length&&preview&&<p className="text-sm">Select recipients to preview their employer.</p>}
+  {names.length>0&&<div className="space-y-1">
+   <div className="text-xs font-semibold uppercase tracking-wide">Preview by employer</div>
+   <div className="flex flex-wrap gap-2">{names.map(([name,count])=>
+    <button type="button" key={name} aria-pressed={name===employer} onClick={()=>choose(name)}
+     className={'rounded-lg px-3 py-2 text-xs font-semibold text-left '+(name===employer?'bg-teal-700 text-white':'bg-white text-teal-800 border border-teal-200')}>{name} · {count}</button>)}</div>
+   <div className="text-xs opacity-80">Each recipient sees only their employer.</div>
+  </div>}
+  {!!review&&(preview||notice.state==='draft')&&<p className="text-sm font-medium rounded-lg bg-amber-50 text-amber-950 p-2">{review} need employer review. These names come from business unit records without current approved payroll.</p>}
+  {!!unresolved&&['draft',undefined].includes(notice.state)&&<p role="alert">{unresolved} missing or conflicting employer records. Resolve them before release.</p>}
+  <Summary n={{...notice,employer}} preview={preview}/>
+ </div>
+}
+
+function Composer({draft:d,patch,mine,selected}:{draft:Notice;patch:(value:Partial<Notice>)=>void;mine:Notice[];selected:Person[]}){
  const options=[...new Set([...categories,...mine.map(n=>n.category).filter((v):v is string=>!!v)])];
  const [custom,setCustom]=useState(d.category!==undefined&&d.category!==null&&!options.includes(d.category));
  const input=field+' w-full block mt-1.5 font-normal text-base';
@@ -99,7 +126,7 @@ function Composer({draft:d,patch,mine}:{draft:Notice;patch:(value:Partial<Notice
   </div>
   <aside className="rounded-2xl p-4 bg-sky-100 dark:bg-slate-800 min-w-0 space-y-2 self-start text-sm">
    <div className="flex justify-between gap-2 text-xs font-bold uppercase tracking-wider pb-2"><span>Telegram preview</span><span className="opacity-70">Draft</span></div>
-   <Summary n={d} preview/>
+   <EmployerPreview notice={d} people={selected} preview/>
    <div className="space-y-1 text-white text-center font-semibold" aria-hidden="true">
     {d.kind!=='info'&&<div className="rounded-lg bg-emerald-700 py-2">{d.kind==='meeting'?'I’ll attend':'I acknowledge'}</div>}
     {d.kind==='meeting'&&<div className="rounded-lg bg-sky-700 py-2">Unable to attend ↗</div>}
@@ -118,11 +145,13 @@ function Reply({notice:n,decline,onReply}:{notice:Notice;decline:boolean;onReply
   {!live?<p>Responses closed</p>:n.kind!=='meeting'?
    !n.response&&<button className={button} onClick={()=>onReply(n.kind==='info'?'read':'ack')}>{n.kind==='info'?'Mark read':'I acknowledge'}</button>:
    unable?<div className="space-y-2">
+    <h4 className="font-bold text-lg">Unable to attend</h4>
+    {n.employer&&<div className="font-semibold text-sm">Private response for {n.employer}</div>}
     <label>Private reason {n.reason_required?'(required)':'(optional)'}
      <textarea className={field+' w-full block'} maxLength={600} value={reason} onChange={e=>setReason(e.target.value)}/>
     </label>
     <p className="text-sm">Submitting acknowledges the notice. Your request is subject to review by the organizer.</p>
-    <button className={button} disabled={n.reason_required&&!reason.trim()} onClick={()=>{onReply('unable',reason);setUnable(false)}}>Submit privately</button>
+    <button className={button} disabled={n.reason_required&&!reason.trim()} onClick={()=>{onReply('unable',reason);setUnable(false)}}>{n.employer?'Submit private response':'Submit privately'}</button>
     <button className={light} onClick={()=>setUnable(false)}>Back</button>
    </div>:<div className="flex gap-2 flex-wrap">
     {n.response!=='attending'&&<button className={button} onClick={()=>onReply('attending')}>I’ll attend</button>}
@@ -138,7 +167,8 @@ export default function MeetingNotices(){
  const [people,P]=useState<Person[]>([]),[ids,I]=useState<string[]>([]),[busy,B]=useState(false);
  const [message,M]=useState(''),[search,S]=useState(''),[filter,F]=useState(''),[unit,U]=useState(''),[channel,C]=useState('');
  const [sendAt,A]=useState(''),[timers,T]=useState<Timer[]>([]),[permit,V]=useState(false);
- const reset=()=>{E(undefined);D(undefined);S('');F('');U('');C('');A('');T([]);V(false);I([]);P([])};
+ const [reviewed,review]=useState(false);
+ const reset=()=>{review(false);E(undefined);D(undefined);S('');F('');U('');C('');A('');T([]);V(false);I([]);P([])};
  async function run(action:()=>Promise<void>){
   if(busy)return;B(true);M('');
   try{await action()}catch(e:any){M(e.message||'Unable to load RSVP data.');}finally{B(false)}
@@ -177,6 +207,7 @@ export default function MeetingNotices(){
  const matches=(name:string)=>String(name).toLowerCase().includes(search.trim().toLowerCase());
  const userSearch=<input type="search" className={field} aria-label="Search employees" placeholder="Search employees" value={search} onChange={e=>S(e.target.value)}/>;
  const n=detail,rows=n?.members||[],total=countReplies(rows);
+ const flagged=rows.filter(r=>r.employer_source==='review');
  const selected=people.filter(p=>ids.includes(p.id));
  const filtered=rows.filter(r=>matches(r.name)&&(!filter||(r.response||'pending')===filter)&&(!unit||unit===r.unit_name)&&(!channel||channel===r.channel));
  const manager=home?.manager;
@@ -207,7 +238,7 @@ export default function MeetingNotices(){
      onReply={(choice,reason)=>run(async()=>{await rpc('answer',{id:item.id,choice,reason});H(await rpc('home'));M('Response recorded.')})}/>)}
   </>}
   {draft&&<div className={stack}>
-   <Composer draft={draft} mine={home?.mine||[]} patch={value=>E(prev=>prev?{...prev,...value}:prev)}/>
+   <Composer selected={selected} draft={draft} mine={home?.mine||[]} patch={value=>E(prev=>prev?{...prev,...value}:prev)}/>
    <div className="border-t dark:border-slate-700 pt-5">
     <h3 className="font-bold text-lg">Recipients</h3>
     <p className="text-sm opacity-80">Select one or more business units, then adjust individual names. Employees on rest days are included.</p>
@@ -222,14 +253,15 @@ export default function MeetingNotices(){
    {userSearch}
    <div className="max-h-80 overflow-auto">{people.filter(u=>matches(u.name)).map(u=><label key={u.id} className="flex gap-2 border-t py-2 items-center flex-wrap">
     <input type="checkbox" checked={ids.includes(u.id)} onChange={e=>I(changeUnit(ids,[u.id],e.target.checked))}/>
-    <b>{u.name}</b> {u.unit} · {u.role} {u.shared&&' · Verify shared employee number'}<span className="ml-auto">{u.channel}</span>
+    <b>{u.name}</b> {u.unit} · {u.role}
+    <span className="text-sm font-medium">{u.employer||'Resolve employer'} {u.employer_source==='review'&&' · Review'}</span> {u.shared&&' · Verify shared employee number'}<span className="ml-auto">{u.channel}</span>
    </label>)}</div>
    <button className={button} disabled={!ids.length||!draft.category?.trim()||draft.body.length>1800||!draft.title.trim()||!draft.body.trim()||(draft.kind==='meeting'&&(!draft.starts_at||!draft.venue?.trim()))}
     onClick={()=>run(()=>update('save',{id:draft.id,revision:draft.revision,category:draft.category?.trim(),formatting:draft.formatting??null,title:draft.title,body:draft.body,kind:draft.kind,venue:draft.venue,paid:draft.paid,
     starts_at:instant(draft.starts_at),reason_required:draft.reason_required,ids}))}>Save private draft &amp; review</button>
   </div>}
   {n&&<>
-   <Summary n={n}/>
+   <EmployerPreview notice={n} people={rows}/>
    <div className="flex gap-2 flex-wrap items-center">
     <b className="capitalize mr-auto">{n.state} · {rows.length} recipients · {rows.filter(r=>r.channel!=='Linked').length} HRIS only</b>
     <button className={light} onClick={()=>run(()=>open(n.id!))}>Refresh</button>
@@ -259,10 +291,11 @@ export default function MeetingNotices(){
     {filter&&<button className={light} onClick={()=>F('')}>{labels[filter]} ×</button>}
    </div>
    <div className="max-h-96 overflow-auto rounded-lg border">
-    <table className="w-full text-sm text-left"><thead><tr>{['Employee','Unit','Telegram','Response','Actions'].map(h=><th className="p-3" key={h}>{h}</th>)}</tr></thead>
+    <table className="w-full text-sm text-left"><thead><tr>{['Employee','Unit','Employer','Telegram','Response','Actions'].map(h=><th className="p-3" key={h}>{h}</th>)}</tr></thead>
      <tbody>{filtered.map(r=><tr className="border-t" key={r.person}>
       <td className="p-3 font-semibold">{r.name} {r.changed&&' · Roster changed'}</td>
-      <td className="p-3">{r.unit_name}</td><td className="p-3">{r.delivery||r.channel}</td>
+      <td className="p-3">{r.unit_name}</td>
+      <td className="p-3">{r.employer||(n.state==='draft'?'Resolve employer':'—')}{r.employer_source==='review'&&n.state==='draft'&&<b className="block text-xs">Review</b>}</td><td className="p-3">{r.delivery||r.channel}</td>
       <td className="p-3">{['draft','scheduled'].includes(n.state!)?'Unsent':labels[r.response||'pending']}
        {r.answered_at&&<p>{fmt(r.answered_at)}</p>}
        {r.reason&&<details><summary>Private reason</summary><p className="whitespace-pre-wrap break-words max-w-xs">{r.reason}</p></details>}</td>
@@ -298,10 +331,15 @@ export default function MeetingNotices(){
      <button className={light} onClick={()=>T(timers.filter((_,j)=>j!==i))}>Remove</button>
     </div>)}
     {timers.length<4&&<button className={light} onClick={()=>T([...timers,{audience:'pending',due:''}])}>Add optional reminder</button>}
+    {!!flagged.length&&<div className="space-y-2 rounded-xl bg-amber-50 text-amber-950 p-3">
+     <b>Confirm employer before release</b>
+     {flagged.map(r=><div key={r.person}>{r.name} · {r.unit_name} → <b>{r.employer}</b></div>)}
+     <label className="block"><input type="checkbox" checked={reviewed} onChange={e=>{review(e.target.checked);V(false)}}/> I verified these employers against employee records.</label>
+    </div>}
     <label className="block"><input type="checkbox" checked={permit} onChange={e=>V(e.target.checked)}/> I reviewed all {rows.length} recipients and authorize release.</label>
-    <button className={button} disabled={!permit||rows.some(r=>r.changed)||timers.some(t=>!t.due)} onClick={()=>{
+    <button className={button} disabled={!permit||(flagged.length>0&&!reviewed)||rows.some(r=>r.changed||!r.employer)||timers.some(t=>!t.due)} onClick={()=>{
      if(window.confirm((sendAt?'Schedule for '+fmt(instant(sendAt)!)+' Manila':'Send now')+' to all '+rows.length+' recipients with '+timers.length+' follow-ups?'))
-      run(()=>update(sendAt?'schedule':'publish',{confirm:'RELEASE',send_at:instant(sendAt),timers:timers.map(t=>({...t,due:instant(t.due)}))}))
+      run(()=>update(sendAt?'schedule':'publish',{confirm:'RELEASE',reviewed,employers:reviewedEmployers(rows),send_at:instant(sendAt),timers:timers.map(t=>({...t,due:instant(t.due)}))}))
     }}>{sendAt?'Schedule release':'Send now'}</button>
    </div>}
    {n.state==='scheduled'&&<p>Scheduled for {fmt(n.send_at)} Manila <button className={light} onClick={()=>run(()=>update('unschedule'))}>Return to draft</button></p>}

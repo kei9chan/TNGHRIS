@@ -31,3 +31,19 @@ export async function meetingSubscription(repair:boolean,api=call){
   max_connections:info.max_connections,secret_token:webhookSecret(),drop_pending_updates:false});
  return meetingSubscription(false,api);
 }
+
+// Explicit signed maintenance action only. Never change a different bot or its handle.
+export async function noticeBotName(rename:boolean,api=call){
+ const me=await api('getMe');
+ if(!me?.is_bot||me.username?.toLowerCase()!=='tnghris_bot')return {matched:false};
+ const name='HR Notices';
+ const names:Record<string,string>={};
+ for(const language_code of ['','en','tl']){
+  const current=(await api('getMyName',{language_code})).name;
+  if(rename&&current!==name&&(!language_code||current)){
+   await api('setMyName',{name,language_code});
+   names[language_code||'default']=(await api('getMyName',{language_code})).name;
+  }else names[language_code||'default']=current;
+ }
+ return {matched:true,names};
+}
