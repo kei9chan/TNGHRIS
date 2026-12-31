@@ -4,8 +4,8 @@ import {supabase} from '../../services/supabaseClient';
 import {ScheduleTask} from '../../modules/scheduleCompliance';
 
 type Entry = {date: string; templateId: string | null; restDay?: boolean; name?: string; start?: string; end?: string; flexible?: boolean; paidMinutes?: number};
-type Submission = {id: string; version: number; week: string; status: string; reason: string; review_reason?: string; entries: Entry[]; schedule: Entry[]; employeeName: string};
-type Workflow = {isBod: boolean; isGm?: boolean; isBuManager?: boolean; managerRole?: string; needsResubmission?: boolean; eligible: boolean; managerName: string; week: string; deadline: string; keepableDates?: string[]; task?: {exempt: boolean; complete: boolean; missingDates: string[]}; submission?: Submission; templates: {id: string; name: string; start: string; end: string; flexible?: boolean; paidMinutes?: number}[]; pending: Submission[]};
+type Submission = {earlierWeek?:string; id: string; version: number; week: string; status: string; reason: string; review_reason?: string; entries: Entry[]; schedule: Entry[]; employeeName: string};
+type Workflow = {openWeeks?:string[];isBod: boolean; isGm?: boolean; isBuManager?: boolean; managerRole?: string; needsResubmission?: boolean; eligible: boolean; managerName: string; week: string; deadline: string; keepableDates?: string[]; task?: {exempt: boolean; complete: boolean; missingDates: string[]}; submission?: Submission; templates: {id: string; name: string; start: string; end: string; flexible?: boolean; paidMinutes?: number}[]; pending: Submission[]};
 const box = 'mb-5 rounded-2xl border border-slate-300 bg-white p-5 text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-white';
 const input = 'min-h-11 w-full rounded-lg border border-slate-400 bg-white p-2 text-slate-900 dark:bg-slate-900 dark:text-white';
 const button = 'min-h-11 rounded-lg bg-violet-600 px-4 py-2 font-semibold text-white disabled:opacity-50';
@@ -16,11 +16,19 @@ async function rpc(name: string, args: Record<string, unknown> = {}) {
  return data;
 }
 
+function linkedWeek(){
+ if(typeof window==='undefined')return '';
+ const value=new URLSearchParams(window.location.search).get('scheduleWeek')||'';
+ return /^\d{4}-\d{2}-\d{2}$/.test(value)&&new Date(value+'T12:00Z').getUTCDay()===1?value:'';
+}
 export default function BodScheduleWorkflow() {
- const [data,setData] = useState<Workflow|null>(null), [week,setWeek] = useState(''), [revision,setRevision] = useState(0);
+ const [data,setData] = useState<Workflow|null>(null), [week,setWeek] = useState(linkedWeek()), [revision,setRevision] = useState(0);
  const [error,setError] = useState(''), [submitError,setSubmitError] = useState(''), [notice,setNotice] = useState(''), [busy,setBusy] = useState(false), [open,setOpen] = useState(false);
  const [entries,setEntries] = useState<Entry[]>([]), [reason,setReason] = useState(''), [reviewReasons,setReviewReasons] = useState<Record<string,string>>({});
  const [reviewBusy,setReviewBusy] = useState<string|null>(null), [reviewErrors,setReviewErrors] = useState<Record<string,string>>({}), [reviewNotices,setReviewNotices] = useState<Record<string,string>>({});
+ useEffect(()=>{
+  if(data?.eligible && data.week===linkedWeek())document.getElementById('my-schedule-submission')?.scrollIntoView({block:'start'});
+ },[data?.week]);
  const [selectedPending,setSelectedPending] = useState<Set<string>>(new Set()), [bulkBusy,setBulkBusy] = useState(false), [bulkNotice,setBulkNotice] = useState(''), [bulkError,setBulkError] = useState('');
  useEffect(() => {
   let active=true;
@@ -57,7 +65,7 @@ export default function BodScheduleWorkflow() {
  }
  async function approveSelected() {
   if(!data||bulkBusy||reviewBusy)return;
-  const selected=data.pending.filter(item=>selectedPending.has(item.id));
+  const selected=data.pending.filter(item=>!item.earlierWeek&&selectedPending.has(item.id));
   if(!selected.length)return;
   setBulkBusy(true);setBulkNotice('');setBulkError('');
   let approved=0;const failures:string[]=[];
@@ -78,6 +86,7 @@ export default function BodScheduleWorkflow() {
   }
   setRevision(v=>v+1);setBulkBusy(false);
  }
+ const reviewable=data?.pending.filter(s=>!s.earlierWeek)||[];
  const approver=data?.managerRole==='GM'?'GM':data?.managerRole==='BUM'?'business unit manager':'BOD';
  const keepableDates=new Set(data?.keepableDates||[]);
  const missingDates=entries.filter(entry=>!entry.restDay&&!entry.templateId&&!keepableDates.has(entry.date)).map(entry=>entry.date);
@@ -105,12 +114,15 @@ export default function BodScheduleWorkflow() {
   {data?.eligible&&!data.isBod&&<section id="my-schedule-submission" className={box}>
    <h2 className="text-xl font-bold">{data.needsResubmission?'Your reporting line changed — resubmit your schedule':data.submission?.status==='Pending'?`Your schedule is awaiting ${approver} approval`:data.submission?.status==='Approved'?'Your schedule was approved':`Submit your schedule for ${approver} approval`}</h2>
    <p className="mt-2">You report directly to {data.managerName}. Prepare your own schedule; your {approver} will approve or reject it.</p>
-   <div className="my-3 flex flex-wrap items-center gap-3"><label>Week starting Monday <input aria-label="Schedule week starting Monday" className={input} type="date" value={week||data.week} onChange={e=>{setWeek(e.target.value);setOpen(false);}}/></label><p>Deadline: {new Date(data.deadline).toLocaleString('en-PH',{timeZone:'Asia/Manila'})} Philippine time</p></div>
+   <div className="my-3 flex flex-wrap items-center gap-3"><label>Week starting Monday <input aria-label="Schedule week starting Monday" className={input} type="date" value={week||data.week} onChange={e=>{const d=e.target.value;if(d&&new Date(d+'T12:00Z').getUTCDay()!==1){setError('Choose a Monday.');return;}setWeek(d);setData(null);setOpen(false);setNotice('');setRevision(v=>v+1);}}/></label><p>Deadline: {new Date(data.deadline).toLocaleString('en-PH',{timeZone:'Asia/Manila'})} Philippine time</p></div>
+   {!!data.openWeeks?.length&&<div className="my-2 flex flex-wrap items-center gap-2 rounded-lg bg-amber-100 p-3 text-amber-950">
+    <strong>Submission required</strong>{data.openWeeks.map(w=><button type="button" className="min-h-11 rounded-lg border border-amber-600 px-3 font-semibold disabled:border-transparent" key={w} disabled={busy||open||w===data.week} onClick={()=>{setData(null);setWeek(w);setNotice('');setRevision(v=>v+1);}}>Week of {dateLabel(w)}</button>)}
+   </div>}
    {data.task?.exempt&&<p>No schedule is required for your exempt dates.</p>}
    {data.submission?.review_reason&&<p className="my-2">{approver} feedback: {data.submission.review_reason}</p>}
    {data.submission?.status==='Rejected'&&<p className="my-2 font-semibold">Please revise and resubmit your schedule.</p>}
    {data.submission?.status==='Approved'&&<Link className="mb-3 inline-block min-h-11 rounded-lg border px-4 py-2 font-semibold" to="/payroll/schedule-requests?new=1">Request schedule change / replacement off</Link>}
-   {!open?<button type="button" className={button} onClick={edit}>{data.submission?'View / revise schedule':'Prepare my schedule'}</button>:<div className="mt-4 space-y-3">
+   {!data.task?.exempt&&(!open?<button type="button" className={button} onClick={edit}>{data.submission?'View / revise schedule':'Prepare my schedule'}</button>:<div className="mt-4 space-y-3">
     {entries.map((entry,i)=><label key={entry.date} className="grid gap-2 sm:grid-cols-[10rem_1fr]"><span>{dateLabel(entry.date)}{!entry.restDay&&!entry.templateId&&!keepableDates.has(entry.date)&&<span className="ml-2 text-sm font-semibold text-rose-700 dark:text-rose-300">Choice needed</span>}</span><select className={input} value={entry.restDay?'rest':entry.templateId||''} onChange={e=>{setSubmitError('');setEntries(rows=>rows.map((row,index)=>index===i?{...row,templateId:e.target.value==='rest'?null:e.target.value||null,restDay:e.target.value==='rest'}:row));}}>
      <option value="">{keepableDates.has(entry.date)?"Keep existing schedule / approved leave / exemption":"Select a shift or Rest Day"}</option>
      <option value="rest">Rest Day</option>
@@ -122,14 +134,14 @@ export default function BodScheduleWorkflow() {
     {!!missingDates.length&&<p className="text-sm font-medium text-rose-700 dark:text-rose-300">Choose a shift or Rest Day for: {missingDates.map(dateLabel).join(', ')}.</p>}
     {submitError&&<p role="alert" className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-rose-800 dark:border-rose-700 dark:bg-rose-950/30 dark:text-rose-200">{submitError}</p>}
     <div className="flex gap-3"><button type="button" disabled={busy || missingDates.length>0} className={button} onClick={()=>void submitSchedule()}>{busy?'Submitting…':`Submit for ${approver} approval`}</button><button type="button" disabled={busy} className="underline" onClick={()=>setOpen(false)}>Close</button></div>
-   </div>}
+   </div>)}
   </section>}
   {(data?.isGm||data?.isBuManager)&&!data.isBod&&<section className={box}><h2 className="text-xl font-bold">Review your direct reports’ schedules</h2><p className="mt-2">Eligible managers who report directly to you prepare and submit their own schedules. Approve or return their submissions here; schedules take effect only after approval.</p>{!data.pending.length&&<p className="mt-2">No schedules are awaiting your approval.</p>}</section>}
   {!!data?.pending.length&&<section id="schedule-approvals" className={box}>
    <div className="flex flex-wrap items-start justify-between gap-4">
     <div><h2 className="text-xl font-bold">Employee schedules awaiting your approval · {data.pending.length}</h2><p className="mt-2">The schedule summary and approval action are shown here—no dropdown is required.</p></div>
     <div className="flex flex-wrap items-center gap-2">
-     <label className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-semibold dark:border-slate-600"><input type="checkbox" checked={data.pending.length>0&&selectedPending.size===data.pending.length} onChange={e=>setSelectedPending(e.target.checked?new Set(data.pending.map(item=>item.id)):new Set())} /> Select all</label>
+     <label className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-semibold dark:border-slate-600"><input type="checkbox" checked={reviewable.length>0&&reviewable.every(s=>selectedPending.has(s.id))} onChange={e=>setSelectedPending(e.target.checked?new Set(reviewable.map(item=>item.id)):new Set())} /> Select all</label>
      <button type="button" disabled={!selectedPending.size||bulkBusy||reviewBusy!==null} className={button} onClick={()=>void approveSelected()}>{bulkBusy?'Approving…':`Approve all selected${selectedPending.size?` (${selectedPending.size})`:''}`}</button>
     </div>
    </div>
@@ -138,9 +150,10 @@ export default function BodScheduleWorkflow() {
    <div className="mt-4 space-y-3">
     {data.pending.map(s=><article className="rounded-xl border border-slate-300 p-4 dark:border-slate-600" key={s.id}>
      <div className="flex flex-wrap items-start justify-between gap-3">
-      <label className="flex items-start gap-3"><input className="mt-1 h-5 w-5" type="checkbox" checked={selectedPending.has(s.id)} onChange={e=>setSelectedPending(current=>{const next=new Set(current);if(e.target.checked)next.add(s.id);else next.delete(s.id);return next;})} /><span><strong className="text-lg">{s.employeeName}</strong><span className="block text-sm text-slate-500 dark:text-slate-300">Week of {dateLabel(s.week)} · Submitted for review</span></span></label>
-      <div className="flex flex-wrap gap-2"><button type="button" disabled={bulkBusy||reviewBusy!==null} aria-busy={reviewBusy===s.id} className={button} onClick={()=>void review(s.id,s.version,true)}>{reviewBusy===s.id?'Saving…':'Approve schedule'}</button><button type="button" disabled={bulkBusy||reviewBusy!==null} className="min-h-11 rounded-lg border border-slate-400 px-4 py-2 font-semibold text-slate-800 dark:text-white" onClick={()=>void review(s.id,s.version,false)}>Reject / request revision</button></div>
+      <label className="flex items-start gap-3"><input className="mt-1 h-5 w-5" type="checkbox" disabled={!!s.earlierWeek} checked={!s.earlierWeek&&selectedPending.has(s.id)} onChange={e=>setSelectedPending(current=>{const next=new Set(current);if(e.target.checked)next.add(s.id);else next.delete(s.id);return next;})} /><span><strong className="text-lg">{s.employeeName}</strong><span className="block text-sm text-slate-500 dark:text-slate-300">Week of {dateLabel(s.week)} · Submitted for review</span></span></label>
+      <div className="flex flex-wrap gap-2"><button type="button" disabled={!!s.earlierWeek||bulkBusy||reviewBusy!==null} aria-busy={reviewBusy===s.id} className={button} onClick={()=>void review(s.id,s.version,true)}>{reviewBusy===s.id?'Saving…':'Approve schedule'}</button><button type="button" disabled={bulkBusy||reviewBusy!==null} className="min-h-11 rounded-lg border border-slate-400 px-4 py-2 font-semibold text-slate-800 dark:text-white" onClick={()=>void review(s.id,s.version,false)}>Reject / request revision</button></div>
      </div>
+     {s.earlierWeek&&<p className="mt-2 font-semibold text-amber-800 dark:text-amber-300">Resolve this employee’s week of {dateLabel(s.earlierWeek)} first. Check for a missing submission or an earlier review. You can still return this submission for revision.</p>}
      <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">{s.reason||'No schedule note provided.'}</p>
      <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{s.schedule.map(e=><li className="rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-slate-900" key={e.date}><strong>{dateLabel(e.date)}</strong><span className="block">{e.name}{e.flexible?` · Flexi · ${(e.paidMinutes??480)/60} paid hours`:e.start&&` · ${e.start}–${e.end}`}</span></li>)}</ul>
      <label className="mt-3 block text-sm">Decision / revision note <span className="font-normal text-slate-500 dark:text-slate-300">(optional)</span><textarea aria-label={`Decision / revision note for ${s.employeeName}`} maxLength={1000} className={input} value={reviewReasons[s.id]||''} onChange={e=>setReviewReasons(r=>({...r,[s.id]:e.target.value}))}/></label>

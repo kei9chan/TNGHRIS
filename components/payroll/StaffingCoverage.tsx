@@ -104,7 +104,7 @@ export function StaffingCoverage(p:Props){
  <p>Published shifts and timed OT in this view. Approved on-call slots are planned, not attendance. Pending slots are excluded. Only requests you can access appear.</p>
  {p.partial&&<p>Filtered roster · On-call slots cover the department. Combined totals and gaps hidden.</p>}
  {failed?<p role="alert">Coverage unavailable. Refresh to retry.</p>:!result?<p>{p.blocked?'Check schedule and request data first.':time?'Checking shifts…':'Select a time.'}</p>:<>
- {plans.filter(h=>h.date===day&&h.unit===p.unit).map(h=><p key={h.event} className="my-2 rounded bg-amber-100 p-2 text-amber-950">{h.title} · Holiday duty plan for the day · {h.people.filter(x=>x.ready&&h.selected.includes(x.employee)).length} / {h.required??'target unset'} selected and ready</p>)}
+ {plans.filter(h=>h.date===day&&h.unit===p.unit&&h.required!==null).map(h=><p key={h.event} className="my-2 rounded bg-amber-100 p-2 text-amber-950">{h.title} · Holiday duty plan for the day · {h.people.filter(x=>x.ready&&h.selected.includes(x.employee)).length} / {h.required??'target unset'} selected and ready</p>)}
  <strong className="block my-2">{result.active.length} scheduled on site at {time}</strong>
  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{result.groups.map((g,i)=>{
  const total=g.staff.length+g.approved,target=g.targets.length===1?g.targets[0]:null;
