@@ -321,7 +321,23 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
           pendingAuthTimers.delete(timerId);
           if (!mounted || eventGeneration !== authGeneration.current) return;
           setLoading(true);
-          void hydrateSupabaseUser(session.user as SupabaseUser, sameAccount, eventGeneration)
+          // A sign-in broadcast can come from another tab with its own
+          // session-only account. Never combine its identity with our RPCs.
+          void withAuthDeadline(supabase.auth.getSession())
+            .then(({data}) => {
+              if (!mounted || eventGeneration !== authGeneration.current) return;
+              if (data.session?.user.id !== session.user.id) {
+                setUser(null);
+                return;
+              }
+              return hydrateSupabaseUser(data.session.user as SupabaseUser, sameAccount, eventGeneration);
+            })
+            .catch(() => {
+              if (mounted && eventGeneration === authGeneration.current) {
+                setUser(null);
+                setAuthError('HRIS could not verify this session. Retry the access check.');
+              }
+            })
             .finally(() => { if (mounted && eventGeneration === authGeneration.current) setLoading(false); });
         }, 0);
         pendingAuthTimers.add(timerId);

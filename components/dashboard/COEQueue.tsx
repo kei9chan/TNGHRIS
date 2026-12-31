@@ -1,7 +1,10 @@
 
 import React from 'react';
 import { COERequest, getCoePurposeLabel } from '../../types';
+import { Link } from 'react-router-dom';
 import Button from '../ui/Button';
+
+const dashboardLimit = 10;
 
 interface COEQueueProps {
     requests: COERequest[];
@@ -32,7 +35,18 @@ const COEQueue: React.FC<COEQueueProps> = ({
         );
     }
 
+    // Both dashboards pass only pending requests already scoped to this viewer.
+    const latest = [...requests].sort((a, b) =>
+        (b.dateRequested.getTime() || 0) - (a.dateRequested.getTime() || 0)
+    ).slice(0, dashboardLimit);
     return (
+        <>
+        {requests.length > dashboardLimit && (
+            <div className="flex flex-wrap justify-between gap-2 pb-3 text-sm">
+                <span>Showing the latest {dashboardLimit} of {requests.length} pending requests</span>
+                <Link className="font-medium text-violet-700 underline dark:text-violet-300" to="/employees/coe/requests">View all COE requests</Link>
+            </div>
+        )}
         <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
                 <thead className="bg-gray-50 dark:bg-gray-800">
@@ -46,7 +60,7 @@ const COEQueue: React.FC<COEQueueProps> = ({
                     </tr>
                 </thead>
                 <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                    {requests.map((req) => (
+                    {latest.map((req) => (
                         <tr key={req.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
                             <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">{req.employeeName}</td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">{new Date(req.dateRequested).toLocaleDateString()}</td>
@@ -83,6 +97,7 @@ const COEQueue: React.FC<COEQueueProps> = ({
                 </tbody>
             </table>
         </div>
+        </>
     );
 };
 

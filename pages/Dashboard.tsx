@@ -22,7 +22,7 @@ import { Link } from 'react-router-dom';
 import AlertBanner from '../components/dashboard/AlertBanner';
 import AttendancePulse from '../components/dashboard/AttendancePulse';
 import QuickLinks from '../components/dashboard/QuickLinks';
-import PhoneNotificationSetup from '../components/notifications/PhoneNotificationSetup';
+import PhoneInstallOffer from '../components/notifications/PhoneInstallOffer';
 import PersonalNTECard from '../components/dashboard/PersonalNTECard';
 import { useNteMonitoring } from '../components/dashboard/nte/Dashboard';
 
@@ -96,7 +96,7 @@ const Dashboard: React.FC = () => {
         <QuickLinks />
         {user?.id && <StaffWeek key={'StaffWeek:' + user.id} viewer={user.id} showUnit={isUnitManager(user)} />}
         {user?.id && <PayTracker compact />}
-        <PhoneNotificationSetup />
+        <PhoneInstallOffer />
         <AttendancePulse />
         <BodScheduleWorkflow />
         <ScheduleHelpCard />

@@ -9,7 +9,7 @@ let auth={user:null,loading:false,authError:null},retried=0,hook=0;
 const slots=[],effects=[],navigations=[];
 const react={
   createElement:(type,props,...children)=>({type,props:props||{},children:children.flat()}),
-  useState:initial=>{const i=hook++;if(!(i in slots))slots[i]=initial;return [slots[i],v=>slots[i]=v];},
+  useState:initial=>{const i=hook++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return [slots[i],v=>slots[i]=v];},
   useEffect:(fn,deps)=>{const i=hook++,prev=slots[i];if(!prev||deps.some((v,n)=>v!==prev[n])){slots[i]=deps;effects.push(fn);}},
 };
 const navigate=(...args)=>navigations.push(args);
@@ -19,6 +19,10 @@ const source=ts.transpileModule(readFileSync('pages/Login.tsx','utf8'),{fileName
 vm.runInNewContext(source,{exports:mod.exports,console,localStorage:{getItem:()=>null},require:name=>{
   if(name==='react')return {...react,default:react};
   if(name==='react-router-dom')return {useNavigate:()=>navigate,useLocation:()=>({}),Link:'link'};
+  if(name.endsWith('/useInstallOffer'))return {useInstallOffer:()=>false};
+  if(name.endsWith('/loginStorage'))return {rememberedEmail:()=>''};
+  if(name.endsWith('/recognitionLetterLinks'))return {recognitionLetterDestination:()=>null};
+  if(name.endsWith('/approvalNavigation'))return {DASHBOARD_PENDING_APPROVALS:'/dashboard?approvals'};
   if(name.endsWith('/useAuth'))return {useAuth:()=>({...auth,retryAuth:()=>retried++})};
   if(name.endsWith('/AuthContext'))return {SupabaseAuthError,DeviceConflictError:class extends Error{}};
   if(name.endsWith('/GoogleIcon'))return {default:()=>null};

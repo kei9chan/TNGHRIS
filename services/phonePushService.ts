@@ -1,3 +1,4 @@
+import {isStandaloneApp, recordInstallation} from './hrisInstallation';
 import { supabase } from './supabaseClient';
 
 type InstallPrompt = Event & { prompt:()=>Promise<void>; userChoice:Promise<{outcome:string}> };
@@ -7,13 +8,14 @@ export const defaultPhonePreferences:PhonePreferences={assignments:true,reminder
 let installPrompt:InstallPrompt|null=null;
 let registration:Promise<ServiceWorkerRegistration>|null=null;
 let ownerGeneration=0;
-export const isHomeScreen=()=>window.matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone===true;
+export const isHomeScreen=isStandaloneApp;
 export const isIPhone=()=>/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
 export const pushSupported=()=>window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 export const canInstall=()=>Boolean(installPrompt);
 export function startPhoneInstallListener() {
-  window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event as InstallPrompt;window.dispatchEvent(new Event('hris-install-change'));});
-  window.addEventListener('appinstalled',()=>{installPrompt=null;window.dispatchEvent(new Event('hris-install-change'));});
+  if (isHomeScreen()) recordInstallation(true);
+  window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event as InstallPrompt;recordInstallation(false);});
+  window.addEventListener('appinstalled',()=>{installPrompt=null;recordInstallation(true);});
 }
 export async function installHris() {
   if(!installPrompt) return false;

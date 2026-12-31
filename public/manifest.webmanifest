@@ -5,6 +5,7 @@
   "description": "The Nextperience Group employee workspace",
   "start_url": "/dashboard",
   "scope": "/",
+  "related_applications": [{"platform": "webapp", "url": "/manifest.webmanifest", "id": "/"}],
   "display": "standalone",
   "background_color": "#071b29",
   "theme_color": "#071b29",
