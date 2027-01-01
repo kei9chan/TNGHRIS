@@ -1,0 +1,690 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { useAuth } from '../../hooks/useAuth';
+import {
+  AccessError,
+  call,
+  eligible,
+  encodePdf,
+  matchFiles,
+  verifyPdf,
+  type Home,
+  type Preview,
+  type Detail,
+  type Batch,
+  type Person,
+  type Label,
+  type Template,
+} from './service';
+
+const card = 'rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 space-y-4 shadow-sm';
+const btn = 'rounded-xl px-4 py-2.5 text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed ';
+const primary = btn + 'bg-teal-700 hover:bg-teal-800 text-white';
+const secondary = btn + 'border border-slate-300 text-slate-800 hover:bg-slate-100';
+const heading = 'font-bold text-xl tracking-tight text-slate-950';
+const field = 'block mt-1 rounded-lg border border-slate-300 bg-white text-slate-900 p-2.5 w-full min-w-0';
+const row = 'flex gap-3 flex-wrap items-center justify-between';
+const badge = 'inline-block rounded-lg px-2.5 py-1 text-xs font-bold bg-amber-100 text-amber-900';
+const note = 'text-sm text-slate-600';
+
+type Run = (task: () => Promise<void>) => void;
+function Options({ items }: { items: Label[] }) {
+  return (
+    <>
+      <option value="">Select…</option>
+      {items.map((x) => (
+        <option key={x.id} value={x.id}>
+          {x.name}
+        </option>
+      ))}
+    </>
+  );
+}
+function AddCopies({
+  people,
+  templates,
+  save,
+}: {
+  people: Person[];
+  templates: Template[];
+  save: (entries: { p: Person; file?: File; template?: string }[]) => void;
+}) {
+  const [mode, setMode] = useState('pdf'),
+    [files, setFiles] = useState<File[]>([]),
+    [ids, setIds] = useState<string[]>([]),
+    [template, setTemplate] = useState(''),
+    [search, setSearch] = useState('');
+  const valid = people.filter(eligible);
+  const blocked = people.filter((p) => !eligible(p));
+  const matches = matchFiles(files, valid);
+  const selected = ids.map((id) => valid.find((p) => p.id === id));
+  const ok =
+    mode === 'pdf'
+      ? files.length > 0 &&
+        matches.every(
+          (x, i) => selected[i] && /\.pdf$/i.test(x.file.name) && x.file.size > 0 && x.file.size <= 5242880,
+        )
+      : !!template && !!ids.length && selected.every(Boolean);
+  const unique = new Set(ids).size === ids.length;
+  return (
+    <section className={card}>
+      <div className={row}>
+        <h3 className={heading}>Add private copies</h3>
+        <select
+          aria-label="Document source"
+          className="bg-white rounded-lg p-2 border"
+          value={mode}
+          onChange={(e) => {
+            setMode(e.target.value);
+            setFiles([]);
+            setIds([]);
+          }}
+        >
+          <option value="pdf">Individual PDFs</option>
+          <option value="template">Saved template</option>
+        </select>
+      </div>
+      {!!blocked.length && (
+        <details className="rounded-lg bg-amber-50 text-sm p-3 text-amber-900">
+          <summary className="cursor-pointer font-semibold">
+            {blocked.length} unavailable for this batch
+          </summary>
+          {blocked.map((p) => (
+            <p key={p.id} className="pt-2">
+              {p.name} —{' '}
+              {!p.number?.trim()
+                ? 'Missing employee number'
+                : !p.unique_number
+                  ? 'Duplicate employee number'
+                  : p.state}
+            </p>
+          ))}
+        </details>
+      )}
+      {!valid.length ? (
+        <p>No eligible recipients remain. Check the employer registry and employee numbers.</p>
+      ) : (
+        <>
+          {mode === 'pdf' ? (
+            <>
+              <p className={note}>
+                Choose one PDF per employee, up to 5 MB each. Name each file with its exact employee number, for
+                example EMP001.pdf. Keep the combined packet out of this uploader.
+              </p>
+              <input
+                type="file"
+                multiple
+                accept=".pdf"
+                aria-label="Choose PDFs"
+                className="max-w-full w-full rounded-xl border border-dashed border-teal-400 bg-teal-50 p-4 text-sm"
+                onChange={(e) => {
+                  const a = Array.from(e.target.files || []);
+                  setFiles(a);
+                  setIds(matchFiles(a, valid).map((x) => x.person?.id || ''));
+                }}
+              />
+              {matches.map(({ file, person }, i) => (
+                <div className="text-sm rounded-lg border p-3" key={i}>
+                  <b className="block break-all">{file.name}</b>
+                  {file.size > 5242880 || !file.size || !/\.pdf$/i.test(file.name) ? (
+                    <span role="alert">Choose a nonempty PDF up to 5 MB.</span>
+                  ) : person ? (
+                    <span className="text-teal-800">
+                      {person.name} / {person.number} / {person.state}
+                    </span>
+                  ) : (
+                    <span role="alert" className="text-red-800">
+                      No unique match. Check the employer, employee number and existing copies.
+                    </span>
+                  )}
+                </div>
+              ))}
+              {files.length > 0 && (
+                <p className={note}>
+                  Verify each filename and selected employee. Open each saved preview to check every page.
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <label className="block">
+                Employer template
+                <select className={field} value={template} onChange={(e) => setTemplate(e.target.value)}>
+                  <Options items={templates.map((t) => ({ id: t.id, name: t.title }))} />
+                </select>
+              </label>
+              {!templates.length && <p>Create a template for this employer under Templates first.</p>}
+              <p className="whitespace-pre-wrap text-sm">{templates.find((t) => t.id === template)?.body}</p>
+              <input
+                className={field}
+                placeholder="Find by name or employee number"
+                aria-label="Find employee"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <div className="max-h-64 overflow-auto">
+                {valid
+                  .filter((p) => (p.name + ' ' + p.number).toLowerCase().includes(search.toLowerCase()))
+                  .map((p) => (
+                    <label key={p.id} className="flex items-start gap-3 p-2 border-b">
+                      <input
+                        type="checkbox"
+                        className="mt-1"
+                        checked={ids.includes(p.id)}
+                        onChange={(e) =>
+                          setIds(e.target.checked ? [...ids, p.id] : ids.filter((id) => id !== p.id))
+                        }
+                      />
+                      {p.name} / {p.number} / {p.state}
+                    </label>
+                  ))}
+              </div>
+            </>
+          )}
+          {!unique && ids.every(Boolean) && <p role="alert">Choose a different employee for each file.</p>}
+          <button
+            className={primary}
+            disabled={!ok || !unique}
+            onClick={() =>
+              save(selected.map((p, i) => (mode === 'pdf' ? { p: p!, file: files[i] } : { p: p!, template })))
+            }
+          >
+            Save private drafts ({selected.filter(Boolean).length})
+          </button>
+        </>
+      )}
+    </section>
+  );
+}
+function EmployeePreview({
+  data,
+  batch,
+  exit,
+  approve,
+}: {
+  data: Preview;
+  batch: Batch;
+  exit: () => void;
+  approve: () => void;
+}) {
+  const [url, setUrl] = useState(''),
+    [pages, setPages] = useState(0),
+    [error, setError] = useState(''),
+    [checked, setChecked] = useState(false);
+  useEffect(() => {
+    let current = true,
+      link = '';
+    if (data.pdf)
+      void (async () => {
+        try {
+          const bytes = Uint8Array.from(atob(data.pdf!), (x) => x.charCodeAt(0));
+          const pages = await verifyPdf(bytes);
+          if (current) {
+            link = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+            setPages(pages);
+            setUrl(link);
+          }
+        } catch {
+          if (current) setError('Unable to preview this PDF. Replace it before review.');
+        }
+      })();
+    return () => {
+      current = false;
+      if (link) URL.revokeObjectURL(link);
+    };
+  }, [data]);
+  return (
+    <section className={card}>
+      <div className={row}>
+        <span className={badge}>Employee preview only</span>
+        <button className={secondary} onClick={exit}>
+          Back to batch
+        </button>
+      </div>
+      <div className="rounded-xl bg-teal-50 p-4">
+        <p className="text-xs font-bold text-teal-800">FROM YOUR EMPLOYER</p>
+        <b>{data.item.employer}</b>
+        <h2 className="text-2xl font-bold my-2">{batch.title}</h2>
+        <p>
+          {data.item.name} / {data.item.number}
+        </p>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {data.body && (
+        <article className="whitespace-pre-wrap break-words rounded-lg border p-6">{data.body}</article>
+      )}
+      {url && (
+        <>
+          <div className={row}>
+            <span>
+              {pages} {pages === 1 ? 'page' : 'pages'}
+            </span>
+            <a
+              href={url}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="font-bold text-teal-800 underline"
+            >
+              Open full PDF
+            </a>
+          </div>
+          <iframe
+            className="w-full rounded-lg border bg-white"
+            style={{ height: '58vh' }}
+            title="Private PDF"
+            src={url}
+          />
+        </>
+      )}
+      <div className={note}>HR review / {data.item.status}</div>
+      {data.token && (url || data.body) && (
+        <>
+          <label className="flex gap-3">
+            <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />I checked
+            the employer, employee number and every page. This copy belongs only to the named recipient.
+          </label>
+          <button disabled={!checked} className={primary} onClick={approve}>
+            Confirm review and keep on hold
+          </button>
+        </>
+      )}
+    </section>
+  );
+}
+export default function DocumentCenter() {
+  const { user } = useAuth();
+  return user?.id ? <Workspace key={user.id} viewer={user.id} /> : null;
+}
+export function Workspace({ viewer }: { viewer: string }) {
+  const [home, setHome] = useState<Home>(),
+    [detail, setDetail] = useState<Detail>(),
+    [tab, setTab] = useState('Batches'),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(''),
+    [status, setStatus] = useState(''),
+    [preview, setPreview] = useState<Preview>(),
+    [adding, setAdding] = useState(false),
+    [query, setQuery] = useState('');
+  const locked = useRef(false),
+    alive = useRef(true);
+  const run: Run = async (task) => {
+    if (locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    setError('');
+    setStatus('');
+    try {
+      await task();
+    } catch (e) {
+      if (e instanceof AccessError) {
+        setHome(undefined);
+        setDetail(undefined);
+        setPreview(undefined);
+      }
+      setError(e instanceof Error ? e.message : 'Unable to complete request.');
+    } finally {
+      locked.current = false;
+      setBusy(false);
+    }
+  };
+  async function reload(id?: string) {
+    const next = await call<Home>('list');
+    if (next.viewer !== viewer) throw new AccessError('Account changed. Reopen the workspace.');
+    const d = id ? await call<Detail>('detail', { batch: id }) : undefined;
+    setHome(next);
+    setDetail(d);
+    setPreview(undefined);
+    setAdding(false);
+    setQuery('');
+  }
+  useEffect(() => {
+    alive.current = true;
+    run(() => reload());
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const batch = home?.batches.find((x) => x.id === detail?.batch);
+  const owner = batch?.owner_id === viewer;
+  const choose = (tab: string) => {
+    setTab(tab);
+    run(() => reload());
+  };
+  const reviewed = detail?.copies.filter((c) => c.status === 'Reviewed').length || 0;
+  return (
+    <main
+      className="mx-auto max-w-6xl text-slate-900 bg-slate-50 p-3 sm:p-6 rounded-2xl break-words"
+      style={{ colorScheme: 'light', overflowWrap: 'anywhere' }}
+    >
+      <fieldset disabled={busy} className="min-w-0 space-y-5">
+        <div className={row}>
+          <div>
+            <p className="font-semibold text-teal-700 text-sm">HR workspace / Documents</p>
+            <h1 className="font-bold tracking-tight text-2xl sm:text-3xl">Documents &amp; Signatures</h1>
+          </div>
+          {home && (
+            <button className={primary} onClick={() => choose('New document')}>
+              + New document
+            </button>
+          )}
+        </div>
+        <div className="bg-teal-50 border border-teal-200 rounded-xl p-3 text-teal-950 text-sm">
+          <b>Private drafts only.</b> Employee access, sending and scheduling are disabled.
+        </div>
+        {home && (
+          <nav className="flex gap-5 flex-wrap border-b border-slate-200">
+            {['Batches', 'Templates', 'Archive'].map((x) => (
+              <button
+                key={x}
+                className={
+                  'pb-2 font-semibold ' +
+                  (x === tab ? 'border-b-2 border-teal-700 text-teal-800' : 'text-slate-600')
+                }
+                onClick={() => choose(x)}
+              >
+                {x}
+              </button>
+            ))}
+          </nav>
+        )}
+        {error && (
+          <div role="alert" className="text-red-800 bg-red-50 p-3 rounded-lg">
+            {error}{' '}
+            <button className="underline" onClick={() => choose('Batches')}>
+              Reload workspace
+            </button>
+          </div>
+        )}
+        {(busy || status) && (
+          <p role="status" className="text-sm font-semibold text-teal-800">
+            {status || 'Checking workspace…'}
+          </p>
+        )}
+        {home && !batch && (tab === 'New document' || tab === 'Templates') && (
+          <>
+            <form
+              key={tab}
+              className={card}
+              onSubmit={(e) => {
+                e.preventDefault();
+                const args = Object.fromEntries(new FormData(e.currentTarget));
+                run(async () => {
+                  if (tab === 'Templates') {
+                    await call('template', args);
+                    await reload();
+                    setStatus('Private template saved.');
+                    setTab('Batches');
+                  } else {
+                    const id = await call<string>('create', args);
+                    await reload(id);
+                    setTab('Batches');
+                    setAdding(true);
+                  }
+                });
+              }}
+            >
+              <h2 className={heading}>
+                {tab === 'Templates' ? 'Create a reusable template' : 'New document batch'}
+              </h2>
+              <label className="block">
+                Title
+                <input className={field} name="title" required minLength={2} maxLength={140} />
+              </label>
+              <label className="block">
+                Legal employer
+                <select className={field} name="entity" required>
+                  <Options items={home.companies} />
+                </select>
+              </label>
+              {tab === 'Templates' ? (
+                <>
+                  <label className="block">
+                    Template text
+                    <textarea
+                      name="body"
+                      required
+                      maxLength={30000}
+                      className={field}
+                      rows={7}
+                      placeholder="Dear {{name}}, "
+                    />
+                  </label>
+                  <p className={note}>
+                    {'Use {{name}}, {{number}} and {{employer}}. Each draft saves a separate plain-text copy.'}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <label className="block">
+                    Independent reviewer
+                    <select name="reviewer" required className={field}>
+                      <Options items={home.reviewers} />
+                    </select>
+                  </label>
+                  <p className={note}>
+                    Only you and the selected reviewer can access this batch. Neither of you can be a recipient.
+                    Start a separate batch for each employer.
+                  </p>
+                </>
+              )}
+              <button className={primary}>
+                {tab === 'Templates' ? 'Save template' : 'Create private batch'}
+              </button>
+            </form>
+            {tab === 'Templates' &&
+              home.templates.map((t) => (
+                <details key={t.id} className={card}>
+                  <summary className="cursor-pointer font-bold">
+                    {t.title} / {home.companies.find((e) => e.id === t.entity)?.name}
+                  </summary>
+                  <p className="whitespace-pre-wrap">{t.body}</p>
+                </details>
+              ))}
+          </>
+        )}
+        {home && !batch && ['Batches', 'Archive'].includes(tab) && (
+          <section className={card}>
+            <h2 className={heading}>{tab === 'Batches' ? 'Private batches' : 'Archived batches'}</h2>
+            {!home.batches.some((x) => x.archived === (tab === 'Archive')) && (
+              <p className={note}>
+                {tab === 'Batches'
+                  ? 'Start a batch to prepare individual PDFs or personalized copies for review.'
+                  : 'No archived batches.'}
+              </p>
+            )}
+            {home.batches
+              .filter((x) => x.archived === (tab === 'Archive'))
+              .map((x) => (
+                <div className={row + ' border-t pt-4'} key={x.id}>
+                  <div className="min-w-0">
+                    <b>{x.title}</b>
+                    <p className={note}>
+                      {x.employer} / {x.owner_id === viewer ? 'Prepared by you' : 'Assigned to you for review'}
+                    </p>
+                  </div>
+                  {!x.archived && (
+                    <button className={secondary} onClick={() => run(() => reload(x.id))}>
+                      Open batch
+                    </button>
+                  )}
+                </div>
+              ))}
+          </section>
+        )}
+        {home &&
+          batch &&
+          detail &&
+          (preview ? (
+            <EmployeePreview
+              key={preview.item.id}
+              data={preview}
+              batch={batch}
+              exit={() => setPreview(undefined)}
+              approve={() =>
+                run(async () => {
+                  await call('review', {
+                    batch: batch.id,
+                    copy: preview.item.id,
+                    rev: preview.item.rev,
+                    token: preview.token,
+                    checked: true,
+                  });
+                  await reload(batch.id);
+                  setStatus('Review recorded. The copy remains private.');
+                })
+              }
+            />
+          ) : (
+            <>
+              <section className={card}>
+                <div className={row}>
+                  <div className="min-w-0">
+                    <h2 className={heading}>{batch.title}</h2>
+                    <p className="font-semibold text-slate-600">{batch.employer}</p>
+                  </div>
+                  <span className={badge}>On hold</span>
+                </div>
+                <div className="grid grid-cols-3 text-center border-y py-4 divide-x">
+                  {[
+                    [detail.copies.length, 'Copies'],
+                    [reviewed, 'Reviewed'],
+                    [0, 'Released'],
+                  ].map(([n, label]) => (
+                    <div key={label}>
+                      <b className="block text-3xl text-teal-700">{n}</b>
+                      <span className="text-xs sm:text-sm">{label}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className={row}>
+                  <span className={note}>Reviewer / {batch.reviewer_name}</span>
+                  <button className={secondary} onClick={() => run(() => reload(batch.id))}>
+                    Refresh checks
+                  </button>
+                  {owner && (
+                    <button className={primary} onClick={() => setAdding(!adding)}>
+                      {adding ? 'Cancel upload' : 'Add copies'}
+                    </button>
+                  )}
+                </div>
+              </section>
+              {owner && adding && (
+                <AddCopies
+                  people={detail.people.filter((p) => !detail.copies.some((c) => c.person === p.id))}
+                  templates={home.templates.filter((t) => t.entity === batch.entity)}
+                  save={(entries) =>
+                    run(async () => {
+                      let count = 0;
+                      try {
+                        for (const { p, file, template } of entries) {
+                          if (!alive.current) return;
+                          setStatus('Saving copy ' + (count + 1) + ' of ' + entries.length + '…');
+                          const pdf = file ? await encodePdf(file) : undefined;
+                          if (!alive.current) return;
+                          await call('add', {
+                            batch: batch.id,
+                            person: p.id,
+                            name: p.name,
+                            number: p.number,
+                            employer: p.employer,
+                            rev: p.rev,
+                            template,
+                            filename: file?.name,
+                            pdf,
+                          });
+                          count++;
+                        }
+                      } catch (e) {
+                        if (e instanceof AccessError) throw e;
+                        await reload(batch.id);
+                        throw Error(
+                          'Stopped at copy ' +
+                            (count + 1) +
+                            '. Check the saved list before retrying. ' +
+                            (e as Error).message,
+                        );
+                      }
+                      await reload(batch.id);
+                      setStatus(count === 1 ? 'One private draft saved.' : count + ' private drafts saved.');
+                    })
+                  }
+                />
+              )}
+              <section className={card}>
+                <div className={row}>
+                  <h3 className={heading}>Recipient review</h3>
+                  <input
+                    className="p-2 border bg-white rounded-lg max-w-full"
+                    aria-label="Search drafts"
+                    placeholder="Name, number or status"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </div>
+                <p className={note}>
+                  Confirm the legal employer in Employee Management before review. For a mismatch, remove the
+                  old copy and add a corrected one.
+                </p>
+                {detail.copies
+                  .filter((c) =>
+                    (c.name + ' ' + c.number + ' ' + c.status).toLowerCase().includes(query.toLowerCase()),
+                  )
+                  .map((c) => (
+                    <div key={c.id} className={row + ' border-t border-slate-200 pt-3'}>
+                      <div className="min-w-0 flex-1 basis-44">
+                        <b>{c.name}</b>
+                        <div className={note}>
+                          {c.number} / {c.pdf ? 'PDF' : 'Text'}
+                        </div>
+                      </div>
+                      <span className={c.status === 'Reviewed' ? 'font-bold text-teal-700 text-sm' : badge}>
+                        {c.status}
+                      </span>
+                      <button
+                        className={secondary}
+                        onClick={() =>
+                          run(async () =>
+                            setPreview(await call<Preview>('preview', { batch: batch.id, copy: c.id })),
+                          )
+                        }
+                      >
+                        Preview as employee
+                      </button>
+                      {owner && (
+                        <button
+                          className="text-red-800 text-sm font-semibold"
+                          onClick={() => {
+                            if (confirm('Remove this copy from review? Its history will be retained.'))
+                              run(async () => {
+                                await call('retire', { batch: batch.id, copy: c.id });
+                                await reload(batch.id);
+                              });
+                          }}
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                {!detail.copies.length && <p className={note}>No copies yet.</p>}
+              </section>
+              {owner && (
+                <button
+                  className={secondary}
+                  onClick={() => {
+                    if (confirm('Archive this batch permanently? Previews and changes will be disabled.'))
+                      run(async () => {
+                        await call('archive', { batch: batch.id });
+                        await reload();
+                        setTab('Archive');
+                      });
+                  }}
+                >
+                  Archive batch
+                </button>
+              )}
+            </>
+          ))}
+      </fieldset>
+    </main>
+  );
+}
