@@ -349,6 +349,9 @@ const EmployeeList: React.FC = () => {
   return (
     <div className="space-y-6">
         <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Employee Management</h1>
+        {currentUser?.id && (activeRoles.has(Role.HRManager) || activeRoles.has(Role.BOD)) && (
+          <button onClick={() => navigate("/employees/documents")} className="rounded-xl bg-teal-700 px-4 py-3 font-semibold text-white hover:bg-teal-800">Documents &amp; Signatures</button>
+        )}
         {currentUser?.id && (activeRoles.has(Role.HRManager)||activeRoles.has(Role.BOD)) && <><EmployerRegistry key={"registry-"+currentUser.id}/><FileReview key={currentUser.id}/></>}
         {isBod(currentUser) && <button onClick={() => navigate('/employee-snapshot?mode=browse')} className="rounded-xl bg-violet-600 px-4 py-3 font-semibold text-white">Open Employee Snapshot · BOD only</button>}
         
