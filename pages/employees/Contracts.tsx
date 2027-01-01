@@ -1,5 +1,7 @@
 // Phase E: mockDataCompat removed from Contracts
 import React, { useState, useMemo } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+const DocumentCenter = React.lazy(() => import('../../modules/documents/DocumentCenter'));
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import { useAuth } from '../../hooks/useAuth';
@@ -57,7 +59,9 @@ type EnvelopeRow = {
 
 
 const Contracts: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'documents' | 'templates'>('documents');
+  const [params] = useSearchParams();
+  const requested = params.get('tab');
+  const [privateAccess, setPrivateAccess] = useState<string>();
   const { user } = useAuth();
   const { can } = usePermissions();
 
@@ -72,10 +76,23 @@ const Contracts: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
 
   const canManage = can('Employees', Permission.Edit);
+  const hasPrivateAccess = !!user?.id && privateAccess === user.id;
+  const activeTab = requested === 'documents' ? 'private' : requested === 'templates' && canManage ? 'templates' : 'documents';
+  React.useEffect(() => {
+    let active = true;
+    if (user?.id) void (async () => {
+      try {
+        const { data, error } = await supabase.rpc('doc_signing', { action: 'access', args: {} });
+        if (active) setPrivateAccess(!error && data === true ? user.id : '');
+      } catch { if (active) setPrivateAccess(''); }
+    })();
+    return () => { active = false; };
+  }, [user?.id]);
   const canViewAll = user?.role === Role.Admin;
 
   // Load employees for envelope creation
   React.useEffect(() => {
+    if (activeTab === 'private') return;
     const loadEmployees = async () => {
       try {
         const { data, error } = await supabase.rpc('get_accessible_hris_users');
@@ -101,10 +118,11 @@ const Contracts: React.FC = () => {
       }
     };
     loadEmployees();
-  }, []);
+  }, [activeTab === 'private', user?.id]);
 
   // Load contract templates from Supabase
   React.useEffect(() => {
+    if (activeTab === 'private') return;
     const loadTemplates = async () => {
       try {
         const { data, error } = await supabase
@@ -119,10 +137,11 @@ const Contracts: React.FC = () => {
       }
     };
     loadTemplates();
-  }, []);
+  }, [activeTab === 'private', user?.id]);
 
   // Load envelopes from Supabase so we no longer show mock data
   React.useEffect(() => {
+    if (activeTab === 'private') return;
     const loadEnvelopes = async () => {
       try {
         const { data, error } = await supabase
@@ -142,7 +161,7 @@ const Contracts: React.FC = () => {
       }
     };
     loadEnvelopes();
-  }, []);
+  }, [activeTab === 'private', user?.id]);
 
   const resolvedUserId = useMemo(() => {
     if (!user) return null;
@@ -182,7 +201,7 @@ const Contracts: React.FC = () => {
     );
   }, [envelopes, searchTerm, user, resolvedUserId, canViewAll, employees]);
 
-  const tabClass = (tabName: 'documents' | 'templates') =>
+  const tabClass = (tabName: 'documents' | 'templates' | 'private') =>
     `px-4 py-2 text-sm font-medium transition-colors ${
       activeTab === tabName
         ? 'border-b-2 border-indigo-500 text-indigo-600 dark:text-indigo-400'
@@ -543,14 +562,21 @@ const Contracts: React.FC = () => {
   return (
     <div className="space-y-6">
       <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Employee Correspondence</h1>
-      <EditableDescription descriptionKey="contractsDesc" />
-
-      {canManage && (
-        <div className="flex space-x-2 p-1 bg-gray-200 dark:bg-slate-800 rounded-lg self-start">
-            <button className={tabClass('documents')} onClick={() => setActiveTab('documents')}>Documents</button>
-            <button className={tabClass('templates')} onClick={() => setActiveTab('templates')}>Templates</button>
-        </div>
+      {(canManage || hasPrivateAccess || activeTab === 'private') && (
+        <nav aria-label="Employee Correspondence" className="flex flex-wrap gap-1 border-b border-gray-200 dark:border-slate-700">
+          <Link aria-current={activeTab==='documents'?'page':undefined} className={tabClass('documents')} to="/employees/contracts">Contracts &amp; requests</Link>
+          {hasPrivateAccess && <Link aria-current={activeTab==='private'?'page':undefined} className={tabClass('private')} to="/employees/contracts?tab=documents">Documents &amp; Signatures</Link>}
+          {canManage && <Link aria-current={activeTab==='templates'?'page':undefined} className={tabClass('templates')} to="/employees/contracts?tab=templates">Contract templates</Link>}
+        </nav>
       )}
+      {activeTab === 'private' && (hasPrivateAccess
+        ? <React.Suspense fallback={<p>Opening private documents…</p>}><DocumentCenter /></React.Suspense>
+        : <p role="status">{privateAccess===undefined?'Checking document access…':'Private documents require authorized HR or board access.'}</p>)}
+      {activeTab === 'documents' && <EditableDescription descriptionKey="contractsDesc" />}
+      {activeTab === 'documents' && hasPrivateAccess && <p className="text-sm text-gray-600 dark:text-slate-300">
+        Continue existing contracts here. For private notices, in-person receipts and email-verified signing, use{' '}
+        <Link className="font-semibold underline" to="/employees/contracts?tab=documents">Documents &amp; Signatures</Link>.
+      </p>}
 
       {activeTab === 'documents' && (
         <Card>
@@ -566,7 +592,7 @@ const Contracts: React.FC = () => {
                 </div>
                 {canManage && (
                     <div className="flex-shrink-0 self-end md:self-center">
-                        <Button onClick={() => handleOpenEnvelopeDrawer(null)}>Create New Document</Button>
+                        <Button onClick={() => handleOpenEnvelopeDrawer(null)}>New contract request</Button>
                     </div>
                 )}
             </div>
@@ -590,7 +616,7 @@ const Contracts: React.FC = () => {
         </Card>
       )}
 
-      {isTemplateDrawerOpen && canManage && (
+      {activeTab === 'templates' && isTemplateDrawerOpen && canManage && (
         <TemplateDrawer
             isOpen={isTemplateDrawerOpen}
             onClose={() => setIsTemplateDrawerOpen(false)}
@@ -599,7 +625,7 @@ const Contracts: React.FC = () => {
         />
       )}
 
-      {isEnvelopeDrawerOpen && (canManage || !!selectedEnvelope) && (
+      {activeTab === 'documents' && isEnvelopeDrawerOpen && (canManage || !!selectedEnvelope) && (
           <EnvelopeCreationDrawer
             isOpen={isEnvelopeDrawerOpen}
             onClose={() => setIsEnvelopeDrawerOpen(false)}

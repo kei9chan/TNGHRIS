@@ -250,7 +250,7 @@ test('sign-in returns to private document links only on exact local routes',()=>
  }).default;
  const go=path=>{from=path;destination=null;Login();return destination};
  const sample='/my-documents?sample='+id;
- for(const route of ['/my-documents',sample,'/my-documents?copy='+id,'/approvals','/notifications'])assert.equal(go(route),route);
+ for(const route of ['/my-documents',sample,'/my-documents?sign='+id,'/my-documents?copy='+id,'/approvals','/notifications'])assert.equal(go(route),route);
  for(const bad of ['//example.org'+sample,sample+'&next=x',sample+'#more',sample+'\n','/my-documents?copy=bad','/my-documents?sample='])assert.equal(go(bad),'/dashboard');
  reset=true;
  assert.equal(go(sample),'/reset-password');
