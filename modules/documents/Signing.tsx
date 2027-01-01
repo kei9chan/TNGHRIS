@@ -68,13 +68,17 @@ const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const asUrl = (b: Uint8Array<ArrayBuffer>) => URL.createObjectURL(new Blob([b], { type: 'application/pdf' }));
 const date = (s: string) => new Date(s).toLocaleString('en-PH', { timeZone: 'Asia/Manila' }) + ' Manila';
 
+type Choice = Label & { preferred: boolean; eligible: boolean };
+
 export function PrepareSignature({
+  protectedContract = false,
   copy,
   batch,
   people,
   exit,
   done,
 }: {
+  protectedContract?: boolean;
   copy: Copy;
   batch: Batch;
   people: Label[];
@@ -86,6 +90,30 @@ export function PrepareSignature({
     [second, setSecond] = useState(''),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
+  const [choices, setChoices] = useState<Choice[]>();
+  useEffect(() => {
+    if (!protectedContract) return;
+    let active = true;
+    setFirst('');
+    setSecond('');
+    setChoices(undefined);
+    setError('');
+    void (async () => {
+      try {
+        const { data, error } = await supabase.rpc('contract_choices', { p_copy: copy.id });
+        if (error || !Array.isArray(data)) throw Error();
+        if (!active) return;
+        const options = data as Choice[];
+        setChoices(options);
+        setFirst(options.find(p => p.preferred)?.id || '');
+      } catch {
+        if (active) setError('Unable to verify signing authority. Reopen this request.');
+      }
+    })();
+    return () => { active = false; };
+  }, [protectedContract, copy.id]);
+  const available = protectedContract ? (choices || []).filter(p => p.eligible) : people;
+  const held = protectedContract && !available.some(p => p.id === first);
   return (
     <div className={box}>
       <button className="underline" onClick={exit}>
@@ -117,19 +145,30 @@ export function PrepareSignature({
                 }}
               >
                 <option value="">Select a representative</option>
-                {people.map((p) => (
+                {protectedContract && choices?.filter(p => p.preferred && !p.eligible).map(p => (
+                  <option key={p.id} value={p.id} disabled>{p.name} · President (on hold)</option>
+                ))}
+                {available.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>
                 ))}
               </select>
             </label>
-            {first && (
+            {protectedContract && (
+              <p role="status" className="text-sm">
+                {!choices ? (error || 'Checking employer authority…') :
+                  held ? 'On hold. Verify the mandate, account eligibility and email for this corporation or choose an authorized alternate.' :
+                  choices.some(p => p.id === first && p.preferred) ? 'President · current mandate verified for this document.' :
+                  'Authorized alternate selected.'}
+              </p>
+            )}
+            {first && !held && (
               <label className="block font-semibold">
                 Second countersigner (optional)
                 <select className={field} value={second} onChange={(e) => setSecond(e.target.value)}>
                   <option value="">None</option>
-                  {people
+                  {available
                     .filter((p) => p.id !== first)
                     .map((p) => (
                       <option key={p.id} value={p.id}>
@@ -146,7 +185,7 @@ export function PrepareSignature({
         </p>
         <button
           className={primary}
-          disabled={mode === 'agreement' && !first}
+          disabled={held || (mode === 'agreement' && !first)}
           onClick={async () => {
             setBusy(true);
             try {
