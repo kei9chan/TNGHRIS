@@ -1,3 +1,5 @@
+import { evidenceFixture } from './evidenceFixture.mjs';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { setup, installHandover } from './documentFixture.mjs';
@@ -6,6 +8,11 @@ for (const signed of [false, true]) {
   const { db, board, hr, outsider, worker, scalar, login, confirmEmployer, rpc, entity } = await setup();
   try {
     const call = await installHandover(db);
+    await db.exec(
+      'alter table public.hris_users add column email text;create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz)',
+    );
+    await db.exec(readFileSync('supabase/migrations/20270101050000_correspondence_signatures.sql', 'utf8'));
+    const { ev } = await evidenceFixture({ db, worker, scalar });
     const admin = (action, args) => call('doc_handover', action, args),
       inbox = (action, args) => call('my_private_documents', action, args);
     const zero = async () => {
@@ -113,8 +120,16 @@ for (const signed of [false, true]) {
     assert.equal(await scalar('select count(*) from telegram_private.jobs'), signed ? 1 : 0);
     if (signed) {
       assert.equal(await scalar('select telegram_private.deliverable(j) from telegram_private.jobs j'), true);
+      await db.exec("update telegram_private.jobs set state='sent'");
+      const evidence = await ev('history', { copy });
+      assert.equal(evidence.valid, true);
+      assert.match(evidence.events.at(-1).payload, /Telegram · sent/);
+      assert.equal((await ev('index'))[0].reminder, null);
       await db.exec('update telegram_private.jobs set chat_id=123');
-      assert.equal(await scalar('select telegram_private.deliverable(j) from telegram_private.jobs j'), false);
+      assert.equal(
+        await scalar('select telegram_private.deliverable(j) from telegram_private.jobs j'),
+        false,
+      );
     }
     await login(outsider);
     assert.deepEqual(await inbox('list'), []);

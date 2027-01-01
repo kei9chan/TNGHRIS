@@ -1,15 +1,29 @@
-import { setup } from './documentFixture.mjs';
+import { evidenceFixture } from './evidenceFixture.mjs';
+import { setup, installHandover } from './documentFixture.mjs';
 import assert from 'node:assert/strict';
 import { PDFDocument } from 'pdf-lib';
 import { readFileSync } from 'node:fs';
 const { db, board, hr, worker, outsider, scalar, login, confirmEmployer, rpc, entity, a, b } = await setup();
 try {
+  await installHandover(db);
+  await db.exec(
+    'alter table public.hris_users add column email text;create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz)',
+  );
+  await db.exec(readFileSync('supabase/migrations/20270101050000_correspondence_signatures.sql', 'utf8'));
+  await evidenceFixture({ db, worker, scalar });
   const snapshot = () =>
     scalar(
       'select jsonb_build_array((select jsonb_agg(h order by id) from public.hris_users h),(select jsonb_agg(p) from public.payroll_pay_packages p))',
     );
   const before = await snapshot();
-  for (const name of ['doc_templates', 'doc_batches', 'doc_copies', 'doc_people', 'doc_staff', 'doc_checks']) {
+  for (const name of [
+    'doc_templates',
+    'doc_batches',
+    'doc_copies',
+    'doc_people',
+    'doc_staff',
+    'doc_checks',
+  ]) {
     for (const role of ['anon', 'authenticated', 'service_role'])
       assert.equal(
         await scalar("select has_table_privilege($1,$2,'select,update,insert,delete')", [
@@ -109,7 +123,10 @@ try {
   );
   await assert.rejects(rpc('add', { ...entry(rest[0]), filename: 'wrong.pdf', pdf }), /Filename/);
   const pdfId = await rpc('add', { ...entry(rest[0]), filename: rest[0].number + '.pdf', pdf });
-  await assert.rejects(rpc('add', { ...entry(rest[1]), filename: rest[1].number + '.pdf', pdf }), /Duplicate/);
+  await assert.rejects(
+    rpc('add', { ...entry(rest[1]), filename: rest[1].number + '.pdf', pdf }),
+    /Duplicate/,
+  );
   assert.equal((await rpc('preview', { batch, copy: pdfId })).pdf.replace(/\s/g, ''), pdf);
   for (const p of rest.slice(1)) await rpc('add', { ...entry(p), template });
   const full = await detail();

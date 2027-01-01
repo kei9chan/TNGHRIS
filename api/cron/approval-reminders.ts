@@ -1,7 +1,7 @@
 import { cronAuthorized, runDigest } from '../../server/approvalEmail.js';
 export const config = { maxDuration: 300 };
 export default async function handler(req: any, res: any) {
-  if (req.method === 'POST' && ['document-code','document-pdf'].includes(req.body?.kind)) {
+  if (req.method === 'POST' && ['document-code','document-pdf','document-sample'].includes(req.body?.kind)) {
     const {default: signingHandler} = await import('../../server/documentSigning.js');
     return signingHandler(req,res);
   }
