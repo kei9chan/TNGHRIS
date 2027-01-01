@@ -775,6 +775,8 @@ export function Workspace({ viewer }: { viewer: string }) {
             <SignatureView key={signId} request={signId} exit={() => run(() => reload(batch.id))} />
           ) : prepare ? (
             <PrepareSignature
+              key={prepare.id}
+              protectedContract={detail.protectedContract}
               copy={prepare}
               batch={batch}
               people={home.reviewers}
