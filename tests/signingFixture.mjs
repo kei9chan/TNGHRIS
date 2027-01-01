@@ -1,16 +1,34 @@
 import { setup, installHandover } from './documentFixture.mjs';
 import { readFileSync } from 'node:fs';
-export async function fixture() {
+import { evidenceFixture } from './evidenceFixture.mjs';
+export async function signingSetup() {
   const f = await setup(),
-    { db, hr, board, worker, entity, rpc, scalar, confirmEmployer, login } = f;
+    { db } = f;
   const old = await installHandover(db);
   await db.exec(`alter table public.hris_users add column email text;
  create table auth.users(id uuid primary key, email text,email_confirmed_at timestamptz);
  update public.hris_users set email=id::text||'@example.test';
  insert into auth.users select auth_user_id,email,now() from public.hris_users where auth_user_id is not null;`);
   await db.exec(readFileSync('supabase/migrations/20270101050000_correspondence_signatures.sql', 'utf8'));
-  await confirmEmployer();
-  const batch = await rpc('create', { title: 'Example letter', entity, reviewer: board });
+  const evidence = await evidenceFixture(f);
+  await db.exec(readFileSync('supabase/migrations/20270101070000_document_verification_policy.sql', 'utf8'));
+  return { ...f, old, ...evidence };
+}
+export async function fixture(document_type, extra_otp = false) {
+  const f = await signingSetup();
+  await f.confirmEmployer();
+  return reviewedCopy(f, document_type, extra_otp);
+}
+export async function reviewedCopy(f, document_type, extra_otp = false) {
+  const { db, hr, board, worker, entity, rpc, scalar, login, old } = f;
+  await login(hr);
+  const batch = await rpc('create', {
+    title: 'Example letter',
+    document_type,
+    extra_otp,
+    entity,
+    reviewer: board,
+  });
   const p = (await rpc('detail', { batch })).people.find((x) => x.id === worker);
   const template = await rpc('template', { title: 'Example', entity, body: 'Sample for {{name}} (A) (A)' });
   const copy = await rpc('add', {

@@ -1,10 +1,12 @@
 import Evidence, { PreviewCode } from './Evidence';
-import { PrepareSignature, SignatureView, signing, type Summary } from './Signing';
+import { PrepareSignature, SignatureView, signing, requestStatus, type Summary } from './Signing';
 import { Handover, ServiceStatus, tracking } from './Handover';
 import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import {
   AccessError,
+  requirement,
+  type Policy,
   call,
   eligible,
   encodePdf,
@@ -41,6 +43,76 @@ function Options({ items }: { items: Label[] }) {
         </option>
       ))}
     </>
+  );
+}
+function PolicyField({ policies, initial }: { policies: Policy[]; initial: string }) {
+  const [type, setType] = useState(initial);
+  const [extra, setExtra] = useState(false);
+  const rule = policies.find((r) => r.id === type);
+  return (
+    <section className="space-y-3">
+      <label className="block font-semibold">
+        Document type
+        <select
+          className={field}
+          name="document_type"
+          required
+          value={type}
+          onChange={(e) => {
+            setType(e.target.value);
+            setExtra(false);
+          }}
+        >
+          <option value="">Choose a document type</option>
+          {(['agreement', 'receipt', 'view'] as const).map((mode) => (
+            <optgroup
+              key={mode}
+              label={{ agreement: 'Agreements', receipt: 'Receipt only', view: 'Private copies' }[mode]}
+            >
+              {policies
+                .filter((r) => r.mode === mode)
+                .map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.label}
+                  </option>
+                ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      {rule && (
+        <div
+          className="rounded-xl border border-teal-200 bg-teal-50 p-4 text-teal-950 space-y-2 text-sm"
+          aria-live="polite"
+        >
+          <b>{requirement({ mode: rule.mode, otp_required: rule.mode === 'agreement' || extra })}</b>
+          <p>
+            {rule.mode === 'agreement'
+              ? 'Each person signing electronically must enter a code sent to their verified email.'
+              : rule.mode === 'view'
+                ? 'No acknowledgment, signature or reminder.'
+                : 'Confirming receipt does not mean accepting terms.'}
+          </p>
+          {rule.mode === 'receipt' && (
+            <label className="flex gap-2 items-start font-semibold">
+              <input
+                type="checkbox"
+                name="extra_otp"
+                value="true"
+                className="mt-1"
+                checked={extra}
+                onChange={(e) => setExtra(e.target.checked)}
+              />
+              Require an email code and signature for this receipt
+            </label>
+          )}
+          <p className={note}>
+            The type and verification apply to every copy and lock when you save. For a document signed in
+            person, record the handover and attach the scan.
+          </p>
+        </div>
+      )}
+    </section>
   );
 }
 function AddCopies({
@@ -279,13 +351,15 @@ function EmployeePreview({
           />
         </>
       )}
-      <div className={note}>HR review / {data.item.status}</div>
+      <div className={note}>
+        HR review / {data.item.status} · {batch.category} · {requirement(batch)}
+      </div>
       {data.token && (url || data.body) && (
         <>
           <label className="flex gap-3">
             <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />I
-            checked the employer, employee number and every page. This copy belongs only to the named
-            recipient.
+            checked the document type, verification, employer, employee number and every page. This copy
+            belongs only to the named recipient.
           </label>
           <button disabled={!checked} className={primary} onClick={approve}>
             Confirm review and keep on hold
@@ -309,7 +383,12 @@ export function Workspace({ viewer }: { viewer: string }) {
     [history, setHistory] = useState<Awaited<ReturnType<typeof tracking>>>([]);
   const [home, setHome] = useState<Home>(),
     [detail, setDetail] = useState<Detail>(),
-    [tab, setTab] = useState('Batches'),
+    [tab, setTab] = useState(
+      new URLSearchParams(window.location.search).get('new') === 'contract' ? 'New document' : 'Batches',
+    ),
+    [initialType, setInitialType] = useState(
+      new URLSearchParams(window.location.search).get('new') === 'contract' ? 'employment_contract' : '',
+    ),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [status, setStatus] = useState(''),
@@ -364,14 +443,18 @@ export function Workspace({ viewer }: { viewer: string }) {
   const batch = home?.batches.find((x) => x.id === detail?.batch);
   const owner = batch?.owner_id === viewer;
   const choose = (tab: string) => {
+    setInitialType('');
     setTab(tab);
     setQueue([]);
     selectFilter('All');
     run(async () => {
       await reload();
-      if (tab === 'Signing requests') setQueue(await signing('overview'));
+      if (tab === 'Requests') setQueue(await signing('overview'));
     });
   };
+  const released =
+    history.filter((h) => h.released).length +
+    requests.filter((r) => !['Draft', 'Reviewed'].includes(r.state)).length;
   const reviewed = detail?.copies.filter((c) => c.status === 'Reviewed').length || 0;
   return (
     <main
@@ -383,7 +466,7 @@ export function Workspace({ viewer }: { viewer: string }) {
           <div>
             <h2 className="font-bold tracking-tight text-2xl">Documents &amp; Signatures</h2>
             <p className={note}>
-              Prepare a private copy, then choose in-person service or electronic signing after review.
+              Choose a document type, then prepare private copies for independent review.
             </p>
           </div>
           {home && (
@@ -397,20 +480,18 @@ export function Workspace({ viewer }: { viewer: string }) {
         </div>
         {home && (
           <nav className="flex gap-5 flex-wrap border-b border-slate-200">
-            {['Batches', 'Signing requests', 'Private templates', 'Evidence', 'Reminders', 'Archive'].map(
-              (x) => (
-                <button
-                  key={x}
-                  className={
-                    'pb-2 font-semibold ' +
-                    (x === tab ? 'border-b-2 border-teal-700 text-teal-800' : 'text-slate-600')
-                  }
-                  onClick={() => choose(x)}
-                >
-                  {x}
-                </button>
-              ),
-            )}
+            {['Batches', 'Requests', 'Private templates', 'Evidence', 'Reminders', 'Archive'].map((x) => (
+              <button
+                key={x}
+                className={
+                  'pb-2 font-semibold ' +
+                  (x === tab ? 'border-b-2 border-teal-700 text-teal-800' : 'text-slate-600')
+                }
+                onClick={() => choose(x)}
+              >
+                {x}
+              </button>
+            ))}
           </nav>
         )}
         {error && (
@@ -459,6 +540,7 @@ export function Workspace({ viewer }: { viewer: string }) {
               <h2 className={heading}>
                 {tab === 'Private templates' ? 'Create a reusable template' : 'New document batch'}
               </h2>
+              {tab === 'New document' && <PolicyField policies={home.policies} initial={initialType} />}
               <label className="block">
                 Title
                 <input className={field} name="title" required minLength={2} maxLength={140} />
@@ -517,19 +599,30 @@ export function Workspace({ viewer }: { viewer: string }) {
               ))}
           </>
         )}
-        {home && !batch && tab === 'Signing requests' && (
+        {home && !batch && tab === 'Requests' && (
           <section className={card}>
             <div className={row}>
-              <h2 className={heading}>Electronic signatures</h2>
+              <h2 className={heading}>Document requests</h2>
               <select
-                aria-label="Filter signing requests"
+                aria-label="Filter document requests"
                 value={filter}
                 className={secondary}
                 onChange={(e) => selectFilter(e.target.value)}
               >
-                {['All', 'Draft', 'Reviewed', 'Signing', 'Question', 'Declined', 'Complete'].map((f) => (
+                {[
+                  'All',
+                  'Draft',
+                  'Reviewed',
+                  'Signing',
+                  'Awaiting receipt',
+                  'Receipt confirmed',
+                  'Question',
+                  'Declined',
+                  'Complete',
+                  'Available',
+                ].map((f) => (
                   <option key={f} value={f}>
-                    {f} ({queue.filter((q) => f === 'All' || q.state === f).length})
+                    {f} ({queue.filter((q) => f === 'All' || requestStatus(q) === f).length})
                   </option>
                 ))}
               </select>
@@ -537,8 +630,8 @@ export function Workspace({ viewer }: { viewer: string }) {
             {!queue.length && !busy && (
               <>
                 <p>
-                  Start with a private batch. Once a second reviewer checks each copy, choose{' '}
-                  <b>Prepare e-signature</b> beside the employee’s name.
+                  Start a private batch and select its document type. A second reviewer checks each copy
+                  before you prepare the request.
                 </p>
                 <div className="grid sm:grid-cols-2 gap-3">
                   <div className="rounded-xl bg-teal-50 p-4">
@@ -557,13 +650,13 @@ export function Workspace({ viewer }: { viewer: string }) {
                   </div>
                 </div>
                 <p className={note}>
-                  Each signer verifies their email. Questions pause signing. HR can download the signed PDF
-                  when everyone finishes.
+                  Agreements require email verification. Receipts use one click unless HR requires a verified
+                  signature. Payslips and COEs are view-only.
                 </p>
               </>
             )}
             {queue
-              .filter((q) => filter === 'All' || q.state === filter)
+              .filter((q) => filter === 'All' || requestStatus(q) === filter)
               .map((q) => (
                 <div key={q.id} className={row + ' border-t pt-3'}>
                   <div>
@@ -571,10 +664,10 @@ export function Workspace({ viewer }: { viewer: string }) {
                       {q.name} · {q.title}
                     </b>
                     <p className={note}>
-                      {q.employer} / {q.mode === 'receipt' ? 'Receipt only' : 'Agreement'}
+                      {q.employer} / {requirement(q)}
                     </p>
                   </div>
-                  <span className={badge}>{q.state}</span>
+                  <span className={badge}>{requestStatus(q)}</span>
                   <button
                     className={secondary}
                     onClick={() =>
@@ -608,6 +701,9 @@ export function Workspace({ viewer }: { viewer: string }) {
                   <div className="min-w-0">
                     <b>{x.title}</b>
                     <p className={note}>
+                      {x.category} · {requirement(x)}
+                    </p>
+                    <p className={note}>
                       {x.employer} /{' '}
                       {x.owner_id === viewer ? 'Prepared by you' : 'Assigned to you for review'}
                     </p>
@@ -629,6 +725,7 @@ export function Workspace({ viewer }: { viewer: string }) {
           ) : prepare ? (
             <PrepareSignature
               copy={prepare}
+              batch={batch}
               people={home.reviewers}
               exit={() => startSign(undefined)}
               done={openSign}
@@ -678,16 +775,17 @@ export function Workspace({ viewer }: { viewer: string }) {
                   <div className="min-w-0">
                     <h2 className={heading}>{batch.title}</h2>
                     <p className="font-semibold text-slate-600">{batch.employer}</p>
+                    <p className="text-sm font-semibold text-teal-800 mt-1">
+                      {batch.category} · {requirement(batch)}
+                    </p>
                   </div>
-                  <span className={badge}>
-                    {history.some((h) => h.released) ? 'See individual status' : 'On hold'}
-                  </span>
+                  <span className={badge}>{released > 0 ? 'See individual status' : 'On hold'}</span>
                 </div>
                 <div className="grid grid-cols-3 text-center border-y py-4 divide-x">
                   {[
                     [detail.copies.length, 'Copies'],
                     [reviewed, 'Reviewed'],
-                    [history.filter((h) => h.released).length, 'Released'],
+                    [released, 'Released'],
                   ].map(([n, label]) => (
                     <div key={label}>
                       <b className="block text-3xl text-teal-700">{n}</b>
@@ -796,7 +894,7 @@ export function Workspace({ viewer }: { viewer: string }) {
                         .filter((s) => s.copy === c.id)
                         .map((s) => (
                           <button key={s.id} className={secondary} onClick={() => openSign(s.id)}>
-                            E-sign · {s.state}
+                            Request · {requestStatus(s)}
                           </button>
                         ))}
                       {!requests.some((s) => s.copy === c.id) && (
@@ -809,7 +907,11 @@ export function Workspace({ viewer }: { viewer: string }) {
                         !requests.some((s) => s.copy === c.id) &&
                         c.status === 'Reviewed' && (
                           <button className={secondary} onClick={() => startSign(c)}>
-                            Prepare e-signature
+                            {batch.otp_required
+                              ? 'Prepare e-signature'
+                              : batch.mode === 'view'
+                                ? 'Prepare private copy'
+                                : 'Prepare receipt'}
                           </button>
                         )}
                       {owner &&

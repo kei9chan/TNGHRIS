@@ -11,6 +11,7 @@ try {
   );
   await db.exec(readFileSync('supabase/migrations/20270101050000_correspondence_signatures.sql', 'utf8'));
   await evidenceFixture({ db, worker, scalar });
+  await db.exec(readFileSync('supabase/migrations/20270101070000_document_verification_policy.sql', 'utf8'));
   const snapshot = () =>
     scalar(
       'select jsonb_build_array((select jsonb_agg(h order by id) from public.hris_users h),(select jsonb_agg(p) from public.payroll_pay_packages p))',
@@ -43,13 +44,16 @@ try {
   await login(hr);
   const title = 'Sample letter';
   const other = (await rpc('list')).companies.find((x) => x.id !== entity).id;
-  await assert.rejects(rpc('create', { title, entity, reviewer: hr }), /different authorized/);
-  await assert.rejects(rpc('create', { title, entity, reviewer: worker }));
+  await assert.rejects(
+    rpc('create', { document_type: 'separation', title, entity, reviewer: hr }),
+    /different authorized/,
+  );
+  await assert.rejects(rpc('create', { document_type: 'separation', title, entity, reviewer: worker }));
   await assert.rejects(rpc('template', { title, entity, body: '{{pay}}' }));
   const body = 'Dear {{name}} / {{number}} / {{employer}}';
   const template = await rpc('template', { entity, title, body });
   const foreign = await rpc('template', { entity: other, title, body });
-  const batch = await rpc('create', { title, entity, reviewer: board });
+  const batch = await rpc('create', { document_type: 'separation', title, entity, reviewer: board });
   const detail = () => rpc('detail', { batch });
   const { people } = await detail();
   assert.equal(people.length, 37);
@@ -155,7 +159,7 @@ try {
   await db.exec('update public.resources set is_active=false');
   await assert.rejects(rpc('list'));
   await db.exec('update public.resources set is_active=true');
-  const more = await rpc('create', { title, entity, reviewer: board });
+  const more = await rpc('create', { document_type: 'separation', title, entity, reviewer: board });
   await db.exec("update public.hris_users set employee_id=null where employee_id='S003'");
   const missing = (await rpc('detail', { batch: more })).people.find((x) => x.name === 'Sample 3');
   assert.equal(missing.unique_number, false);

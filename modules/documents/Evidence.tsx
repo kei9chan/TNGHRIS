@@ -206,7 +206,7 @@ function History({ item, back }: { item: RecordRow; back: () => void }) {
             Offboarding permission · {history.exitAccess ? 'On file, subject to portal checks' : 'None'}
           </p>
           {item.state === 'Complete' && !item.final_ready && (
-            <p>Signed PDF pending. Open the completed signing request to generate it before exporting.</p>
+            <p>Final PDF pending. Open the completed request to generate it before exporting.</p>
           )}
           <button
             className={primary}
@@ -216,7 +216,7 @@ function History({ item, back }: { item: RecordRow; back: () => void }) {
             {busy ? 'Verifying files…' : 'Export private evidence ZIP'}
           </button>
           <p className={muted}>
-            Includes the original, available scans, signature record, HR notes, timeline and file checksums.
+            Includes the original, available scans, responses, HR notes, timeline and file checksums.
             Keep the archive private.
           </p>
           <h4 className="font-bold">History · Manila time</h4>

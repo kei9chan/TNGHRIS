@@ -9,7 +9,20 @@ export type Person = Label & {
   unique_number: boolean;
 };
 export type Copy = Omit<Person, 'unique_number'> & { person: string; pdf: boolean; status: string };
-export type Batch = {
+export type Mode = 'agreement' | 'receipt' | 'view';
+export type Policy = { id: string; label: string; mode: Mode };
+export type Verification = { mode: Mode; otp_required: boolean };
+export const requirement = ({ mode, otp_required }: Verification) =>
+  mode === 'view'
+    ? 'View and download only'
+    : mode === 'agreement'
+      ? 'Agreement · Email OTP required'
+      : otp_required
+        ? 'Receipt only · Email OTP required'
+        : 'One-click receipt · No OTP';
+export type Batch = Verification & {
+  document_type: string;
+  category: string;
   id: string;
   title: string;
   entity: string;
@@ -21,6 +34,7 @@ export type Batch = {
 export type Template = { id: string; title: string; entity: string; body: string };
 export type Home = {
   viewer: string;
+  policies: Policy[];
   companies: Label[];
   reviewers: Label[];
   templates: Template[];

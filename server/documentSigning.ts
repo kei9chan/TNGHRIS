@@ -12,6 +12,7 @@ const escape = (s: string) =>
     .replaceAll('(', '&#40;')
     .replaceAll(')', '&#41;');
 export async function finalPacket(data: any, path?: string) {
+  const receipt = data.otp_required === false && data.mode === 'receipt';
   const title =
     '<h1 style="font-size:22px;font-weight:bold">' +
     escape(data.title) +
@@ -37,10 +38,12 @@ export async function finalPacket(data: any, path?: string) {
         '</b><p>' +
         escape(s.statement) +
         '</p>' +
-        (pen
-          ? '<svg width="310" height="90" viewBox="0 0 480 140">' + pen + '</svg>'
-          : '<p style="font-size:22px;font-style:italic">' + escape(s.name) + '</p>') +
-        '<p>Email verified · ' +
+        (receipt
+          ? ''
+          : pen
+            ? '<svg width="310" height="90" viewBox="0 0 480 140">' + pen + '</svg>'
+            : '<p style="font-size:22px;font-style:italic">' + escape(s.name) + '</p>') +
+        (receipt ? '<p>Receipt confirmed in HRIS · ' : '<p>Email verified · ') +
         escape(time) +
         ' Manila</p></section>'
       );
@@ -54,7 +57,8 @@ export async function finalPacket(data: any, path?: string) {
         '<div style="margin-top:20px;white-space:pre-wrap">' +
         escape(data.body) +
         '</div><div style="break-before:page"></div>') +
-    '<b style="color:#00756b">ELECTRONIC SIGNATURES / ' +
+    '<b style="color:#00756b">' +
+    (receipt ? 'HRIS ACKNOWLEDGMENT / ' : 'ELECTRONIC SIGNATURES / ') +
     (data.mode === 'receipt' ? 'RECEIPT ONLY' : 'AGREEMENT') +
     '</b>' +
     title +

@@ -574,7 +574,7 @@ const Contracts: React.FC = () => {
         : <p role="status">{privateAccess===undefined?'Checking document access…':'Private documents require authorized HR or board access.'}</p>)}
       {activeTab === 'documents' && <EditableDescription descriptionKey="contractsDesc" />}
       {activeTab === 'documents' && hasPrivateAccess && <p className="text-sm text-gray-600 dark:text-slate-300">
-        Continue existing contracts here. For private notices, in-person receipts and email-verified signing, use{' '}
+        Continue existing contracts here. For new agreements and notices, use{' '}
         <Link className="font-semibold underline" to="/employees/contracts?tab=documents">Documents &amp; Signatures</Link>.
       </p>}
 
@@ -592,7 +592,7 @@ const Contracts: React.FC = () => {
                 </div>
                 {canManage && (
                     <div className="flex-shrink-0 self-end md:self-center">
-                        <Button onClick={() => handleOpenEnvelopeDrawer(null)}>New contract request</Button>
+                        {hasPrivateAccess ? <Link className="inline-flex rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white" to="/employees/contracts?tab=documents&new=contract">New employment contract</Link> : <span className="text-sm">New agreements require Documents &amp; Signatures access.</span>}
                     </div>
                 )}
             </div>

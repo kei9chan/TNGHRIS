@@ -1,17 +1,24 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { supabase } from '../../services/supabaseClient';
-import { verifyPdf, type Label, type Copy } from './service';
+import { requirement, type Batch, type Verification, verifyPdf, type Label, type Copy } from './service';
 
-export type Summary = {
+export type Summary = Verification & {
   id: string;
   copy: string;
   state: string;
-  mode: string;
+
   title: string;
   employer: string;
   signed?: string;
 };
+export const requestStatus = (d: Summary) =>
+  d.state === 'Signing' && !d.otp_required
+    ? 'Awaiting receipt'
+    : d.state === 'Complete' && !d.otp_required
+      ? 'Receipt confirmed'
+      : d.state;
 type Request = Summary & {
+  category: string;
   signedByMe: boolean;
   canAnswer: boolean;
   owner: boolean;
@@ -25,7 +32,7 @@ type Request = Summary & {
   fingerprint: string;
   body?: string;
   pdf?: string;
-  steps: { name: string; position: number; statement: string; signed?: string }[];
+  steps: { name: string; position: number; statement: string; signed?: string; acknowledged?: string }[];
   notes: { kind: string; message: string; at: string }[];
 };
 export async function signing<T>(action: string, args: object = {}): Promise<T> {
@@ -50,7 +57,7 @@ async function server(kind: string, request: string) {
         ? 'Please wait at least 90 seconds between codes. Limit of five per hour.'
         : kind === 'document-code'
           ? 'Code unavailable. Check your verified email with HR.'
-          : 'The signatures are recorded. Please retry the PDF download.',
+          : 'Your response was recorded. Please retry the PDF download.',
     );
 }
 const primary = 'bg-teal-700 text-white font-semibold rounded-xl px-4 py-3 disabled:opacity-50';
@@ -63,16 +70,18 @@ const date = (s: string) => new Date(s).toLocaleString('en-PH', { timeZone: 'Asi
 
 export function PrepareSignature({
   copy,
+  batch,
   people,
   exit,
   done,
 }: {
   copy: Copy;
+  batch: Batch;
   people: Label[];
   exit: () => void;
   done: (id: string) => void;
 }) {
-  const [mode, setMode] = useState('receipt'),
+  const { mode } = batch,
     [first, setFirst] = useState(''),
     [second, setSecond] = useState(''),
     [error, setError] = useState(''),
@@ -82,66 +91,55 @@ export function PrepareSignature({
       <button className="underline" onClick={exit}>
         Back to batch
       </button>
-      <h2 className="font-bold text-xl">Prepare electronic signing</h2>
+      <h2 className="font-bold text-xl">Prepare request</h2>
       <p>
         {copy.name} · {copy.employer}
       </p>
       <fieldset disabled={busy} className="space-y-4 min-w-0">
-        <div className="grid sm:grid-cols-2 gap-3">
-          {['receipt', 'agreement'].map((k) => (
-            <label
-              key={k}
-              className={
-                'block rounded-xl border p-4 cursor-pointer ' +
-                (k === mode ? 'bg-teal-50 border-teal-600' : '')
-              }
-            >
-              <input type="radio" name="intent" checked={mode === k} onChange={() => setMode(k)} />{' '}
-              <b>{k === 'receipt' ? 'Receipt only' : 'Agreement'}</b>
-              <p className="text-sm mt-2">
-                {k === 'receipt'
-                  ? 'Confirms receipt only. Use for notices that do not require agreement.'
-                  : 'The employee agrees to the terms. An authorized employer representative must countersign.'}
-              </p>
-            </label>
-          ))}
+        <div className="rounded-xl bg-teal-50 border border-teal-200 p-4 text-teal-900">
+          <b>{batch.category}</b>
+          <p>{requirement(batch)}</p>
         </div>
-        <p className="text-sm">
-          The employee signs first. Select only representatives authorized for this employer. Each signer must
-          verify their email.
-        </p>
-        <label className="block font-semibold">
-          Countersigner {mode === 'receipt' ? '(optional)' : '(required)'}
-          <select
-            className={field}
-            value={first}
-            onChange={(e) => {
-              setFirst(e.target.value);
-              setSecond('');
-            }}
-          >
-            <option value="">Select a representative</option>
-            {people.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {first && (
-          <label className="block font-semibold">
-            Second countersigner (optional)
-            <select className={field} value={second} onChange={(e) => setSecond(e.target.value)}>
-              <option value="">None</option>
-              {people
-                .filter((p) => p.id !== first)
-                .map((p) => (
+        {mode === 'agreement' && (
+          <>
+            <p className="text-sm">
+              The employee signs first. Select only representatives authorized for this employer. Each signer
+              must verify their email.
+            </p>
+            <label className="block font-semibold">
+              Countersigner (required)
+              <select
+                className={field}
+                value={first}
+                onChange={(e) => {
+                  setFirst(e.target.value);
+                  setSecond('');
+                }}
+              >
+                <option value="">Select a representative</option>
+                {people.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>
                 ))}
-            </select>
-          </label>
+              </select>
+            </label>
+            {first && (
+              <label className="block font-semibold">
+                Second countersigner (optional)
+                <select className={field} value={second} onChange={(e) => setSecond(e.target.value)}>
+                  <option value="">None</option>
+                  {people
+                    .filter((p) => p.id !== first)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
+          </>
         )}
         <p className="bg-amber-50 text-amber-950 p-3 rounded-xl">
           On hold. Saving requires a second review. No email, Telegram or employee request will be sent.
@@ -157,6 +155,7 @@ export function PrepareSignature({
                   copy: copy.id,
                   rev: copy.rev,
                   mode,
+                  otp_required: batch.otp_required,
                   counters: [first, second].filter(Boolean),
                 }),
               );
@@ -296,7 +295,8 @@ export function SignatureView({ request, exit }: { request: string; exit: () => 
         return;
       }
       const latest = await refresh();
-      if (kind === 'sign' && latest.state === 'Complete') await server('document-pdf', request);
+      if (['sign', 'acknowledge'].includes(kind) && latest.state === 'Complete')
+        await server('document-pdf', request);
     });
   return (
     <section className={box} style={{ colorScheme: 'light', overflowWrap: 'anywhere' }}>
@@ -308,9 +308,9 @@ export function SignatureView({ request, exit }: { request: string; exit: () => 
         <fieldset disabled={busy} className="space-y-4 min-w-0">
           <div className="flex flex-wrap gap-2 text-sm font-bold">
             <span className="rounded-lg px-3 py-2 bg-teal-50 text-teal-900">
-              {d.mode === 'receipt' ? 'Receipt only' : 'Agreement'}
+              {d.category} · {requirement(d)}
             </span>
-            <span className="rounded-lg px-3 py-2 bg-slate-100">{d.state}</span>
+            <span className="rounded-lg px-3 py-2 bg-slate-100">{requestStatus(d)}</span>
           </div>
           <p className="font-semibold text-sm">{d.employer}</p>
           <h2 className="text-2xl font-bold">{d.title}</h2>
@@ -320,11 +320,7 @@ export function SignatureView({ request, exit }: { request: string; exit: () => 
               Your signature is recorded. Waiting for the next countersigner.
             </p>
           )}
-          {d.state === 'Declined' && (
-            <p className="rounded-lg bg-amber-50 p-3">
-              Signing has stopped. No completed agreement was issued.
-            </p>
-          )}
+          {d.state === 'Declined' && <p className="rounded-lg bg-amber-50 p-3">This request was declined.</p>}
           {d.body && <article className="whitespace-pre-wrap rounded-lg border p-4">{d.body}</article>}
           {url && (
             <>
@@ -334,16 +330,40 @@ export function SignatureView({ request, exit }: { request: string; exit: () => 
               </a>
             </>
           )}
-          <h3 className="font-bold">Signing order</h3>
-          {d.steps.map((t) => (
-            <div className="border-l-2 border-teal-600 pl-3" key={t.position}>
-              <b>
-                {t.position}. {t.name}
-              </b>{' '}
-              · {t.signed ? date(t.signed) : t.position === 1 ? 'Employee' : 'Countersigner'}
-              <p className="text-sm">{t.statement}</p>
+          {d.mode === 'view' ? (
+            <div>
+              <p>No response required.</p>
+              {d.body && (
+                <a
+                  href={'data:text/plain;charset=utf-8,' + encodeURIComponent(d.body)}
+                  download="My-document.txt"
+                  className="underline"
+                >
+                  Download document
+                </a>
+              )}
             </div>
-          ))}
+          ) : (
+            <>
+              <h3 className="font-bold">{d.otp_required ? 'Signing order' : 'Receipt only'}</h3>
+              {d.steps.map((t) => (
+                <div className="border-l-2 border-teal-600 pl-3" key={t.position}>
+                  <b>
+                    {t.position}. {t.name}
+                  </b>{' '}
+                  ·{' '}
+                  {t.acknowledged
+                    ? date(t.acknowledged)
+                    : t.signed
+                      ? date(t.signed)
+                      : t.position === 1
+                        ? 'Employee'
+                        : 'Countersigner'}
+                  <p className="text-sm">{t.statement}</p>
+                </div>
+              ))}
+            </>
+          )}
           {d.notes.map((m, i) => (
             <p key={i} className="bg-slate-50 p-3 rounded-lg">
               <b className="capitalize">{m.kind}</b> · {date(m.at)}
@@ -363,7 +383,8 @@ export function SignatureView({ request, exit }: { request: string; exit: () => 
             <>
               <label className="block">
                 <input type="checkbox" checked={reviewed} onChange={(e) => review(e.target.checked)} /> I
-                checked the original, employer, wording, signer order and authority.
+                checked the document type, verification, original, employer, recipients and signing authority
+                where applicable.
               </label>
               <button
                 className={primary}
@@ -392,10 +413,19 @@ export function SignatureView({ request, exit }: { request: string; exit: () => 
                   void action('activate', { confirm: 'ISSUE ONE' });
               }}
             >
-              Issue to this signer
+              Release this copy
             </button>
           )}
-          {d.state === 'Question' && <p>Signing is paused until HR answers.</p>}
+          {d.state === 'Question' && <p>This request is paused until HR answers.</p>}
+          {d.canAct && d.mode === 'receipt' && d.otp_required === false && (!d.pdf || url) && (
+            <button
+              type="button"
+              className={primary}
+              onClick={() => action('acknowledge', { statement: d.statement, fingerprint: d.fingerprint })}
+            >
+              Confirm receipt only
+            </button>
+          )}
           {(d.canAct || d.canAnswer) && (
             <div className="space-y-2">
               <label className="block font-semibold">
@@ -422,11 +452,10 @@ export function SignatureView({ request, exit }: { request: string; exit: () => 
                       disabled={!message.trim()}
                       className={btn}
                       onClick={() => {
-                        if (confirm('Decline this request without signing?'))
-                          void action('decline', { message });
+                        if (confirm('Decline this request?')) void action('decline', { message });
                       }}
                     >
-                      Decline to sign
+                      {d.otp_required ? 'Decline to sign' : 'Decline receipt'}
                     </button>
                   </>
                 ) : (
@@ -441,7 +470,7 @@ export function SignatureView({ request, exit }: { request: string; exit: () => 
               </div>
             </div>
           )}
-          {d.canAct && (!d.pdf || url) && (
+          {d.canAct && d.otp_required && (!d.pdf || url) && (
             <div className="space-y-4 border-t pt-5">
               <h3 className="text-lg font-bold">Sign electronically</h3>
               <label className="block">
@@ -515,13 +544,13 @@ export function SignatureView({ request, exit }: { request: string; exit: () => 
                   const a = document.createElement('a');
                   const link = asUrl(bytes(final));
                   a.href = link;
-                  a.download = 'Signed-document.pdf';
+                  a.download = d.otp_required ? 'Signed-document.pdf' : 'Receipt.pdf';
                   a.click();
                   setTimeout(() => URL.revokeObjectURL(link), 30000);
                 })
               }
             >
-              Download signed PDF
+              {d.otp_required ? 'Download signed PDF' : 'Download receipt PDF'}
             </button>
           )}
         </fieldset>
