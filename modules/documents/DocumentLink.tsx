@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { signing, type Summary } from './Signing';
 import { supabase } from '../../services/supabaseClient';
 
 export default function DocumentLink() {
@@ -8,7 +9,8 @@ export default function DocumentLink() {
     void (async () => {
       try {
         const { data, error } = await supabase.rpc('my_private_documents', { action: 'list', args: {} });
-        if (active && !error && Array.isArray(data)) setTotal(data.length);
+        const requests = await signing<Summary[]>('inbox').catch(() => []);
+        if (active && !error && Array.isArray(data)) setTotal(data.length + requests.length);
       } catch {
         /* Keep the rest of the dashboard independent of the private inbox. */
       }

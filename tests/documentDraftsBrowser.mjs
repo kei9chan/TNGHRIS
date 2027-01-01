@@ -66,6 +66,7 @@ try {
     });
     page.on('dialog', (d) => d.accept());
     await page.exposeFunction('invoke', async (name, { action, args }) => {
+      if(name==='doc_signing'&&['inbox','summary'].includes(action))return {data:[]};
       assert.ok(['document_center', 'doc_handover', 'my_private_documents'].includes(name));
       try {
         return {
@@ -120,7 +121,7 @@ try {
         await page.screenshot({ path: process.env.DRAFT_SHOTS + '/' + name + width + '.png', fullPage: true });
     };
     await mount(hr);
-    await click('Templates');
+    await click('Private templates');
     await wait('Create a reusable template');
     await page.type('[name=title]', 'Sample HR letter');
     await page.select('[name=entity]', entity);

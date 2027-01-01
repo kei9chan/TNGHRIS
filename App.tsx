@@ -64,7 +64,6 @@ const Integrations = React.lazy(() => import('./pages/Integrations'));
 const EmployeeIdGenerator = React.lazy(() => import('./components/employeeId/Generator'));
 const EmployeeList = React.lazy(() => import('./pages/employees/EmployeeList'));
 const MyDocuments = React.lazy(() => import('./modules/documents/MyDocuments'));
-const DocumentCenter = React.lazy(() => import("./modules/documents/DocumentCenter"));
 const EmployeeProfile = React.lazy(() => import('./pages/employees/EmployeeProfile'));
 const PersonnelActionNotice = React.lazy(() => import('./pages/employees/PersonnelActionNotice'));
 const OnboardingChecklist = React.lazy(() => import('./pages/employees/OnboardingChecklist'));
@@ -396,7 +395,7 @@ const AppRoutes: React.FC = () => {
             <Route index element={<Navigate to="list" replace />} />
             <Route path="id-generator" element={<ProtectedRoute><EmployeeIdGenerator/></ProtectedRoute>} />
             <Route path="list" element={<ProtectedRoute><EmployeeList/></ProtectedRoute>} />
-            <Route path="documents" element={<ProtectedRoute><DocumentCenter/></ProtectedRoute>} />
+            <Route path="documents" element={<Navigate replace to="/employees/contracts?tab=documents" />} />
             <Route path="view/:employeeId" element={<ProtectedRoute><EmployeeProfile/></ProtectedRoute>} />
             <Route path="pan" element={<ProtectedRoute><PersonnelActionNotice/></ProtectedRoute>} />
             <Route path="onboarding" element={<ProtectedRoute><OnboardingChecklist/></ProtectedRoute>} />
