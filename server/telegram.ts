@@ -1,4 +1,4 @@
-import {presentation,type Entity} from '../modules/rsvp/format.js';
+import {presentation,privateNotice,type Entity} from '../modules/rsvp/format.js';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { pushClient, signPush } from './phonePush.js';
 export const telegramConfigured = () => Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.PHONE_PUSH_SIGNING_SECRET);
@@ -17,6 +17,8 @@ export async function telegramRpc(action: string, args: any) {
   return data;
 }
 export function telegramUrl(path: unknown) {
+  if(typeof path==='string' && /^\/my-documents\?(?:sample|copy)=[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(path))
+    return 'https://hris.thenextperience.com'+path;
   if (typeof path === 'string' && /^\/loan-acknowledgments\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:#supplement)?$/i.test(path) && !/[\r\n]/.test(path)) {
     return 'https://hris.thenextperience.com' + path;
   }
@@ -182,7 +184,19 @@ export async function drainTelegram(jobId?: string, rpc=telegramRpc, send=telegr
     const job=jobs[0];
     const isDigest=job.category==='approval_digest' || job.category==='digest';
     const notice=rsvpMessage(job);
-    const delivery=notice
+    const documentJob=job.category==='document_copy'||job.category==='document_preview';
+    const sample=job.category==='document_preview';
+    const issuer=job.payload?.employer;
+    const validDocument=documentJob && !job.group && /^[1-9]\d{0,15}$/.test(job.chat_id)
+      && typeof issuer==='string' && issuer.trim() && issuer.length<=180 && !/[\r\n]/.test(issuer)
+      && (sample ? job.kind==='test' && job.payload.selfTest===true && job.path==='/my-documents?sample='+job.id
+        : job.kind==='notification' && job.path?.startsWith('/my-documents?copy='))
+      && telegramUrl(job.path)==='https://hris.thenextperience.com'+job.path && job.path!=='/notifications';
+    const doc=validDocument?privateNotice(issuer,sample):null;
+    const delivery=documentJob
+      ?doc?await send(job.chat_id,doc.text,job.path,doc.button,{rsvp:{id:job.id,kind:'info',confirmed:true,entities:doc.entities}})
+        :{status:'retry' as const}
+      :notice
       ?await send(job.chat_id,notice.text,job.path,'Open in HRIS',{rsvp:{entities:notice.entities,id:job.id,kind:job.payload.kind,confirmed:job.payload.audience==='confirmed'}})
       :job.category==='deliverable'&&job.kind==='group'
       ?await send(job.chat_id,telegramMessage(job),job.path,'Submit update in HRIS',{cycle:job.payload.cycle})

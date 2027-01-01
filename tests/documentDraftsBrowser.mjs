@@ -1,12 +1,11 @@
 // Offline React -> Supabase-shaped binding -> actual migrations in a disposable Postgres.
-import { setup } from './documentFixture.mjs';
+import { setup, installHandover } from './documentFixture.mjs';
 import { build } from 'esbuild';
 import puppeteer from 'puppeteer-core';
 import postcss from 'postcss';
 import tailwind from 'tailwindcss';
 import { PDFDocument } from 'pdf-lib';
 import assert from 'node:assert/strict';
-const { db, rpc, login, hr, worker, board, entity, confirmEmployer } = await setup();
 const bundle = await build({
   stdin: {
     loader: 'tsx',
@@ -15,7 +14,9 @@ const bundle = await build({
  import React from 'react'
  import {createRoot} from 'react-dom/client'
  import Center from './modules/documents/DocumentCenter'
- createRoot(document.querySelector('main')).render(<Center/>)
+ import {Inbox} from './modules/documents/MyDocuments'
+ import DocumentLink from './modules/documents/DocumentLink'
+ createRoot(document.querySelector('main')).render(window.inbox?<><DocumentLink/><Inbox search={window.inbox}/></>:<Center/>)
 `,
   },
   bundle: true,
@@ -36,7 +37,7 @@ const bundle = await build({
   ],
 });
 const css = (
-  await postcss([tailwind({ content: ['modules/documents/DocumentCenter.tsx'] })]).process(
+  await postcss([tailwind({ content: ['modules/documents/*.tsx'] })]).process(
     '@tailwind base; @tailwind utilities;',
     { from: undefined },
   )
@@ -51,8 +52,10 @@ const sample = await PDFDocument.create();
 sample.addPage();
 const pdf = Buffer.from(await sample.save()).toString('base64');
 try {
-  await confirmEmployer();
   for (const width of [1280, 360]) {
+    const { db, rpc, login, hr, worker, board, entity, confirmEmployer } = await setup();
+    const service = await installHandover(db);
+    await confirmEmployer();
     const page = await browser.newPage();
     page.setDefaultTimeout(6000);
     await page.setViewport({ width, height: 940 });
@@ -63,18 +66,27 @@ try {
     });
     page.on('dialog', (d) => d.accept());
     await page.exposeFunction('invoke', async (name, { action, args }) => {
-      assert.equal(name, 'document_center');
+      assert.ok(['document_center', 'doc_handover', 'my_private_documents'].includes(name));
       try {
-        return { data: await rpc(action, args) };
+        return {
+          data: name === 'document_center' ? await rpc(action, args) : await service(name, action, args),
+        };
       } catch (error) {
         return { error: { message: error.message, code: error.code } };
       }
     });
-    async function mount(id) {
+    async function mount(id, inbox = '') {
       await login(id);
       await page.goto('about:blank');
       await page.setContent('<main style="padding:12px;max-width:1160px;margin:auto"></main>');
-      await page.evaluate((id) => (window.viewer = id), id);
+      await page.evaluate(
+        (id, route) => {
+          window.viewer = id;
+          window.inbox = route;
+        },
+        id,
+        inbox,
+      );
       await page.addStyleTag({ content: css });
       await page.addScriptTag({ content: bundle.outputFiles[0].text });
     }
@@ -195,7 +207,80 @@ try {
       ),
       true,
     );
+    await mount(hr);
+    await click('Open batch');
+    await click('Service record');
+    await wait('Save service record');
+    await wait('URGENT HR NOTICE');
+    await page.select('[name=outcome]', 'signed');
+    await page.evaluate((pdf) => {
+      for (const [name, value] of Object.entries({
+        occurred: '2025-12-01T10:30',
+        received: '2025-12-01T10:31',
+        place: 'Room A',
+        representative: 'Sample officer',
+      }))
+        document.querySelector('[name=' + name + ']').value = value;
+      const dt = new DataTransfer();
+      dt.items.add(
+        new File([Uint8Array.from(atob(pdf), (c) => c.charCodeAt(0))], 'evidence.pdf', {
+          type: 'application/pdf',
+        }),
+      );
+      document.querySelector('[name=scan]').files = dt.files;
+    }, pdf);
+    await fits('handover');
+    await page.click('form button');
+    await wait('Service record saved.');
+    await wait('No second signature.');
+    await click('View internal scan');
+    await wait('Close scan');
+    await click('Close scan');
+    assert.ok(
+      !(await page.evaluate(() =>
+        [...document.querySelectorAll('button')].some((b) => /release|send|schedule/i.test(b.innerText)),
+      )),
+    );
+    await click('Back to batch');
+    await wait('Signed in person / Held');
+    const batch = (await rpc('list')).batches[0].id;
+    const item = (await rpc('detail', { batch })).copies.find((c) => c.person === worker);
+    await mount(worker, '?');
+    await wait('No documents have been released');
+    assert.equal(await page.evaluate(() => document.querySelectorAll('a[href="/my-documents"]').length), 0);
+    await login(hr);
+    const state = await service('doc_handover', 'read', { batch, copy: item.id });
+    const previous = state.history[0].id;
+    await db.query("insert into private.doc_permits values($1,now()+interval '1 hour')", [previous]);
+    await service('doc_handover', 'release', {
+      batch,
+      copy: item.id,
+      rev: item.rev,
+      previous,
+      confirm: 'RELEASE ONE',
+    });
+    await mount(worker, '?copy=' + item.id);
+    await wait('Your signature confirmed receipt only.');
+    await wait('My Documents (');
+    await fits('inbox');
+    assert.ok(
+      !(await page.evaluate(() =>
+        /Sample officer|Room A|internal scan|Confirm receipt only/.test(document.body.innerText),
+      )),
+    );
+    const sample = (
+      await db.query(
+        "insert into private.doc_test_targets values(gen_random_uuid(),$1,$2,now()+interval '1 hour') returning job",
+        [board, entity],
+      )
+    ).rows[0].job;
+    await mount(worker, '?sample=' + sample);
+    await wait('unavailable for this account');
+    await mount(board, '?sample=' + sample);
+    await wait('TEST ONLY');
+    await fits('sample');
     await page.close();
+    await db.close();
     console.log(
       'PASS',
       width,
@@ -207,5 +292,4 @@ try {
   console.log('PASS no external requests or page errors');
 } finally {
   await browser.close();
-  await db.close();
 }

@@ -215,3 +215,24 @@ test('name maintenance checks identity, is idempotent and preserves the bot hand
  assert.deepEqual(writes.map(r=>r.language_code),['','en']);
  assert.equal((await setup.noticeBotName(true,async()=>({is_bot:true,username:'unrelated'}))).matched,false);
 });
+test('private document preview and live copy use only the assigned private chat and safe link',async()=>{
+ const payload={employer:'Sample Inc.',selfTest:true,title:'Secret document',body:'Secret body'};
+ const sample={id,category:'document_preview',kind:'test',chat_id:'100',path:'/my-documents?sample='+id,payload};
+ const deliver=async job=>bot.drainTelegram(id,async op=>op==='claim'?[job]:null,bot.telegramSend,async()=>{});
+ const prior=requests.length;
+ for(const patch of [{group:true},{chat_id:'-5'},{kind:'notification'},{path:'/notifications'},{path:'https://example.com'},{payload:{...payload,selfTest:false}}]){
+   await deliver({...sample,...patch});
+ }
+ assert.equal(requests.length,prior)
+ for(const job of [sample,{...sample,kind:'notification',category:'document_copy',path:'/my-documents?copy='+id}]){
+  await deliver(job);
+  const msg=requests.at(-1);
+  assert.equal(msg.chat_id,'100');
+  assert.equal(msg.protect_content,true);
+  assert.equal(msg.text.startsWith('TEST ONLY'),job.kind==='test');
+  assert.ok(msg.text.includes('Sample Inc.')&&msg.text.includes("Following today's company meeting")&&!msg.text.includes('Secret'))
+  assert.deepEqual(msg.entities.map(e=>msg.text.slice(e.offset,e.offset+e.length)),['Sample Inc.','🔴 URGENT HR NOTICE']);
+  assert.deepEqual(msg.reply_markup.inline_keyboard,[[{text:'Open Document Now',url:'https://hris.thenextperience.com'+job.path}]])
+ }
+ assert.equal(requests.length,prior+2)
+});
