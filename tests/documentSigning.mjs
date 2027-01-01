@@ -28,7 +28,7 @@ await build({
 });
 const { finalPacket, handleAction } = (await import(path.href)).default;
 await unlink(path);
-const f = await fixture(),
+const f = await fixture('employment_contract'),
   { sign, prepare, db, login, worker, outsider, hr, board, allow, copy, rev, code, scalar, old, batch } = f;
 const deny = async (p) => assert.rejects(p);
 try {
@@ -47,8 +47,9 @@ try {
   await deny(prepare('agreement', []));
   await deny(prepare('agreement', [board, board]));
   await deny(prepare('agreement', [worker]));
-  const first = await prepare('receipt', []);
-  assert.match((await sign('read', { request: first })).statement, /receipt only/);
+  await deny(prepare('receipt', []));
+  const first = await prepare();
+  assert.match((await sign('read', { request: first })).statement, /voluntarily agree/);
   await sign('cancel', { request: first });
   const request = await prepare('agreement', [board, outsider]),
     args = { request };
@@ -160,6 +161,17 @@ try {
   const text = execFileSync('pdftotext', ['-', '-'], { input: pdf, encoding: 'utf8' });
   for (const key of ['Example', 'Director', 'Other reviewer', 'AGREEMENT', '(A) (A)'])
     assert.ok(text.includes(key), key);
+  const receiptPdf = await render({
+    ...packet,
+    mode: 'receipt',
+    otp_required: false,
+    steps: [
+      { name: 'Example', signed: packet.steps[0].signed, position: 1, statement: 'I confirm receipt only.' },
+    ],
+  });
+  const receiptText = execFileSync('pdftotext', ['-', '-'], { input: receiptPdf, encoding: 'utf8' });
+  assert.match(receiptText, /Receipt confirmed in HRIS/);
+  assert.doesNotMatch(receiptText, /Email verified|ELECTRONIC SIGNATURES/);
   const src = await PDFDocument.create();
   src.addPage();
   src.addPage();
@@ -179,7 +191,7 @@ try {
 } finally {
   await db.close();
 }
-const g = await fixture();
+const g = await fixture('separation', true);
 try {
   const request = await g.prepare('receipt', []);
   await g.login(g.board);

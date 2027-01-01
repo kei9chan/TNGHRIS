@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../hooks/useAuth';
-import { verifyPdf } from './service';
-import { signing, type Summary, SignatureView } from './Signing';
+import { verifyPdf, requirement, type Mode } from './service';
+import { signing, requestStatus, type Summary, SignatureView } from './Signing';
 import { supabase } from '../../services/supabaseClient';
 type Item = { id: string; title: string; employer: string; released: string; opened?: string };
 type Content = Item & {
@@ -10,6 +10,7 @@ type Content = Item & {
   body?: string;
   statement: string;
   outcome: string;
+  mode: Mode;
   acknowledged?: string;
 };
 const button = 'rounded-xl px-4 py-3 font-semibold bg-teal-700 text-center text-white disabled:opacity-50';
@@ -28,7 +29,6 @@ export function Inbox({ search }: { search: string }) {
     [doc, setDoc] = useState<Content>(),
     [error, setError] = useState(''),
     [url, setUrl] = useState(''),
-    [checked, setChecked] = useState(false),
     [busy, setBusy] = useState(false);
   const params = new URLSearchParams(search),
     sample = params.get('sample'),
@@ -43,7 +43,7 @@ export function Inbox({ search }: { search: string }) {
         if (!sample && !copy) {
           const assignments = await signing<Summary[]>('inbox').catch(() => null);
           if (active && assignments) setRequests(assignments);
-          if (active && !assignments) setError('Could not load signature requests. Please refresh.');
+          if (active && !assignments) setError('Could not load document requests. Please refresh.');
           const rows = await read<Item[]>('list');
           if (active) setItems(rows);
           return;
@@ -83,12 +83,14 @@ export function Inbox({ search }: { search: string }) {
           <b>{r.title}</b>
           <p>{r.employer}</p>
           <p className="text-teal-800 font-semibold">
-            {r.mode === 'receipt' ? 'Receipt only' : 'Agreement'} ·{' '}
+            {requirement(r)} ·{' '}
             {r.state === 'Signing'
               ? r.signed
                 ? 'Waiting for countersignature'
-                : 'Your signature requested'
-              : r.state}
+                : r.otp_required
+                  ? 'Your signature requested'
+                  : 'Please confirm receipt'
+              : requestStatus(r)}
           </p>
         </a>
       ))}
@@ -126,7 +128,9 @@ export function Inbox({ search }: { search: string }) {
               <p>{new Date(doc.released).toLocaleString('en-PH', { timeZone: 'Asia/Manila' })} Manila</p>
               {doc.outcome === 'signed' && (
                 <p className="rounded-xl bg-teal-50 p-4">
-                  <b>Signed in person.</b> Your signature confirmed receipt only. No further action is needed.
+                  <b>Signed in person.</b>{' '}
+                  {doc.mode === 'receipt' && 'Your signature confirmed receipt only.'} No further action is
+                  needed.
                 </p>
               )}
               {url && (
@@ -148,19 +152,13 @@ export function Inbox({ search }: { search: string }) {
               {doc.acknowledged ? (
                 <p>Receipt confirmed.</p>
               ) : (
-                doc.outcome === 'unsigned' && (
+                doc.outcome === 'unsigned' &&
+                doc.mode === 'receipt' && (
                   <>
-                    <label className="block">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={(e) => setChecked(e.target.checked)}
-                      />{' '}
-                      {doc.statement}
-                    </label>
+                    <p>{doc.statement}</p>
                     <button
                       className={button}
-                      disabled={!checked || busy}
+                      disabled={busy}
                       onClick={async () => {
                         setBusy(true);
                         try {

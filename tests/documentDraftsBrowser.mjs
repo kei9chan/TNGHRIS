@@ -1,5 +1,5 @@
 // Offline React -> Supabase-shaped binding -> actual migrations in a disposable Postgres.
-import { setup, installHandover } from './documentFixture.mjs';
+import { signingSetup } from './signingFixture.mjs';
 import { build } from 'esbuild';
 import puppeteer from 'puppeteer-core';
 import postcss from 'postcss';
@@ -25,7 +25,10 @@ const bundle = await build({
     {
       name: 'test-data',
       setup(b) {
-        b.onResolve({ filter: /useAuth$|supabaseClient$/ }, (args) => ({ path: args.path, namespace: 'test' }));
+        b.onResolve({ filter: /useAuth$|supabaseClient$/ }, (args) => ({
+          path: args.path,
+          namespace: 'test',
+        }));
         b.onLoad({ filter: /.*/, namespace: 'test' }, () => ({
           contents: `
  export const useAuth=()=>({user:{id:window.viewer}})
@@ -53,8 +56,7 @@ sample.addPage();
 const pdf = Buffer.from(await sample.save()).toString('base64');
 try {
   for (const width of [1280, 360]) {
-    const { db, rpc, login, hr, worker, board, entity, confirmEmployer } = await setup();
-    const service = await installHandover(db);
+    const { db, rpc, login, hr, worker, board, entity, confirmEmployer, old: service } = await signingSetup();
     await confirmEmployer();
     const page = await browser.newPage();
     page.setDefaultTimeout(6000);
@@ -66,7 +68,7 @@ try {
     });
     page.on('dialog', (d) => d.accept());
     await page.exposeFunction('invoke', async (name, { action, args }) => {
-      if(name==='doc_signing'&&['inbox','summary'].includes(action))return {data:[]};
+      if (name === 'doc_signing' && ['inbox', 'summary'].includes(action)) return { data: [] };
       assert.ok(['document_center', 'doc_handover', 'my_private_documents'].includes(name));
       try {
         return {
@@ -118,7 +120,10 @@ try {
         name + ' overflow ' + width,
       );
       if (process.env.DRAFT_SHOTS)
-        await page.screenshot({ path: process.env.DRAFT_SHOTS + '/' + name + width + '.png', fullPage: true });
+        await page.screenshot({
+          path: process.env.DRAFT_SHOTS + '/' + name + width + '.png',
+          fullPage: true,
+        });
     };
     await mount(hr);
     await click('Private templates');
@@ -130,6 +135,21 @@ try {
     await wait('Private template saved.');
     await click('+ New document');
     await wait('New document batch');
+    const pick = (id) => page.select('[name=document_type]', id);
+    await pick('separation');
+    await wait('One-click receipt');
+    await page.click('[name=extra_otp]');
+    await wait('Receipt only · Email OTP required');
+    await pick('employment_contract');
+    await wait('Agreement · Email OTP required');
+    assert.equal(await page.$('[name=extra_otp]'), null);
+    await fits('contractPolicy');
+    await pick('coe');
+    await wait('View and download only');
+    assert.equal(await page.$('[name=extra_otp]'), null);
+    await pick('memo');
+    await wait('One-click receipt');
+    await fits('receiptPolicy');
     await page.type('[name=title]', 'Annual policy review');
     await page.select('[name=entity]', entity);
     await page.select('[name=reviewer]', board);
@@ -140,7 +160,9 @@ try {
         const dt = new DataTransfer();
         for (const [name, data] of files)
           dt.items.add(
-            new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name, { type: 'application/pdf' }),
+            new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name, {
+              type: 'application/pdf',
+            }),
           );
         const el = document.querySelector('input[type=file]');
         el.files = dt.files;

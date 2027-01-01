@@ -4,7 +4,6 @@ import { build } from 'esbuild';
 import { unlink } from 'node:fs/promises';
 import JSZip from 'jszip';
 import { fixture } from './signingFixture.mjs';
-import { evidenceFixture } from './evidenceFixture.mjs';
 import { PDFDocument } from 'pdf-lib';
 const target = new URL('../.test-evidence.cjs', import.meta.url);
 await build({
@@ -32,9 +31,9 @@ await unlink(target);
 const src = await PDFDocument.create();
 src.addPage();
 const pdf = Buffer.from(await src.save()).toString('base64');
-const f = await fixture(),
+const f = await fixture('memo'),
   { db, hr, board, worker, outsider, login, old, copy, rev, batch, scalar } = f;
-const { ev, sample, exit } = await evidenceFixture(f);
+const { ev, sample, exit } = f;
 try {
   const index = async () => (await ev('index'))[0],
     details = () => ev('history', { copy }),
@@ -205,9 +204,9 @@ try {
 } finally {
   await db.close();
 }
-const g = await fixture();
+const g = await fixture('employment_contract');
 try {
-  const { ev } = await evidenceFixture(g);
+  const { ev } = g;
   const request = await g.prepare(),
     args = { request };
   const status = async () => (await ev('index'))[0].reminder;

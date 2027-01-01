@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
-import { evidenceFixture } from './evidenceFixture.mjs';
-import { fixture } from './signingFixture.mjs';
+import { fixture, reviewedCopy } from './signingFixture.mjs';
 import puppeteer from 'puppeteer-core';
 import postcss from 'postcss';
 import tailwind from 'tailwindcss';
@@ -55,9 +54,9 @@ const browser = await puppeteer.launch({
 });
 try {
   for (const width of [360, 1280]) {
-    const f = await fixture();
+    const f = await fixture('employment_contract');
     const { db, login, worker, hr, board, sign, allow, code, rpc, old } = f;
-    const { ev, sample } = await evidenceFixture(f);
+    const { ev, sample } = f;
     const page = await browser.newPage();
     try {
       await page.setViewport({ width, height: 950 });
@@ -77,6 +76,7 @@ try {
         return old(name, p.action, p.args);
       });
       await page.exposeFunction('mail', async (body) => {
+        if (body.kind === 'document-pdf') return;
         assert.equal(body.kind, 'document-code');
         assert.equal(await sign('challenge', { request: body.request }), worker);
         await code(body.request);
@@ -149,21 +149,22 @@ try {
         ),
         false,
       );
-      await click('Signing requests');
-      await wait('Electronic signatures');
+      await click('Requests');
+      await wait('Document requests');
       await fit('correspondence');
       await click('Batches');
       await click('Open batch');
       await click('Prepare e-signature');
       await wait('Save for review');
-      await page.evaluate(() => document.querySelectorAll('input[type=radio]')[1].click());
+      await wait('Agreement · Email OTP required');
+      assert.equal(await page.$('input[type=radio]'), null);
       await page.select('select', board);
       await fit('intent');
       await click('Save for review');
       await wait('On hold. Employee access');
       const request = (await sign('overview'))[0].id;
       await mount(board);
-      await click('Signing requests');
+      await click('Requests');
       await click('Open request');
       await wait('Approve and keep on hold');
       await page.click('input[type=checkbox]');
@@ -195,6 +196,40 @@ try {
       await click('Verify history');
       await wait('Signed with email verification');
       await fit('signatureHistory');
+      for (const type of ['separation', 'coe']) {
+        const { prepare, copy } = await reviewedCopy(f, type);
+        const view = type === 'coe';
+        const id = await prepare(view ? 'view' : 'receipt', []);
+        await login(board);
+        await sign('review', { request: id, checked: 'yes' });
+        await login(hr);
+        await allow(id);
+        await sign('activate', { request: id, confirm: 'ISSUE ONE' });
+        await mount(hr);
+        await click('Requests');
+        await wait(view ? 'Available (1)' : 'Awaiting receipt (1)');
+        await mount(worker, '?sign=' + id);
+        await wait(view ? 'No response required' : 'Confirm receipt only');
+        assert.equal(await page.$('input[type=checkbox],input[autocomplete=off],canvas'), null);
+        assert.doesNotMatch(
+          await page.evaluate(() => document.body.innerText),
+          /Email verification code|Sign electronically/,
+        );
+        await fit(type);
+        if (view) {
+          assert.ok(await page.$('a[download]'));
+          assert.equal((await sign('read', { request: id })).canAct, false);
+        } else {
+          await click('Confirm receipt only');
+          await wait('Download receipt PDF');
+          await fit('receiptConfirmed');
+          const r = await sign('read', { request: id });
+          assert.equal(r.signedByMe, false);
+          assert.ok(r.steps[0].acknowledged);
+        }
+        await login(hr);
+        assert.equal((await ev('history', { copy })).valid, true);
+      }
       assert.equal(await f.scalar('select count(*) from telegram_private.jobs'), 0);
       assert.deepEqual(errors, []);
       assert.deepEqual(requests, []);

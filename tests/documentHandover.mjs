@@ -13,6 +13,9 @@ for (const signed of [false, true]) {
     );
     await db.exec(readFileSync('supabase/migrations/20270101050000_correspondence_signatures.sql', 'utf8'));
     const { ev } = await evidenceFixture({ db, worker, scalar });
+    await db.exec(
+      readFileSync('supabase/migrations/20270101070000_document_verification_policy.sql', 'utf8'),
+    );
     const admin = (action, args) => call('doc_handover', action, args),
       inbox = (action, args) => call('my_private_documents', action, args);
     const zero = async () => {
@@ -33,7 +36,12 @@ for (const signed of [false, true]) {
         );
     }
     await confirmEmployer();
-    const batch = await rpc('create', { title: 'Private letter', entity, reviewer: board });
+    const batch = await rpc('create', {
+      title: 'Private letter',
+      document_type: signed ? 'employment_contract' : 'separation',
+      entity,
+      reviewer: board,
+    });
     const p = (await rpc('detail', { batch })).people.find((x) => x.id === worker);
     const template = await rpc('template', { title: 'Example', entity, body: 'Private for {{name}}' });
     const copy = await rpc('add', {

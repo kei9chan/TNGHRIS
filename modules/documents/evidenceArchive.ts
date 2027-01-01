@@ -58,7 +58,12 @@ export async function evidenceArchive(
     if (s.scan_sha256)
       await source('service-' + s.seq + '.pdf', { copy, key: 'scan', attempt: s.id }, s.scan_sha256);
   for (const r of data.requests)
-    if (r.final_sha256) await source('signed.pdf', { copy, key: 'signed' }, r.final_sha256);
+    if (r.final_sha256)
+      await source(
+        r.otp_required === false ? 'receipt.pdf' : 'signed.pdf',
+        { copy, key: 'signed' },
+        r.final_sha256,
+      );
   await add('record.json', enc.encode(report.snapshot));
   await add('history.json', enc.encode(JSON.stringify(report.events, null, 2)));
   const summary = [

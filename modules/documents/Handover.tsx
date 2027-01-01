@@ -25,6 +25,7 @@ type Attempt = {
   recorded: string;
 };
 type Tracking = {
+  mode: string;
   copy: string;
   outcome: Outcome;
   delivery: string;
@@ -32,7 +33,13 @@ type Tracking = {
   opened?: string;
   acknowledged?: string;
 };
-type RecordView = Tracking & { item: Copy; allowed: boolean; linked: boolean; history: Attempt[] };
+type RecordView = Tracking & {
+  otp_required: boolean;
+  item: Copy;
+  allowed: boolean;
+  linked: boolean;
+  history: Attempt[];
+};
 const fmt = (s: string) =>
   new Date(s).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' });
 const panel = 'bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-4 min-w-0';
@@ -52,7 +59,10 @@ export async function tracking(batch: string) {
 }
 export function ServiceStatus({ record }: { record?: Tracking }) {
   if (!record) return null;
-  const follow = ['absent', 'refused', 'unsigned'].includes(record.outcome) && !record.acknowledged;
+  const follow =
+    (['absent', 'refused'].includes(record.outcome) ||
+      (record.outcome === 'unsigned' && record.mode !== 'view')) &&
+    !record.acknowledged;
   return (
     <p className={'text-xs font-bold mt-1 ' + (follow ? 'text-amber-800' : 'text-teal-800')}>
       {outcomes[record.outcome]} / {record.delivery}
@@ -276,7 +286,11 @@ export function Handover({
                   {latest.outcome === 'signed'
                     ? 'Copy only. No second signature.'
                     : latest.outcome === 'unsigned'
-                      ? 'Receipt acknowledgment only.'
+                      ? record.otp_required
+                        ? 'Release blocked. Record a signed handover or prepare a new electronic request.'
+                        : record.mode === 'view'
+                          ? 'View and download only.'
+                          : 'One-click receipt only.'
                       : 'HR follow-up required. Release blocked.'}
                 </p>
               )}
