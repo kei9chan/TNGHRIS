@@ -1,3 +1,4 @@
+import { Handover, ServiceStatus, tracking } from './Handover';
 import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import {
@@ -295,6 +296,8 @@ export default function DocumentCenter() {
   return user?.id ? <Workspace key={user.id} viewer={user.id} /> : null;
 }
 export function Workspace({ viewer }: { viewer: string }) {
+  const [serviceId, setServiceId] = useState(''),
+    [history, setHistory] = useState<Awaited<ReturnType<typeof tracking>>>([]);
   const [home, setHome] = useState<Home>(),
     [detail, setDetail] = useState<Detail>(),
     [tab, setTab] = useState('Batches'),
@@ -330,6 +333,9 @@ export function Workspace({ viewer }: { viewer: string }) {
     const next = await call<Home>('list');
     if (next.viewer !== viewer) throw new AccessError('Account changed. Reopen the workspace.');
     const d = id ? await call<Detail>('detail', { batch: id }) : undefined;
+    const records = id && !d?.archived ? await tracking(id) : [];
+    setHistory(records);
+    setServiceId('');
     setHome(next);
     setDetail(d);
     setPreview(undefined);
@@ -368,7 +374,7 @@ export function Workspace({ viewer }: { viewer: string }) {
           )}
         </div>
         <div className="bg-teal-50 border border-teal-200 rounded-xl p-3 text-teal-950 text-sm">
-          <b>Private drafts only.</b> Employee access, sending and scheduling are disabled.
+          <b>Private workspace.</b> Saving drafts and service records never sends or schedules a message.
         </div>
         {home && (
           <nav className="flex gap-5 flex-wrap border-b border-slate-200">
@@ -513,7 +519,15 @@ export function Workspace({ viewer }: { viewer: string }) {
         {home &&
           batch &&
           detail &&
-          (preview ? (
+          (serviceId ? (
+            <Handover
+              key={serviceId}
+              copy={serviceId}
+              batch={batch}
+              owner={owner}
+              exit={() => run(() => reload(batch.id))}
+            />
+          ) : preview ? (
             <EmployeePreview
               key={preview.item.id}
               data={preview}
@@ -541,13 +555,15 @@ export function Workspace({ viewer }: { viewer: string }) {
                     <h2 className={heading}>{batch.title}</h2>
                     <p className="font-semibold text-slate-600">{batch.employer}</p>
                   </div>
-                  <span className={badge}>On hold</span>
+                  <span className={badge}>
+                    {history.some((h) => h.released) ? 'See individual status' : 'On hold'}
+                  </span>
                 </div>
                 <div className="grid grid-cols-3 text-center border-y py-4 divide-x">
                   {[
                     [detail.copies.length, 'Copies'],
                     [reviewed, 'Reviewed'],
-                    [0, 'Released'],
+                    [history.filter((h) => h.released).length, 'Released'],
                   ].map(([n, label]) => (
                     <div key={label}>
                       <b className="block text-3xl text-teal-700">{n}</b>
@@ -636,6 +652,7 @@ export function Workspace({ viewer }: { viewer: string }) {
                           {c.number} / {c.pdf ? 'PDF' : 'Text'}
                         </div>
                       </div>
+                      <ServiceStatus record={history.find((h) => h.copy === c.id)} />
                       <span className={c.status === 'Reviewed' ? 'font-bold text-teal-700 text-sm' : badge}>
                         {c.status}
                       </span>
@@ -649,7 +666,10 @@ export function Workspace({ viewer }: { viewer: string }) {
                       >
                         Preview as employee
                       </button>
-                      {owner && (
+                      <button className={secondary} onClick={() => setServiceId(c.id)}>
+                        Service record
+                      </button>
+                      {owner && !history.some((h) => h.copy === c.id) && (
                         <button
                           className="text-red-800 text-sm font-semibold"
                           onClick={() => {

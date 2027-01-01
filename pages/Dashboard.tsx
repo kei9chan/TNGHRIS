@@ -1,3 +1,4 @@
+import DocumentLink from '../modules/documents/DocumentLink';
 import {isUnitManager} from '../services/unitSchedules';
 import {StaffWeek} from '../components/dashboard/StaffWeek';
 import { PayTracker } from '../modules/compensation/Readouts';
@@ -92,6 +93,7 @@ const Dashboard: React.FC = () => {
         {user?.id && <DeliverablesCard key={'DeliverablesCard:' + user.id} />}
         {user?.id&&<OperationsTasksCard key={'OperationsTasksCard:' + user.id} userId={user.id}/>}
         <PersonalNTECard />
+        {user?.id && <DocumentLink key={user.id} />}
         {user?.id&&<LoanAcknowledgments key={'LoanAcknowledgments:' + user.id}/>}
         <QuickLinks />
         {user?.id && <StaffWeek key={'StaffWeek:' + user.id} viewer={user.id} showUnit={isUnitManager(user)} />}

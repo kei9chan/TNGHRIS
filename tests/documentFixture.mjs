@@ -63,3 +63,21 @@ insert into public.hris_users(id,full_name,employee_id,business_unit_id) values(
     scalar('select public.document_center($1,$2)', [action, JSON.stringify(args)]);
   return { db, board, hr, worker, outsider, scalar, login, confirmEmployer, rpc, entity: w.mapped, a, b };
 }
+
+export async function installHandover(db) {
+  await db.exec(`
+    create schema telegram_private;
+    create table telegram_private.accounts(user_id uuid primary key,chat_id bigint unique);
+    create table telegram_private.jobs(id uuid primary key default gen_random_uuid(),user_id uuid,chat_id bigint,
+      kind text,category text,entity_id uuid,event_key text,path text,payload jsonb,state text default 'pending',
+      attempts integer default 0,unique(user_id,event_key));
+    create function telegram_private.deliverable(j telegram_private.jobs) returns boolean language sql as $$select j.category='other'$$;
+  `);
+  await db.exec(readFileSync('supabase/migrations/20270101040000_document_handover.sql', 'utf8'));
+  return (name, action, args = {}) => {
+    if (!['doc_handover', 'my_private_documents'].includes(name)) throw Error('Unknown function');
+    return db
+      .query('select public.' + name + '($1,$2) as result', [action, JSON.stringify(args)])
+      .then((x) => x.rows[0].result);
+  };
+}

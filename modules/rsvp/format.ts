@@ -78,3 +78,15 @@ export function presentation(n:{employer?:string|null;title?:string;message?:str
  }
  return {text,entities,parts};
 }
+
+// One source for the staff preview and the private bot. No title, names or file URLs.
+export function privateNotice(employer:string,sample=false){
+ const heading='🔴 URGENT HR NOTICE';
+ const message="Following today's company meeting, please open and review your official document immediately. Download and retain a copy for your records.";
+ const help='If you experience any difficulty accessing your document, contact HR immediately.';
+ const prefix=sample?'TEST ONLY — Sample message. No action required.\n\n':'';
+ const text=prefix+employer+'\n\n'+heading+'\n\n'+message+'\n\n'+help;
+ const entities:Entity[]=[{type:'bold',offset:prefix.length,length:employer.length},
+  {type:'bold',offset:prefix.length+employer.length+2,length:heading.length}];
+ return {text,entities,heading,message,help,button:'Open Document Now'};
+}
