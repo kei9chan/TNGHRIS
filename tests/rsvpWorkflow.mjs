@@ -236,3 +236,22 @@ test('private document preview and live copy use only the assigned private chat 
  }
  assert.equal(requests.length,prior+2)
 });
+
+test('sign-in returns to private document links only on exact local routes',()=>{
+ let from, destination, reset=false;
+ const Login=compile('pages/Login.tsx',{
+  react:{default:{createElement:()=>null},useState:x=>[typeof x==='function'?x():x,()=>{}],useEffect:f=>f()},
+  'react-router-dom':{useLocation:()=>({state:{from}}),useNavigate:()=>v=>{destination=v}},
+  '../hooks/useAuth':{useAuth:()=>({user:{status:'Active',mustChangePassword:reset}})},
+  '../context/AuthContext':{},'../services/recognitionLetterLinks':{recognitionLetterDestination:()=>null},
+  '../services/approvalNavigation':{DASHBOARD_PENDING_APPROVALS:'/approvals'},
+  '../services/loginStorage':{rememberedEmail:()=>''},'../hooks/useInstallOffer':{useInstallOffer:()=>false},
+  '../components/icons/GoogleIcon':{}
+ }).default;
+ const go=path=>{from=path;destination=null;Login();return destination};
+ const sample='/my-documents?sample='+id;
+ for(const route of ['/my-documents',sample,'/my-documents?copy='+id,'/approvals','/notifications'])assert.equal(go(route),route);
+ for(const bad of ['//example.org'+sample,sample+'&next=x',sample+'#more',sample+'\n','/my-documents?copy=bad','/my-documents?sample='])assert.equal(go(bad),'/dashboard');
+ reset=true;
+ assert.equal(go(sample),'/reset-password');
+});
