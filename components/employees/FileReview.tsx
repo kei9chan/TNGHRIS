@@ -1,3 +1,4 @@
+import Evidence from '../../modules/documents/Evidence';
 import React,{useEffect,useState} from 'react';
 import {supabase} from '../../services/supabaseClient';
 
@@ -82,7 +83,7 @@ export default function FileReview(){
  (!filter||(filter==='NDA outstanding'?!['Verified','Not applicable'].includes(p.nda):filter==='Flags'?p.flags.length:filter==='Gaps'?p.gaps:filter==='Incomplete'?p.done<total:filter==='Probationary'?p.kind==='Probationary':p.done===total)));
  function change(id:string){list([]);pick(id)}
  return <section className="space-y-3 text-sm">
- <button type="button" aria-expanded={open} className={btn} onClick={()=>toggle(!open)}>201 file audit · Phase 1</button>
+ <button type="button" aria-expanded={open} className={btn} onClick={()=>toggle(!open)}>201 file audit</button>
  {open&&<div className="rounded-xl border border-slate-400/40 p-4 space-y-3">
  <button type="button" className="underline" onClick={()=>bump(n=>n+1)}>Refresh audit</button>
  {selected&&<button type="button" className="ml-4 underline" onClick={()=>change('')}>Back to roster</button>}
@@ -93,6 +94,7 @@ export default function FileReview(){
  <p>Review flags · {person.flags.join(', ')||'None detected'}</p>
  <p>Baseline leads · {person.docs} documents · {person.envelopes} envelopes · {person.offers} signed offers matched by email · {person.onboarding} onboarding lists. Check identity and contents before relying on a match.</p>
  <p>{person.verified} verified · {person.done-person.verified} N/A · {total-person.done} unresolved. Located means paper found. Verify only complete, checked copies. Each save retains prior scans and notes.</p>
+ {viewer!==person.emp&&<Evidence person={person.emp} key={'correspondence-'+person.emp+'-'+revision}/>}
  {viewer===person.emp?<p>Another authorized reviewer must check your file.</p>:items.map(i=><Row key={person.emp+i.code+revision} person={person} item={i} refresh={()=>bump(n=>n+1)}/>)}
  </div>:<>
  <h2 className="text-lg font-bold">29 Dec 2026 · {people.length} accounts · {people.filter(p=>p.done===total).length} reviewed</h2>

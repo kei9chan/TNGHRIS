@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
+import { evidenceFixture } from './evidenceFixture.mjs';
 import { fixture } from './signingFixture.mjs';
 import puppeteer from 'puppeteer-core';
 import postcss from 'postcss';
@@ -54,7 +55,9 @@ const browser = await puppeteer.launch({
 });
 try {
   for (const width of [360, 1280]) {
-    const { db, login, worker, hr, board, sign, allow, code, rpc, old } = await fixture();
+    const f = await fixture();
+    const { db, login, worker, hr, board, sign, allow, code, rpc, old } = f;
+    const { ev, sample } = await evidenceFixture(f);
     const page = await browser.newPage();
     try {
       await page.setViewport({ width, height: 950 });
@@ -67,6 +70,8 @@ try {
       });
       await page.exposeFunction('invoke', (name, p) => {
         if (name === 'get_accessible_hris_users') return [];
+        if (name === 'document_evidence') return ev(p.action, p.args);
+        if (name === 'document_sample') return sample(p.action, p.args);
         if (name === 'doc_signing') return sign(p.action, p.args);
         if (name === 'document_center') return rpc(p.action, p.args);
         return old(name, p.action, p.args);
@@ -131,6 +136,19 @@ try {
       await mount(hr);
       await wait('Private batches');
       await wait('Contracts & requests');
+      await click('Evidence');
+      await click('Verify history');
+      await wait('History and files verified');
+      await fit('evidence');
+      await click('Reminders');
+      await wait('No pending reminders.');
+      await fit('reminder');
+      assert.equal(
+        await page.evaluate(() =>
+          [...document.querySelectorAll('button')].some((b) => /send|schedule/i.test(b.innerText)),
+        ),
+        false,
+      );
       await click('Signing requests');
       await wait('Electronic signatures');
       await fit('correspondence');
@@ -169,6 +187,15 @@ try {
       await click('Sign agreement');
       await wait('Manila');
       assert.equal((await sign('inbox'))[0].state, 'Signing');
+      await mount(hr);
+      await click('Reminders');
+      await wait('Countersignature requested');
+      await fit('previewReminder');
+      await click('Evidence');
+      await click('Verify history');
+      await wait('Signed with email verification');
+      await fit('signatureHistory');
+      assert.equal(await f.scalar('select count(*) from telegram_private.jobs'), 0);
       assert.deepEqual(errors, []);
       assert.deepEqual(requests, []);
       console.log(

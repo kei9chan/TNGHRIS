@@ -101,36 +101,85 @@ export async function handleAction(
   send = fetch,
   render = finalPacket,
 ) {
-  const codeRequest = kind === 'document-code';
+  const sample = kind === 'document-sample';
+  const codeRequest = sample || kind === 'document-code';
   if (!codeRequest && kind !== 'document-pdf') return 400;
   if (typeof request !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(request))
     return 400;
-  const { data, error } = await caller.rpc('doc_signing', {
-    action: codeRequest ? 'challenge' : 'packet',
-    args: { request },
-  });
+  const { data, error } = sample
+    ? await caller.rpc('document_sample', { action: 'authorize', args: { id: request } })
+    : await caller.rpc('doc_signing', {
+        action: codeRequest ? 'challenge' : 'packet',
+        args: { request },
+      });
   if (error || !data) return 403;
   if (codeRequest) {
     const from = env('APPROVAL_EMAIL_FROM') || env('RESEND_FROM_EMAIL'),
       key = env('RESEND_API_KEY');
     if (!from || !key) return 503;
     const code = String(randomInt(100000, 1000000));
-    const issued = await admin.rpc('doc_issue_code', { p_request: request, p_person: data, p_code: code });
+    const issued = await admin.rpc(sample ? 'document_sample_issue' : 'doc_issue_code', {
+      p_request: request,
+      p_person: data,
+      p_code: code,
+    });
     if (issued.error || !issued.data) return 429;
     const sent = await send('https://api.resend.com/emails', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + key,
+        ...(sample ? { 'Idempotency-Key': 'private-signing-test-' + request } : {}),
+      },
       signal: AbortSignal.timeout(10000),
       body: JSON.stringify({
         from,
         to: [issued.data],
-        subject: 'Your private HRIS signing code',
-        text:
-          'Your code is ' +
-          code +
-          '. It expires in 10 minutes. Enter it only in HRIS to sign the document you reviewed. Never share this code. If you did not request it, contact HR.',
+        subject: sample ? 'TEST ONLY · Your HRIS signing code' : 'Your private HRIS signing code',
+        text: sample
+          ? 'TEST ONLY · Your code is ' +
+            code +
+            '.\n\nEnter it on the HRIS sample screen within 10 minutes. This test cannot sign a document or confirm receipt. Never share this code.'
+          : 'Your code is ' +
+            code +
+            '. It expires in 10 minutes. Enter it only in HRIS to sign the document you reviewed. Never share this code. If you did not request it, contact HR.',
       }),
     });
+    if (sample) {
+      const provider = sent.ok ? (await sent.json()).id : null;
+      const track = (status: string) =>
+        admin.rpc('document_sample_delivery', { p_request: request, p_provider: provider, p_status: status });
+      await track(sent.ok ? 'Accepted' : 'Failed');
+      if (provider && /^[a-f0-9-]{36}$/i.test(provider)) {
+        // Only delivery metadata is retained, never the message body.
+        try {
+          for (const delay of [1800, 3500]) {
+            await new Promise((resolve) => setTimeout(resolve, delay));
+            const receipt = await send('https://api.resend.com/emails/' + provider, {
+              method: 'GET',
+              headers: { Authorization: 'Bearer ' + key },
+              signal: AbortSignal.timeout(4000),
+            });
+            if (!receipt.ok) break;
+            const { id, last_event } = await receipt.json();
+            const status = (
+              {
+                delivered: 'Delivered',
+                bounced: 'Bounced',
+                suppressed: 'Suppressed',
+                delivery_delayed: 'Delayed',
+              } as Record<string, string>
+            )[last_event];
+            if (id === provider && status) {
+              await track(status);
+              break;
+            }
+          }
+        } catch {
+          /* Preserve the initial acceptance result; never auto-resend. */
+        }
+      }
+    }
     return sent.ok ? 200 : 503;
   }
   if (data.final) return 200;

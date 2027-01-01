@@ -1,3 +1,4 @@
+import Evidence, { PreviewCode } from './Evidence';
 import { PrepareSignature, SignatureView, signing, type Summary } from './Signing';
 import { Handover, ServiceStatus, tracking } from './Handover';
 import React, { useEffect, useRef, useState } from 'react';
@@ -396,18 +397,20 @@ export function Workspace({ viewer }: { viewer: string }) {
         </div>
         {home && (
           <nav className="flex gap-5 flex-wrap border-b border-slate-200">
-            {['Batches', 'Signing requests', 'Private templates', 'Archive'].map((x) => (
-              <button
-                key={x}
-                className={
-                  'pb-2 font-semibold ' +
-                  (x === tab ? 'border-b-2 border-teal-700 text-teal-800' : 'text-slate-600')
-                }
-                onClick={() => choose(x)}
-              >
-                {x}
-              </button>
-            ))}
+            {['Batches', 'Signing requests', 'Private templates', 'Evidence', 'Reminders', 'Archive'].map(
+              (x) => (
+                <button
+                  key={x}
+                  className={
+                    'pb-2 font-semibold ' +
+                    (x === tab ? 'border-b-2 border-teal-700 text-teal-800' : 'text-slate-600')
+                  }
+                  onClick={() => choose(x)}
+                >
+                  {x}
+                </button>
+              ),
+            )}
           </nav>
         )}
         {error && (
@@ -422,6 +425,13 @@ export function Workspace({ viewer }: { viewer: string }) {
           <p role="status" className="text-sm font-semibold text-teal-800">
             {status || 'Checking workspace…'}
           </p>
+        )}
+        {home &&
+          !batch &&
+          tab === 'Batches' &&
+          new URLSearchParams(window.location.search).get('test') === 'email' && <PreviewCode />}
+        {home && !batch && (tab === 'Evidence' || tab === 'Reminders') && (
+          <Evidence key={tab} reminders={tab === 'Reminders'} />
         )}
         {home && !batch && (tab === 'New document' || tab === 'Private templates') && (
           <>
