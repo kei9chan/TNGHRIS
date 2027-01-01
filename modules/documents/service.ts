@@ -40,8 +40,15 @@ export type Home = {
   templates: Template[];
   batches: Batch[];
 };
-export type Detail = { batch: string; archived: boolean; people: Person[]; copies: Copy[] };
-export type Preview = { item: Copy; token: string | null; body: string | null; pdf: string | null };
+export type Detail = { protectedContract?: boolean; batch: string; archived: boolean; people: Person[]; copies: Copy[] };
+export type ContractTerms = {
+  position: string; basic: string; effective: string; basis: string; annexes: string;
+};
+export type Preview = {
+  protectedContract?: boolean;
+  snapshot?: ContractTerms & { fingerprint: string; recorded: string };
+  versions?: { type: string; date: string; signed: string; hash: string }[];
+  item: Copy; token: string | null; body: string | null; pdf: string | null };
 export type Action =
   'list' | 'detail' | 'preview' | 'create' | 'add' | 'retire' | 'review' | 'template' | 'archive';
 export class AccessError extends Error {}

@@ -15,6 +15,7 @@ import {
   type Copy,
   type Home,
   type Preview,
+  type ContractTerms,
   type Detail,
   type Batch,
   type Person,
@@ -271,7 +272,7 @@ function AddCopies({
     </section>
   );
 }
-function EmployeePreview({
+export function EmployeePreview({
   data,
   batch,
   exit,
@@ -280,8 +281,22 @@ function EmployeePreview({
   data: Preview;
   batch: Batch;
   exit: () => void;
-  approve: () => void;
+  approve: (terms?: ContractTerms & { verified: boolean }) => void;
 }) {
+  const [terms, setTerms] = useState<ContractTerms>({
+    position: '', basic: '', basis: 'monthly', effective: '', annexes: '',
+  });
+  const locked = data.snapshot;
+  const ready = !data.protectedContract || (!locked && terms.position.trim().length >= 2 &&
+    terms.annexes.trim().length >= 2 && /^[0-9]{1,12}([.][0-9]{1,2})?$/.test(terms.basic) &&
+    Number(terms.basic) > 0 && !!terms.effective);
+  const bind = (key: keyof ContractTerms) => ({
+    value: terms[key],
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+      setChecked(false);
+      setTerms({ ...terms, [key]: e.target.value });
+    },
+  });
   const [url, setUrl] = useState(''),
     [pages, setPages] = useState(0),
     [error, setError] = useState(''),
@@ -354,14 +369,50 @@ function EmployeePreview({
       <div className={note}>
         HR review / {data.item.status} · {batch.category} · {requirement(batch)}
       </div>
-      {data.token && (url || data.body) && (
+      {data.protectedContract && (
+        <section className="space-y-3 rounded-xl bg-slate-50 p-4 text-slate-900 min-w-0">
+          <h3 className="font-bold">Private contract record · HR only</h3>
+          {locked ? (
+            <div className="space-y-1">
+              <p>{locked.position} · PHP {locked.basic} {locked.basis} · Effective {locked.effective}</p>
+              <p className="break-words">Annexes · {locked.annexes}</p>
+              <p className="break-all text-xs">Locked {locked.recorded} · SHA-256 {locked.fingerprint}</p>
+            </div>
+          ) : data.token ? (
+            <>
+              <p>Transcribe the exact terms from this copy. Every annex must be inside the same PDF or text.
+                These fields do not change what the employee signs. Replace incomplete copies before review.</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label>Position<input className={field} maxLength={160} {...bind('position')} /></label>
+                <label>Effective date<input type="date" className={field} {...bind('effective')} /></label>
+                <label>Basic pay (PHP)<input inputMode="decimal" className={field} {...bind('basic')} /></label>
+                <label>Pay period<select className={field} {...bind('basis')}>
+                  <option value="monthly">Monthly</option><option value="daily">Daily</option>
+                  <option value="hourly">Hourly</option>
+                </select></label>
+              </div>
+              <label className="block">Annex titles and page numbers, or None
+                <input className={field} maxLength={600} {...bind('annexes')} />
+              </label>
+            </>
+          ) : <p>Awaiting independent review.</p>}
+          <details><summary>Signed versions visible to you ({data.versions?.length ?? 0})</summary>
+            {data.versions?.map(v => <p className="break-all text-sm" key={v.signed}>
+              {v.type.replace(/_/g,' ')} · Effective {v.date} · Signed {v.signed} · SHA-256 {v.hash}
+            </p>)}
+          </details>
+        </section>
+      )}
+      {data.token && !locked && (url || data.body) && (
         <>
           <label className="flex gap-3">
             <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />I
             checked the document type, verification, employer, employee number and every page. This copy
             belongs only to the named recipient.
+            {data.protectedContract && ' I verified the pay, position, date and all embedded annexes against this copy.'}
           </label>
-          <button disabled={!checked} className={primary} onClick={approve}>
+          <button disabled={!checked || !ready} className={primary}
+            onClick={() => approve(data.protectedContract ? { ...terms, verified: checked } : undefined)}>
             Confirm review and keep on hold
           </button>
         </>
@@ -754,13 +805,14 @@ export function Workspace({ viewer }: { viewer: string }) {
               data={preview}
               batch={batch}
               exit={() => setPreview(undefined)}
-              approve={() =>
+              approve={(terms) =>
                 run(async () => {
                   await call('review', {
                     batch: batch.id,
                     copy: preview.item.id,
                     rev: preview.item.rev,
                     token: preview.token,
+                    terms,
                     checked: true,
                   });
                   await reload(batch.id);
@@ -850,6 +902,9 @@ export function Workspace({ viewer }: { viewer: string }) {
               <section className={card}>
                 <div className={row}>
                   <h3 className={heading}>Recipient review</h3>
+                  {detail?.protectedContract && <p className={note}>Include all annexes in the same copy.
+                    Electronic signing requires a current employer mandate matching the document type
+                    or “Employment contracts and addenda”. Paper handover is unavailable for this batch.</p>}
                   <input
                     className="p-2 border bg-white rounded-lg max-w-full"
                     aria-label="Search drafts"
@@ -897,7 +952,7 @@ export function Workspace({ viewer }: { viewer: string }) {
                             Request · {requestStatus(s)}
                           </button>
                         ))}
-                      {!requests.some((s) => s.copy === c.id) && (
+                      {!detail?.protectedContract && !requests.some((s) => s.copy === c.id) && (
                         <button className={secondary} onClick={() => setServiceId(c.id)}>
                           Service record
                         </button>

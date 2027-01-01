@@ -1,9 +1,18 @@
 import { signingSetup, reviewedCopy } from './signingFixture.mjs';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 const f = await signingSetup();
+const protectedRun = process.env.TEST_PROTECTED_CONTRACTS === '1';
 const { db, scalar, ev, hr, worker, outsider, board, rpc, entity, login } = f;
 try {
   await f.confirmEmployer();
+  if (protectedRun) {
+    await db.exec(readFileSync('supabase/migrations/20270101193000_contract_protection.sql','utf8'));
+    await db.query("insert into private.employer_authorities(entity,person,mandate,starts,ends,evidence,actor) values($1,$2,'Employment contracts and addenda',current_date-1,current_date+2,'Test only',$3)",[entity,board,hr]);
+    f.rpc = (action, args) => rpc(action, action === 'review' ? {
+      ...args, terms: {position:'Example role',basic:'22000',basis:'monthly',effective:'2027-01-01',annexes:'None',verified:true}
+    } : args);
+  }
   const groups = {
     agreement: [
       'employment_contract',
@@ -147,7 +156,7 @@ try {
     const { copy, rev, batch, old, prepare } = await reviewedCopy(f, type, extra);
     const admin = (action, args) => old('doc_handover', action, { copy, batch, rev, ...args });
     const occurred = '2025-01-01T10:00:00+08:00';
-    await admin('record', {
+    const record = () => admin('record', {
       outcome: 'unsigned',
       occurred,
       received: occurred,
@@ -156,6 +165,11 @@ try {
       notes: 'Test',
       witness1: 'Witness',
     });
+    if (protectedRun && type === 'employment_contract') {
+      await assert.rejects(record(), /electronic signing/);
+      continue;
+    }
+    await record();
     const previous = (await admin('read')).history[0].id;
     await db.query("insert into private.doc_permits values($1,now()+interval '1 hour')", [previous]);
     const release = () => admin('release', { previous, confirm: 'RELEASE ONE' });
