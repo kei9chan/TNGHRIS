@@ -33,7 +33,8 @@ const Login: React.FC = () => {
   const location = useLocation();
   const requestedReturn = typeof location.state?.from === 'string' ? location.state.from : '';
   // Phone alerts keep their task destination through sign-in; only local HRIS routes are accepted.
-  const afterLogin = /^\/deliverables(?:\?(?:cycle=[a-f\d-]{36}|view=(?:mine|schedules)))?$/i.test(requestedReturn) || /^\/loan-acknowledgments\/[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(requestedReturn) || /^\/operations(?:[?]|$)/.test(requestedReturn) || [DASHBOARD_PENDING_APPROVALS,'/notifications','/notifications?view=actions','/notifications?view=actions&period=evening','/approvals','/approvals?digest=evening'].includes(requestedReturn) || /^\/feedback\/nte\/[a-f\d-]{36}$/i.test(requestedReturn)
+  const documentReturn = /^\/my-documents(?:\?(?:sample|copy)=[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})?$/.test(requestedReturn);
+  const afterLogin = documentReturn || /^\/deliverables(?:\?(?:cycle=[a-f\d-]{36}|view=(?:mine|schedules)))?$/i.test(requestedReturn) || /^\/loan-acknowledgments\/[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(requestedReturn) || /^\/operations(?:[?]|$)/.test(requestedReturn) || [DASHBOARD_PENDING_APPROVALS,'/notifications','/notifications?view=actions','/notifications?view=actions&period=evening','/approvals','/approvals?digest=evening'].includes(requestedReturn) || /^\/feedback\/nte\/[a-f\d-]{36}$/i.test(requestedReturn)
     ? requestedReturn : recognitionLetterDestination(requestedReturn) || '/dashboard';
   const [successMessage, setSuccessMessage] = useState(location.state?.message || '');
   const formatSupabaseError = (err: SupabaseAuthError) => {
