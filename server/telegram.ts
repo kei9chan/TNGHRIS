@@ -66,6 +66,11 @@ export function telegramMessage(job: any): string {
     return 'HRIS — Loan acknowledgment ready to sign\n\nPlease review your loan details and sign the acknowledgment. If anything is incorrect, report it to Finance before signing.';
   }
   const p = job.payload || {}, due = deadline(p.deadline);
+  if (job.category === 'checklist_missed') {
+    const label = typeof p.label === 'string' ? p.label.replace(/[\x00-\x1f]/g, ' ').slice(0,100) : '';
+    return ['Checklist deadline missed', label, due && 'Due ' + due,
+      'Open HRIS to review the assigned team and submission status.'].filter(Boolean).join('\n');
+  }
   if(job.category==='guest_manager_request'){
     const clean=(value:unknown,max:number)=>typeof value==='string'?value.replace(/[\r\n\u0000-\u001f]/g,' ').slice(0,max):'';
     return ['🚨 URGENT — Guest requests a manager',clean(p.unit,100),clean(p.form,100),p.table?`Location: ${clean(p.table,80)}`:'',p.submitted_at?`Received: ${deadline(p.submitted_at)}`:'',p.reference?`Reference: ${clean(p.reference,8)}`:'','Please acknowledge in HRIS, assist the guest, and record the concern, action taken and outcome.'].filter(Boolean).join('\n');
@@ -181,7 +186,7 @@ export async function drainTelegram(jobId?: string, rpc=telegramRpc, send=telegr
       ?await send(job.chat_id,notice.text,job.path,'Open in HRIS',{rsvp:{entities:notice.entities,id:job.id,kind:job.payload.kind,confirmed:job.payload.audience==='confirmed'}})
       :job.category==='deliverable'&&job.kind==='group'
       ?await send(job.chat_id,telegramMessage(job),job.path,'Submit update in HRIS',{cycle:job.payload.cycle})
-      :await send(job.chat_id,telegramMessage(job),isDigest ? dashboardApprovalsPath : job.path,job.group?'Open Operations Station':['theft_earlier','theft_live'].includes(job.category)?'Review report in HRIS':job.category==='loan_ack'?'Review and sign in HRIS':job.category==='guest_manager_request'?'Acknowledge guest request':job.category==='oncall'?'Review on-call request':isDigest?'Open Pending Approvals':job.category?.startsWith('task_')?'Open task in HRIS':'Open in HRIS');
+      :await send(job.chat_id,telegramMessage(job),isDigest ? dashboardApprovalsPath : job.path,job.group?'Open Operations Station':job.category==='checklist_missed'?'Review checklist in HRIS':['theft_earlier','theft_live'].includes(job.category)?'Review report in HRIS':job.category==='loan_ack'?'Review and sign in HRIS':job.category==='guest_manager_request'?'Acknowledge guest request':job.category==='oncall'?'Review on-call request':isDigest?'Open Pending Approvals':job.category?.startsWith('task_')?'Open task in HRIS':'Open in HRIS');
     const result={id:job.id,lease:job.lease,...(job.group?{group:true}:{}),...delivery};
     await rpc('finish',{results:[result]}); results.push(result);
     if (jobId || delivery.status==='retry') break;
