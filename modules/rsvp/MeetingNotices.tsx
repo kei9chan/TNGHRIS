@@ -139,8 +139,13 @@ function Reply({notice:n,decline,onReply}:{notice:Notice;decline:boolean;onReply
  const [unable,setUnable]=useState(decline&&!n.response),[reason,setReason]=useState(n.reason||'');
  const live=n.state==='sent'&&(!n.starts_at||Date.parse(n.rsvp_deadline||n.starts_at)>Date.now());
  return <article className={stack}>
-  <Summary n={n}/>
-  {n.response&&<p role="status" className="font-medium">{labels[n.response]} · {fmt(n.answered_at)} Manila</p>}
+  {n.response?<details open={decline||undefined}>
+   <summary className="flex cursor-pointer gap-3 flex-wrap items-center justify-between">
+    <span><b className="block">{n.title}</b><span className="text-sm">{n.employer} {n.starts_at&&' · '+fmt(n.starts_at)}</span></span>
+    <span role="status" className={'rounded-xl text-sm font-semibold px-3 py-2 '+(n.response==='unable'?tones.unable:tones.attending)}>{labels[n.response]} · {fmt(n.answered_at)} Manila ▾</span>
+   </summary>
+   <Summary n={n}/>
+  </details>:<Summary n={n}/>} 
   {!live?<p>Responses closed</p>:n.kind!=='meeting'?
    !n.response&&<button className={button} onClick={()=>onReply(n.kind==='info'?'read':'ack')}>{n.kind==='info'?'Mark read':'I acknowledge'}</button>:
    unable?<div className="space-y-2">
@@ -159,6 +164,76 @@ function Reply({notice:n,decline,onReply}:{notice:Notice;decline:boolean;onReply
    </div>}
  </article>
 }
+const tones={
+ attending:'bg-emerald-50 text-emerald-900 border-emerald-200',
+ unable:'bg-rose-50 text-rose-900 border-rose-200',
+ pending:'bg-amber-50 text-amber-950 border-amber-200',
+};
+function ResponseCard({item,manage}:{item:Notice;manage?:(status:string)=>void}){
+ const rows=item.members||[],count=countReplies(rows),meeting=item.kind==='meeting';
+ const rate=rows.length?Math.round(100*count.answered/rows.length):0;
+ const companies=employerCounts(rows).map(([company])=>company);
+ const cutoff=item.rsvp_deadline?fmt(item.rsvp_deadline):item.body?.match(/^RSVP deadline:\s*([^\n]+)/i)?.[1];
+ const ended=item.state==='closed'||!!(item.rsvp_deadline||item.starts_at)&&Date.parse(item.rsvp_deadline||item.starts_at)<=Date.now();
+ const scheduled=item.state==='scheduled';
+ const groups=[
+  {key:'attending' as const,label:meeting?'Attending':item.kind==='info'?'Read':'Acknowledged',color:'#059669'},
+  ...(meeting?[{key:'unable' as const,label:'Unable to attend',color:'#e11d48'}]:[]),
+  {key:'pending' as const,label:ended?'No response':'Pending',color:'#f59e0b'}
+ ].map(g=>({...g,people:rows.filter(m=>!meeting&&g.key==='attending'?!!m.response:(m.response||'pending')===g.key)}));
+ return <article className="rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-sm overflow-hidden">
+  <div className="flex flex-wrap items-start justify-between gap-3 p-4 sm:p-5 bg-slate-50">
+   <div className="space-y-1 min-w-0">
+    <div className="text-xs font-bold uppercase tracking-wide text-indigo-700 break-words">{companies.join(' · ')||item.category}</div>
+    <h3 className="text-lg font-bold leading-tight break-words">{item.title}</h3>
+    <div className="text-sm text-slate-600">{item.starts_at?fmt(item.starts_at)+' Manila':item.send_at?'Scheduled '+fmt(item.send_at):item.sent_at?'Sent '+fmt(item.sent_at):''}{item.venue?' · '+item.venue:''}</div>
+    {cutoff&&<p className="text-sm font-semibold text-indigo-800">RSVP by {cutoff}{item.rsvp_deadline?' Manila':''}</p>}
+   </div>
+   <div className="text-sm">
+    <b className="block text-xl tabular-nums">{rows.length} {rows.length===1?'recipient':'recipients'}</b>
+    {scheduled?'Scheduled':ended?'Responses closed':meeting?'RSVP open':'Sent'}
+   </div>
+  </div>
+  {!scheduled&&<div className="p-4 sm:p-5 space-y-3">
+   <div className="flex justify-between text-sm font-semibold"><span>{count.answered} of {rows.length} {item.kind==='info'?'read':'responded'}</span><span>{rate}%</span></div>
+   <div aria-hidden="true" className="flex h-2 overflow-hidden rounded-full bg-slate-100">{groups.map(g=><div key={g.key} style={{backgroundColor:g.color,width:(100*g.people.length/(rows.length||1))+'%'}}/>)}</div>
+   <div className={'grid gap-3 items-start '+(meeting?'sm:grid-cols-3':'sm:grid-cols-2')}>
+    {groups.map(({key,label,people})=><section key={key} className={'border rounded-xl p-3 '+tones[key]}>
+     <div className="flex items-center gap-2"><b className="text-2xl tabular-nums">{people.length}</b><b className="text-sm">{label}</b></div>
+     <ul className="mt-1 text-sm break-words">{people.slice(0,3).map(m=><li key={m.person}>{m.name}</li>)}</ul>
+     {people.length>3&&<details className="text-sm mt-1"><summary className="cursor-pointer font-semibold">Show {people.length-3} more</summary>
+      <ul className="max-h-56 overflow-auto break-words">{people.slice(3).map(m=><li key={m.person}>{m.name}</li>)}</ul></details>}
+     {!!people.length&&manage&&<button type="button" className="text-xs font-semibold underline underline-offset-2 mt-2" onClick={()=>manage(!meeting&&key==='attending'?item.kind==='info'?'read':'ack':key)}>View {label.toLowerCase()} →</button>}
+    </section>)}
+   </div>
+  </div>}
+  {manage&&<div className="px-4 py-3 border-t text-right"><button type="button" className="text-sm font-bold text-indigo-700" onClick={()=>manage('')}>Manage {meeting?'meeting':'notice'} →</button></div>}
+ </article>
+}
+
+// Only the author's own notices get this view. Never show reasons in the overview.
+function Overview({item,manage}:{item:Notice;manage:(status:string)=>void}){
+ const [data,setData]=useState<Notice>(),[error,setError]=useState(false);
+ useEffect(()=>{
+  let disposed=false,running=false;
+  async function reload(){
+   if(disposed||running)return;
+   running=true;
+   try{
+    const fresh:Notice=await rpc('detail',{id:item.id});
+    if(!disposed){setData(fresh);setError(false)}
+   }catch{if(!disposed)setError(true)}finally{running=false}
+  }
+  void reload();
+  const timer=window.setInterval(()=>{if(!document.hidden&&item.state!=='closed')void reload()},60000);
+  return ()=>{disposed=true;window.clearInterval(timer)};
+ },[item.id,item.revision,item.state]);
+ return <>
+  {error&&<p role="alert">Responses may be out of date. Open the notice to refresh.</p>}
+  {data?<ResponseCard item={data} manage={manage}/>:<button type="button" className={light} onClick={()=>manage('')}>{item.title} · {error?'Open notice':'Loading responses…'}</button>}
+ </>;
+}
+
 type Home={manager:boolean;mine:Notice[];inbox:Notice[]};
 export default function MeetingNotices(){
  const query=new URLSearchParams(useLocation().search),requested=query.get('rsvp');
@@ -212,8 +287,11 @@ export default function MeetingNotices(){
  const manager=home?.manager;
  const drafts=home?.mine.filter(item=>item.state==='draft')||[];
  const released=home?.mine.filter(item=>item.state!=='draft')||[];
+ const samples=released.filter(i=>/^test only\b/i.test(i.title));
+ const active=released.filter(i=>!samples.includes(i)&&i.state!=='closed').sort((a,b)=>(b.total||0)-(a.total||0));
+ const archive=released.filter(i=>!samples.includes(i)&&i.state==='closed');
  const noticeRow=(item:Notice)=><button key={item.id} type="button" className="flex flex-wrap justify-between w-full text-left border-t py-3 gap-2" onClick={()=>run(()=>open(item.id!))}>
-  <b>{item.title}</b><span>{item.total} recipients · {item.release_locked?'Locked draft':item.state}{item.send_at?' · '+fmt(item.send_at):''} ›</span>
+  <b>{item.title}</b><span>{item.total} {item.total===1?'recipient':'recipients'} · {item.release_locked?'Locked draft':item.state}{item.send_at?' · '+fmt(item.send_at):''} ›</span>
  </button>;
  if(!manager&&!home?.inbox.length&&!message&&!requested)return null;
  return <fieldset disabled={busy} className="min-w-0 space-y-4 text-slate-800 dark:text-slate-100">
@@ -223,16 +301,20 @@ export default function MeetingNotices(){
   </div>
   {message&&<p role="alert" className="sticky top-16 z-10 bg-indigo-50 text-indigo-950 rounded-lg p-3">{message}</p>}
   {!draft&&!n&&<>
-   {manager&&<section id="my-drafts" className={stack+" bg-indigo-50/50 dark:bg-slate-800"}>
-    <h3 className="font-semibold text-lg">My drafts ({drafts.length})</h3>
-    <p className="text-sm">Only you can see your drafts. Saving a draft does not send or schedule it.</p>
-    {drafts.map(noticeRow)}
-   </section>}
-   {manager&&released.length>0&&<section className={stack}>
-    <h3 className="font-semibold">Scheduled and sent</h3>
-    {released.map(noticeRow)}
-   </section>}
-   {home?.inbox.slice().sort((a,b)=>Number(b.id===requested)-Number(a.id===requested)).map(item=>
+   {manager&&<>
+    {drafts.length>0&&<section id="my-drafts" className={stack}>
+     <h3 className="font-semibold">Private drafts ({drafts.length})</h3>{drafts.map(noticeRow)}
+    </section>}
+    {active.length>0&&<section className="space-y-4">
+     <h3 className="font-semibold text-lg">Scheduled and sent · {active.length}</h3>
+     {active.slice(0,6).map(item=><Overview key={item.id} item={item} manage={status=>run(async()=>{await open(item.id!);F(status)})}/>)}
+     {active.slice(6).map(noticeRow)}
+    </section>}
+    {archive.length>0&&<details className={stack}><summary className="cursor-pointer font-semibold">Closed ({archive.length})</summary>{archive.map(noticeRow)}</details>}
+    {samples.length>0&&<details className={stack}><summary className="cursor-pointer font-semibold">Test notices ({samples.length})</summary>{samples.map(noticeRow)}</details>}
+    {!!home?.inbox.length&&<h3 className="text-lg font-bold">My invitations</h3>}
+   </>}
+   {home?.inbox.filter(item=>item.id===requested||!samples.some(s=>s.id===item.id)).sort((a,b)=>Number(b.id===requested)-Number(a.id===requested)).map(item=>
     <Reply key={item.id+String(item.answered_at)} notice={item} decline={item.id===requested&&query.get('reply')==='unable'}
      onReply={(choice,reason)=>run(async()=>{await rpc('answer',{id:item.id,choice,reason});H(await rpc('home'));M('Response recorded.')})}/>)}
   </>}
@@ -260,7 +342,10 @@ export default function MeetingNotices(){
     rsvp_deadline:draft.kind==='meeting'?instant(draft.rsvp_deadline||''):null,starts_at:instant(draft.starts_at),reason_required:draft.reason_required,ids}))}>Save private draft &amp; review</button>
   </div>}
   {n&&<>
-   <EmployerPreview notice={n} people={rows}/>
+   {n.state==='draft'?<EmployerPreview notice={n} people={rows}/>:<>
+    <ResponseCard item={n}/>
+    <details className={stack}><summary className="cursor-pointer font-semibold">View original notice</summary><EmployerPreview notice={n} people={rows}/></details>
+   </>}
    <div className="flex gap-2 flex-wrap items-center">
     <b className="capitalize mr-auto">{n.state} · {rows.length} recipients · {rows.filter(r=>r.channel!=='Linked').length} HRIS only</b>
     <button className={light} onClick={()=>run(()=>open(n.id!))}>Refresh</button>
@@ -295,7 +380,7 @@ export default function MeetingNotices(){
       <td className="p-3 font-semibold">{r.name} {r.changed&&' · Roster changed'}</td>
       <td className="p-3">{r.unit_name}</td>
       <td className="p-3">{r.employer||(n.state==='draft'?'Resolve employer':'—')}{r.employer_source==='review'&&n.state==='draft'&&<b className="block text-xs">Review</b>}</td><td className="p-3">{r.delivery||r.channel}</td>
-      <td className="p-3">{['draft','scheduled'].includes(n.state!)?'Unsent':labels[r.response||'pending']}
+      <td className="p-3">{['draft','scheduled'].includes(n.state!)?'Unsent':<span className={'inline-block rounded-full font-semibold px-2 py-1 text-xs '+(!r.response?tones.pending:r.response==='unable'?tones.unable:tones.attending)}>{labels[r.response||'pending']}</span>}
        {r.answered_at&&<p>{fmt(r.answered_at)}</p>}
        {r.reason&&<details><summary>Private reason</summary><p className="whitespace-pre-wrap break-words max-w-xs">{r.reason}</p></details>}</td>
       <td className="p-3">{n.state==='sent'&&!r.response&&(!n.starts_at||Date.parse(n.rsvp_deadline||n.starts_at)>Date.now())&&<button className={light} onClick={()=>{
