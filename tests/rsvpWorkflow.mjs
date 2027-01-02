@@ -174,7 +174,7 @@ test('signed setup preserves current webhook, queued messages and all other even
 });
 
 test('one shared notice renders one employer per account across multiple units',async()=>{
- const notice={kind:'meeting',title:'Team huddle',venue:'Office',message:'Welcome',starts_at:'2030-02-04T01:00:00Z'};
+ const notice={kind:'meeting',title:'Team huddle',category:'Company meeting',rsvp_deadline:'2030-02-03T10:00:00Z',venue:'Office',message:'Welcome',starts_at:'2030-02-04T01:00:00Z'};
  const people=[{person:'one',employer:'North Inc.',employer_source:'payroll'},
  {person:'two',employer:'South Corp.',employer_source:'individual'},
  {person:'three',employer:'North Inc.',employer_source:'review'}];
@@ -184,8 +184,10 @@ test('one shared notice renders one employer per account across multiple units',
   const job={id,category:'rsvp',kind:'notification',chat_id:'100',path,payload:{...notice,employer:person.employer}};
   await bot.drainTelegram(id,async op=>op==='claim'?[job]:null,bot.telegramSend,async()=>{});
   const msg=requests.at(-1);
-  assert.ok(msg.text.startsWith('MEETING CALLED BY YOUR EMPLOYER\n'+person.employer+'\nHuman Resources'));
+  assert.ok(msg.text.startsWith(person.employer+'\nHuman Resources'));
   assert.ok(msg.text.includes('Venue · Office'));
+  assert.ok(msg.text.includes('RSVP by Sunday, February 3, 2030 at 6:00 PM'));
+  assert.ok(!msg.text.includes('Company meeting'));
   const first=msg.entities[0];
   assert.equal(msg.text.slice(first.offset,first.offset+first.length),person.employer);
   assert.ok(!msg.text.includes(person.employer==='North Inc.'?'South Corp.':'North Inc.'));
@@ -198,7 +200,7 @@ test('one shared notice renders one employer per account across multiple units',
  const view=compile('modules/rsvp/MeetingNotices.tsx',{react:{...Fake,default:Fake},'react-router-dom':{useLocation:()=>({search:'?rsvp='+id+'&reply=unable'})},
    '../../services/supabaseClient':{},'./logic':logic,'./format':format});
  const html=renderToStaticMarkup(React.createElement(view.default));
- assert.ok(html.includes('Private response for North Inc.')&&html.includes('Meeting called by your employer'));
+ assert.ok(html.includes('Private response for North Inc.')&&!html.toLowerCase().includes('your employer')&&html.includes('6:00 PM'));
  assert.ok(!html.includes('South Corp.'));
 });
 test('name maintenance checks identity, is idempotent and preserves the bot handle',async()=>{
