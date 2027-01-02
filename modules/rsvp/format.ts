@@ -39,17 +39,16 @@ function messageParts(body:string,value:unknown){
  return parts;
 }
 
-export function presentation(n:{employer?:string|null;title?:string;message?:string;category?:string;kind?:string;starts_at?:string|null;venue?:string;paid?:boolean;audience?:string;formatting?:unknown}){
+export function presentation(n:{employer?:string|null;title?:string;message?:string;category?:string;kind?:string;rsvp_deadline?:string|null;starts_at?:string|null;venue?:string;paid?:boolean;audience?:string;formatting?:unknown}){
  const parts:Op[]=[];
  const add=(insert:string,bold=false)=>parts.push({insert,attributes:bold?{bold:true}:{}});
  if(n.employer){
-  add(n.kind==='meeting'?'MEETING CALLED BY YOUR EMPLOYER\n':'NOTICE FROM YOUR EMPLOYER\n');
   add(n.employer,true);
   add('\nHuman Resources\n\n');
  }
  if(n.audience&&n.audience!=='initial')add('Reminder\n',true);
  add(n.title||'Announcement title',true);
- if(n.category)add('\n'+n.category);
+ if(n.category&&!['company meeting','general announcement',n.title?.trim().toLowerCase()].includes(n.category.trim().toLowerCase()))add('\n'+n.category);
  if(n.kind==='meeting'){
   const date=new Date(n.starts_at||''),timeZone='Asia/Manila';
   if(Number.isFinite(date.getTime())){
@@ -66,8 +65,18 @@ export function presentation(n:{employer?:string|null;title?:string;message?:str
  const content=messageParts(body,n.formatting);
  // Bound pathological list expansion and keep the complete original message.
  const size=(ops:Op[])=>ops.reduce((a,v)=>a+v.insert.length,0);
- if(size(parts)+size(content)>4000)add(body);
+ if(size(parts)+size(content)>3880)add(body);
  else parts.push(...content);
+ if(n.kind==='meeting'&&n.rsvp_deadline){
+  const deadline=new Date(n.rsvp_deadline);
+  if(Number.isFinite(deadline.getTime())){
+   const timeZone='Asia/Manila';
+   const day=deadline.toLocaleDateString('en-US',{timeZone,weekday:'long',month:'long',day:'numeric',year:'numeric'});
+   const time=deadline.toLocaleTimeString('en-US',{timeZone,hour:'numeric',minute:'2-digit',hour12:true});
+   add('\n\n⏰  ');
+   add('RSVP by '+day+' at '+time+' · Manila time',true);
+  }
+ }
  let text='';
  const entities:Entity[]=[];
  for(const part of parts){

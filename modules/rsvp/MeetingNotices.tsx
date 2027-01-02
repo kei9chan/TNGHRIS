@@ -15,13 +15,8 @@ async function rpc(op:string,args:object={}){
  return data;
 }
 function Summary({n,preview=false}:{n:Notice;preview?:boolean}){
- const {parts}=presentation({...n,employer:null,message:n.body||(preview?'Your message will appear here.':''),starts_at:preview?instant(n.starts_at):n.starts_at});
+ const {parts}=presentation({...n,rsvp_deadline:preview?instant(n.rsvp_deadline||''):n.rsvp_deadline,message:n.body||(preview?'Your message will appear here.':''),starts_at:preview?instant(n.starts_at):n.starts_at});
  return <div className={preview?'rounded-2xl rounded-bl-sm bg-white text-slate-800 p-4 shadow-sm':stack}>
-  {n.employer&&<div className="rounded-xl bg-teal-50 border border-teal-100 text-slate-900 p-3 mb-3 break-words">
-   <div className="text-xs font-bold tracking-wide uppercase text-teal-800">{n.kind==='meeting'?'Meeting called by your employer':'Notice from your employer'}</div>
-   <div className="text-lg font-bold mt-1">{n.employer}</div>
-   <div className="text-sm text-slate-600">Human Resources</div>
-  </div>}
   <div className="whitespace-pre-wrap break-words leading-relaxed">{parts.map(({insert,attributes:a},i)=>
    <span key={i} className={i===0?'text-lg font-bold leading-snug':undefined}
     style={{fontWeight:a?.bold?700:undefined,fontStyle:a?.italic?'italic':undefined,textDecoration:a?.underline?'underline':undefined}}>{insert}</span>
@@ -118,6 +113,10 @@ function Composer({draft:d,patch,mine,selected}:{draft:Notice;patch:(value:Parti
    </div>
    {d.kind==='meeting'&&<div className="grid sm:grid-cols-2 gap-4">
     <label className={label}>Date &amp; time · Manila<input className={input} type="datetime-local" value={d.starts_at} onChange={e=>patch({starts_at:e.target.value})}/></label>
+    <label className={label}>RSVP deadline · Manila
+     <input required className={input} type="datetime-local" max={d.starts_at||undefined} value={d.rsvp_deadline||''} onChange={e=>patch({rsvp_deadline:e.target.value})}/>
+     {d.rsvp_deadline&&d.starts_at&&d.rsvp_deadline>=d.starts_at&&<span role="alert">Choose a deadline before the meeting.</span>}
+    </label>
     <label className={label}>Venue<input className={input} placeholder="Location or meeting link" maxLength={200} value={d.venue||''} onChange={e=>patch({venue:e.target.value})}/></label>
     <label className="text-sm"><input type="checkbox" checked={d.paid} onChange={e=>patch({paid:e.target.checked})}/> Paid meeting time</label>
     <label className="text-sm"><input type="checkbox" checked={d.reason_required} onChange={e=>patch({reason_required:e.target.checked})}/> Require a reason to decline</label>
@@ -138,7 +137,7 @@ function Composer({draft:d,patch,mine,selected}:{draft:Notice;patch:(value:Parti
 }
 function Reply({notice:n,decline,onReply}:{notice:Notice;decline:boolean;onReply:(choice:string,note?:string)=>void}){
  const [unable,setUnable]=useState(decline&&!n.response),[reason,setReason]=useState(n.reason||'');
- const live=n.state==='sent'&&(!n.starts_at||Date.parse(n.starts_at)>Date.now());
+ const live=n.state==='sent'&&(!n.starts_at||Date.parse(n.rsvp_deadline||n.starts_at)>Date.now());
  return <article className={stack}>
   <Summary n={n}/>
   {n.response&&<p role="status" className="font-medium">{labels[n.response]} · {fmt(n.answered_at)} Manila</p>}
@@ -195,7 +194,7 @@ export default function MeetingNotices(){
  },[detail?.id,detail?.state,busy]);
  async function edit(n?:Notice,copy=false){
   const roster:Person[]=await rpc('roster');reset();P(roster);
-  E(n?{...n,category:n.category||(n.kind==='meeting'?'Company meeting':'General announcement'),id:copy?undefined:n.id,revision:copy?undefined:n.revision,starts_at:copy?'':local(n.starts_at)}:empty);
+  E(n?{...n,category:n.category||(n.kind==='meeting'?'Company meeting':'General announcement'),id:copy?undefined:n.id,revision:copy?undefined:n.revision,rsvp_deadline:copy?'':local(n.rsvp_deadline),starts_at:copy?'':local(n.starts_at)}:empty);
   I(n?.members?.filter(m=>!m.changed&&roster.some(u=>u.id===m.person)).map(m=>m.person)||[]);
   if(n?.members?.some(m=>m.changed))M('Changed accounts removed from selection. Review the current list.');
  }
@@ -256,9 +255,9 @@ export default function MeetingNotices(){
     <b>{u.name}</b> {u.unit} · {u.role}
     <span className="text-sm font-medium">{u.employer||'Resolve employer'} {u.employer_source==='review'&&' · Review'}</span> {u.shared&&' · Verify shared employee number'}<span className="ml-auto">{u.channel}</span>
    </label>)}</div>
-   <button className={button} disabled={!ids.length||!draft.category?.trim()||draft.body.length>1800||!draft.title.trim()||!draft.body.trim()||(draft.kind==='meeting'&&(!draft.starts_at||!draft.venue?.trim()))}
+   <button className={button} disabled={!ids.length||!draft.category?.trim()||draft.body.length>1800||!draft.title.trim()||!draft.body.trim()||(draft.kind==='meeting'&&(!draft.starts_at||!draft.rsvp_deadline||draft.rsvp_deadline>=draft.starts_at||!draft.venue?.trim()))}
     onClick={()=>run(()=>update('save',{id:draft.id,revision:draft.revision,category:draft.category?.trim(),formatting:draft.formatting??null,title:draft.title,body:draft.body,kind:draft.kind,venue:draft.venue,paid:draft.paid,
-    starts_at:instant(draft.starts_at),reason_required:draft.reason_required,ids}))}>Save private draft &amp; review</button>
+    rsvp_deadline:draft.kind==='meeting'?instant(draft.rsvp_deadline||''):null,starts_at:instant(draft.starts_at),reason_required:draft.reason_required,ids}))}>Save private draft &amp; review</button>
   </div>}
   {n&&<>
    <EmployerPreview notice={n} people={rows}/>
@@ -278,7 +277,7 @@ export default function MeetingNotices(){
     <button className={light} onClick={()=>F('unable')}>{total.unable} unable</button></>}
     <button className={light} onClick={()=>F('pending')}>{total.pending} pending</button>
     {n.state==='sent'&&<>
-     {total.pending>0&&(!n.starts_at||Date.parse(n.starts_at)>Date.now())&&<button className={button} onClick={()=>{
+     {total.pending>0&&(!n.starts_at||Date.parse(n.rsvp_deadline||n.starts_at)>Date.now())&&<button className={button} onClick={()=>{
       if(window.confirm('Remind all '+total.pending+' pending recipients across all filters?'))run(()=>update('remind',{confirm:'REMIND'}))
      }}>Remind all pending</button>}
      <button className={light} onClick={()=>{if(window.confirm('Close responses and cancel remaining reminders?'))run(()=>update('close'))}}>Close responses</button>
@@ -299,7 +298,7 @@ export default function MeetingNotices(){
       <td className="p-3">{['draft','scheduled'].includes(n.state!)?'Unsent':labels[r.response||'pending']}
        {r.answered_at&&<p>{fmt(r.answered_at)}</p>}
        {r.reason&&<details><summary>Private reason</summary><p className="whitespace-pre-wrap break-words max-w-xs">{r.reason}</p></details>}</td>
-      <td className="p-3">{n.state==='sent'&&!r.response&&(!n.starts_at||Date.parse(n.starts_at)>Date.now())&&<button className={light} onClick={()=>{
+      <td className="p-3">{n.state==='sent'&&!r.response&&(!n.starts_at||Date.parse(n.rsvp_deadline||n.starts_at)>Date.now())&&<button className={light} onClick={()=>{
        if(window.confirm('Remind '+r.name+' only?'))run(()=>update('remind',{person:r.person,confirm:'REMIND'}))
       }}>Remind ({r.reminders})</button>}
       {n.kind==='meeting'&&['sent','closed'].includes(n.state!)&&Date.parse(n.starts_at)<=Date.now()&&
@@ -320,6 +319,7 @@ export default function MeetingNotices(){
    </div>}
    {n.state==='draft'&&!n.release_locked&&<div className={stack}>
     <button className={light} onClick={()=>run(()=>update('lock'))}>Lock draft</button>
+    {n.kind==='meeting'&&!n.rsvp_deadline&&<p role="alert">Edit this draft to set its RSVP deadline before release.</p>}
     <h3 className="font-semibold">Release options · Manila time</h3>
     <p>Nothing is scheduled. Review the full list, rest-day arrangements and pay before release. People without Telegram alerts still receive the HRIS notice.</p>
     <label>Schedule for later (optional) <input className={field} type="datetime-local" value={sendAt} onChange={e=>{A(e.target.value);V(false)}}/></label>
@@ -337,7 +337,7 @@ export default function MeetingNotices(){
      <label className="block"><input type="checkbox" checked={reviewed} onChange={e=>{review(e.target.checked);V(false)}}/> I verified these employers against employee records.</label>
     </div>}
     <label className="block"><input type="checkbox" checked={permit} onChange={e=>V(e.target.checked)}/> I reviewed all {rows.length} recipients and authorize release.</label>
-    <button className={button} disabled={!permit||(flagged.length>0&&!reviewed)||rows.some(r=>r.changed||!r.employer)||timers.some(t=>!t.due)} onClick={()=>{
+    <button className={button} disabled={!permit||(n.kind==='meeting'&&!n.rsvp_deadline)||(flagged.length>0&&!reviewed)||rows.some(r=>r.changed||!r.employer)||timers.some(t=>!t.due)} onClick={()=>{
      if(window.confirm((sendAt?'Schedule for '+fmt(instant(sendAt)!)+' Manila':'Send now')+' to all '+rows.length+' recipients with '+timers.length+' follow-ups?'))
       run(()=>update(sendAt?'schedule':'publish',{confirm:'RELEASE',reviewed,employers:reviewedEmployers(rows),send_at:instant(sendAt),timers:timers.map(t=>({...t,due:instant(t.due)}))}))
     }}>{sendAt?'Schedule release':'Send now'}</button>
