@@ -1,3 +1,4 @@
+import { PanDocuments } from '../../modules/documents/PanDocuments';
 import { fetchActionableApprovalTasks } from '../../services/actionableApprovalService';
 import { panPayload, panSaveError } from '../../services/panPersistence';
 import { decisionSaved } from '../../services/approvalNavigation';
@@ -565,6 +566,7 @@ const PersonnelActionNotice: React.FC = () => {
       </div>
 
       <EditableDescription descriptionKey="panPageDesc" />
+      {canCreatePAN && user?.id && activeTab === "records" && <PanDocuments records={records} viewer={user.id} />}
 
       <div className="border-b border-gray-200 dark:border-gray-700">
         <nav className="-mb-px flex space-x-8" aria-label="Tabs">
