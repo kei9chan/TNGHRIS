@@ -18,11 +18,11 @@ const bundle=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:
  if(operation==='access')return {data:window.owner}
  if(operation!=='list')throw Error();
  return {data:{today:'2027-01-02',companies:[{id:'a',name:'Company A',officers:[]},{id:'b',name:'Company B',officers:[]}],
- people:Array.from({length:150},(_,i)=>({id:'person'+i,name:'Sample '+i,home:'a',mapped:'a',state:'Review',original:i<29,support:i<64,classification:i<2?'Consultant':'Full-Time',shifts:3,links:['NTE issuer / Company B'],payroll:['Company A','Company B'],units:[],signals:[]}))}}
+ people:Array.from({length:150},(_,i)=>({id:'person'+i,name:'Sample '+i,home:'a',mapped:'a',state:'Review',original:i<29,support:i<64,classification:i<2?'Consultant':'Full-Time',shifts:3,links:['NTE issuer / Company B'],payroll:['Company A','Company B'],units:[],signals:[],...(i===1?{state:'Confirmed',confirmed:'a',draft:{kind:'support',scope:'Inventory handover',control:'home',start:'2027-01-10',end:'2027-01-31',evidence:'PRIVATE NOTE',host:'b'}}:{})}))}}
  }};
  `}))
 }}]});
-const css=await postcss([tailwind({content:['modules/documents/AssignmentReview.tsx']})]).process('@tailwind base;@tailwind utilities;',{from:undefined});
+const css=await postcss([tailwind({content:['modules/documents/AssignmentReview.tsx','modules/documents/AssignmentPacket.tsx']})]).process('@tailwind base;@tailwind utilities;',{from:undefined});
 const b=await puppeteer.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
 try{for(const width of [360,1280]){
  const p=await b.newPage();await p.setOfflineMode(true);await p.setViewport({width,height:860});
@@ -38,8 +38,13 @@ try{for(const width of [360,1280]){
  }
  const selects=await p.$$('fieldset select');await selects.at(-1).select('independent');await wait('Consultancy agreement');
  await p.evaluate(()=>{let el=document.querySelectorAll('input[type=date]')[1];Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'2026-12-31');el.dispatchEvent(new Event('input',{bubbles:true}))});
- await wait('period expired');await click('Save private review');await wait('Saved privately');
+ await wait('period expired');await wait('Evidence request for counsel');await wait('Expired engagement review');await click('Save private review');await wait('Saved privately');
  assert.equal(await p.evaluate(()=>window.saved.draft.kind),'project');
+ assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await p.select('section select','person1');await wait('5 documents');
+ await click('Temporary assignment memorandum');await wait('Return');
+ await click('Early termination');await wait('This document cannot terminate employment');
+ assert(!await p.evaluate(()=>document.querySelector('article').innerText.includes('PRIVATE NOTE')));
  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await p.evaluate(()=>window.eventFn('SIGNED_OUT'));await p.waitForFunction(()=>!document.querySelector('button'));
  console.log('PASS owner access, 150 cases, previews, expiry, private save and sign-out',width);

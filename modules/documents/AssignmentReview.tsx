@@ -1,3 +1,4 @@
+import AssignmentPacket from './AssignmentPacket';
 import React,{useEffect,useState} from 'react';
 import {supabase} from '../../services/supabaseClient';
 
@@ -6,12 +7,12 @@ const kinds={
  support:'Temporary intercompany support',project:'Independent project',transfer:'Employer change'
 };
 const blank={kind:'investigate',host:'',scope:'',start:'',end:'',fee:'',control:'',evidence:''};
-type Draft=typeof blank;
-type Person={id:string;source:string;revision:number;name:string;position:string;unit:string;department:string;
+export type Draft=typeof blank;
+export type Person={id:string;source:string;revision:number;name:string;position:string;unit:string;department:string;
  home:string;confirmed:string;mapped:string;state:string;manager:string;manager_unit:string;classification:string;
  links:string[];units:string[];shifts:number;payroll:string[];rejected:boolean;original:boolean;support:boolean;
  priority:boolean;signals:string[];evidence:string;draft:Draft|null;stale:boolean};
-type Data={people:Person[];companies:{id:string;name:string;officers:string[]}[];today:string};
+export type Data={people:Person[];companies:{id:string;name:string;officers:string[]}[];today:string};
 const input='block w-full min-w-0 rounded-lg border border-slate-300 p-2 mt-1 bg-white text-sm text-slate-900';
 const btn='rounded-lg bg-teal-800 text-white font-semibold px-4 py-2 disabled:opacity-50';
 const join=(a:string[])=>a.join(', ')||'None found';
@@ -118,6 +119,7 @@ function Case({p,data,saved}:{p:Person;data:Data;saved:(p:Person)=>void}){
   {d.kind==='project'&&<label>Fees and milestones<input maxLength={400} {...bind('fee')}/></label>}
   <label>Scope, unit or deliverables<textarea maxLength={1200} {...bind('scope')}/></label><label>Evidence references and review notes<textarea maxLength={1200} {...bind('evidence')}/></label></div>
   <div className="border bg-white rounded-lg p-4"><strong>Planning preview only · unsigned</strong><p className="mt-2 whitespace-pre-line">{preview(p,d,data)}</p></div>
+  <AssignmentPacket key={d.kind} p={p} d={d} data={data}/>
   <button type="button" disabled={busy||!!(d.start&&d.end&&d.start>d.end)} className={btn} onClick={save}>Save private review</button> <span role="status">{msg}</span>
  </fieldset>
 }
