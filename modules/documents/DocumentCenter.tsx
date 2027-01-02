@@ -1,3 +1,4 @@
+import AssignmentReview from './AssignmentReview';
 import { PanReviewQueue } from './PanDocuments';
 import Evidence, { PreviewCode } from './Evidence';
 import { PrepareSignature, SignatureView, signing, requestStatus, type Summary } from './Signing';
@@ -530,6 +531,7 @@ export function Workspace({ viewer }: { viewer: string }) {
         <div className="bg-teal-50 border border-teal-200 rounded-xl p-3 text-teal-950 text-sm">
           <b>Private workspace.</b> Saving drafts and service records never sends or schedules a message.
         </div>
+        {home && <AssignmentReview key={viewer} viewer={viewer} />}
         {home && <PanReviewQueue key={viewer} />}
         {home && (
           <nav className="flex gap-5 flex-wrap border-b border-slate-200">
